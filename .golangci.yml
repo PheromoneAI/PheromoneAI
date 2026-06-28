@@ -10,6 +10,9 @@
 #   - gosimple is absorbed into staticcheck (staticcheck runs simplification checks).
 #   - goimports moved from linters to the formatters section.
 #   - linters-settings -> linters.settings; output.formats is a map not a list.
+#   - issues.exclude-dirs/exclude-files/exclude-rules -> linters.exclusions
+#     (paths for global globs, rules for path-scoped linter exclusions).
+#   - output.sort-results/print-* dropped (v2 defaults are sufficient).
 version: "2"
 
 run:
@@ -73,6 +76,28 @@ linters:
       errorf: true
       asserts: true
       comparison: true
+  exclusions:
+    # Generated / non-Go / frontend directories are not linted.
+    paths:
+      - "migrations"
+      - "web"
+      - "third_party"
+    rules:
+      # _test.go files: relax security/complexness/err-handling strictness.
+      - path: _test\.go
+        linters:
+          - gosec
+          - gocyclo
+          - errcheck
+      # Integration tests under test/ spawn subprocesses and write temp config
+      # files; gosec's G204/G306/G302 are false positives there.
+      - path: ^test/
+        linters:
+          - gosec
+      # tools.go only pins versions; its blank imports are intentional.
+      - path: ^tools\.go$
+        linters:
+          - revive
 
 formatters:
   enable:
@@ -85,27 +110,7 @@ formatters:
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0
-  exclude-dirs:
-    - migrations
-    - web
-    - test
-  exclude-files:
-    - "migrations/.*\\.sql"
-  exclude-rules:
-    - path: _test\.go
-      linters:
-        - gosec
-        - gocyclo
-        - errcheck
-    # tools.go only pins versions; its blank imports are intentional.
-    - path: ^tools\.go$
-      linters:
-        - revive
 
 output:
   formats:
-    text:
-      format: colored-line-number
-  sort-results: true
-  print-issued-lines: true
-  print-linter-name: true
+    text: {}

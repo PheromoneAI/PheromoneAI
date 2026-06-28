@@ -1,0 +1,44 @@
+# agentmesh default configuration.
+#
+# This file holds infrastructure-level defaults ONLY. Secrets (DB password,
+# encryption keys, JWT secret, API keys) MUST be supplied via AGENTMESH_*
+# environment variables or a Secret Manager — never committed here. If a
+# secret-shaped key appears in this file, Load emits a WARN.
+#
+# Layering (low → high precedence):
+#   default.yaml  →  configs/{AGENTMESH_ENV}.yaml  →  AGENTMESH_* env vars  →  --config
+
+app:
+  name: agentmesh
+  env: dev              # overridden by AGENTMESH_ENV / {env}.yaml
+  # component is set per-binary by Load; do not set it here.
+
+http:
+  port: 8080            # admin default; gateway overrides to 8081
+  read_timeout_sec: 30
+  write_timeout_sec: 60
+
+database:
+  host: localhost
+  port: 5432
+  name: agentmesh
+  user: agentmesh
+  # password: env-only (AGENTMESH_DATABASE_PASSWORD)
+  max_open_conns: 25
+  max_idle_conns: 5
+  conn_max_lifetime_sec: 300
+
+redis:
+  url: redis://localhost:6379/0
+  # password: env-only (AGENTMESH_REDIS_PASSWORD)
+
+worker:
+  concurrency: 4        # required > 0 when component=worker
+
+logging:
+  level: info           # debug / info / warn / error
+  format: json          # json / text
+  output: stdout        # stdout / stderr / file:/path
+
+jwt:
+  # secret: env-only (AGENTMESH_JWT_SECRET) — populated by crypto-jwt proposal

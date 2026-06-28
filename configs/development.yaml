@@ -1,0 +1,27 @@
+# agentmesh development overlay (AGENTMESH_ENV=development).
+#
+# Merged on top of default.yaml. Local-dev conveniences: verbose logging,
+# local DB/Redis. Secrets are still env-only.
+
+app:
+  env: development
+
+http:
+  port: 8080
+
+database:
+  host: localhost
+  port: 5432
+  max_open_conns: 5
+  max_idle_conns: 2
+
+redis:
+  url: redis://localhost:6379/0
+
+worker:
+  concurrency: 2
+
+logging:
+  level: debug
+  format: json
+  output: stdout

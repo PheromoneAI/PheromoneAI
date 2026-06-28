@@ -86,6 +86,28 @@ make test      # 单元测试 + 覆盖率
 ./bin/cronjobs --version
 ```
 
+### 如何配置
+
+配置分层（优先级从低到高）：`configs/default.yaml` → `configs/{AGENTMESH_ENV}.yaml` → `AGENTMESH_*` 环境变量 → `--config <path>`。
+
+```bash
+# 1. 复制环境变量模板并填入密钥（密钥禁止写入 YAML）
+cp configs/.env.example .env
+#   编辑 .env：AGENTMESH_DATABASE_PASSWORD / AGENTMESH_JWT_SECRET 等
+
+# 2. 选择环境（对应 configs/{env}.yaml 覆盖）
+export AGENTMESH_ENV=development   # development | staging | production
+
+# 3. 启动（自动加载 configs/default.yaml + 环境覆盖 + env vars）
+./bin/gateway
+#   或显式指定配置文件（替换 YAML 基底，env vars 仍叠加）
+./bin/gateway --config /etc/agentmesh/gateway.yaml
+```
+
+- **密钥类字段**（DB 密码、JWT secret、加密主密钥、API Key）**仅从环境变量注入**，YAML 中误写会触发 WARN。
+- 启动期 fail-fast：缺关键字段直接退出码 2，不监听端口。
+- 完整字段说明见 [`docs/operations.md`](docs/operations.md)。
+
 ## 开发
 
 - 分支命名、commit 规范、PR 流程见 [`CONTRIBUTING.md`](CONTRIBUTING.md)

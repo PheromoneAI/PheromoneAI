@@ -367,4 +367,15 @@ A: OpenSpec archive 自动按 capability 拆分 delta 合入对应主 spec。无
 
 无未完成 proposal 工作。33 个 change 全部通过 `openspec validate --all --strict`。
 
-下一步：从 `bootstrap-go-monorepo` 第一个任务开始 apply。
+## Apply 进度
+
+| Phase | Change | 状态 |
+|-------|--------|:----:|
+| 1 | bootstrap-go-monorepo | ✅ 已 archive + commit |
+| 1 | bootstrap-config-and-logging | ✅ 已 archive + commit |
+| 1 | bootstrap-postgres-and-redis | ⬜ 下一个 |
+| 1 | bootstrap-http-server | ⬜ |
+| 1 | bootstrap-web-skeleton | ⬜ |
+| 1 | bootstrap-ci-pipeline | ⬜ |
+
+下一步：从 `bootstrap-postgres-and-redis` 开始 apply（pgx/v5 + go-redis/v9 + golang-migrate v4 + sqlc v1.27 + pgvector）。

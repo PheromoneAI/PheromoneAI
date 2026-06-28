@@ -6,20 +6,13 @@
 package main
 
 import (
-	"flag"
-	"fmt"
+	"os"
 
-	"github.com/agentmesh/agentmesh/pkg/version"
+	"github.com/agentmesh/agentmesh/internal/bootstrap"
+	"github.com/agentmesh/agentmesh/internal/config"
 )
 
 func main() {
-	showVersion := flag.Bool("version", false, "print version information and exit")
-	flag.Parse()
-
-	if *showVersion {
-		fmt.Println(version.String("agentmesh-gateway"))
-		return
-	}
-
-	fmt.Printf("agentmesh-gateway version %s\n", version.Version)
+	bootstrap.Run(config.ComponentGateway, os.Args[1:], nil)
+	// HTTP server wiring lands in bootstrap-http-server.
 }

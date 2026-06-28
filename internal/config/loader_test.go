@@ -1,0 +1,215 @@
+package config
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/spf13/afero"
+)
+
+// writeYAML writes a YAML file into fsys at path.
+func writeYAML(t *testing.T, fsys afero.Fs, path, content string) {
+	t.Helper()
+	if err := fsys.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", filepath.Dir(path), err)
+	}
+	if err := afero.WriteFile(fsys, path, []byte(content), 0o644); err != nil {
+		t.Fatalf("write %s: %v", path, err)
+	}
+}
+
+const defaultYAML = `
+app:
+  name: agentmesh
+  env: dev
+http:
+  port: 8080
+logging:
+  level: info
+  format: json
+  output: stdout
+worker:
+  concurrency: 4
+`
+
+const productionYAML = `
+app:
+  env: production
+http:
+  port: 8081
+logging:
+  level: info
+`
+
+func newMemFS(t *testing.T) afero.Fs {
+	t.Helper()
+	fsys := afero.NewMemMapFs()
+	writeYAML(t, fsys, "configs/default.yaml", defaultYAML)
+	return fsys
+}
+
+// Scenario: 默认加载 — 未指定 --config 且 AGENTMESH_ENV 未设，加载 default.yaml。
+func TestLoad_DefaultOnly(t *testing.T) {
+	t.Setenv(EnvEnvVar, "")
+	fsys := newMemFS(t)
+
+	cfg, err := Load(ComponentGateway, "", fsys)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.App.Name != "agentmesh" {
+		t.Errorf("app.name = %q, want agentmesh", cfg.App.Name)
+	}
+	if cfg.Logging.Level != "info" {
+		t.Errorf("logging.level = %q, want info", cfg.Logging.Level)
+	}
+	if cfg.App.Component != "gateway" {
+		t.Errorf("app.component = %q, want gateway", cfg.App.Component)
+	}
+}
+
+// Scenario: 按环境覆盖 — AGENTMESH_ENV=production 先 default 再 production 合并。
+func TestLoad_EnvOverlay(t *testing.T) {
+	t.Setenv(EnvEnvVar, "production")
+	fsys := newMemFS(t)
+	writeYAML(t, fsys, "configs/production.yaml", productionYAML)
+
+	cfg, err := Load(ComponentGateway, "", fsys)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	// Overlaid value wins.
+	if cfg.HTTP.Port != 8081 {
+		t.Errorf("http.port = %d, want 8081 (from production.yaml)", cfg.HTTP.Port)
+	}
+	// Non-overlaid default survives.
+	if cfg.Logging.Format != "json" {
+		t.Errorf("logging.format = %q, want json (from default.yaml)", cfg.Logging.Format)
+	}
+	if cfg.App.Env != "production" {
+		t.Errorf("app.env = %q, want production", cfg.App.Env)
+	}
+}
+
+// Scenario: env overlay 文件不存在 → 错误消息含期望路径。
+func TestLoad_EnvOverlayMissing(t *testing.T) {
+	t.Setenv(EnvEnvVar, "staging")
+	fsys := newMemFS(t)
+
+	_, err := Load(ComponentGateway, "", fsys)
+	if err == nil {
+		t.Fatal("expected error for missing staging.yaml, got nil")
+	}
+	if !strings.Contains(err.Error(), "staging.yaml") {
+		t.Errorf("error %q should mention staging.yaml", err.Error())
+	}
+}
+
+// Scenario: env vars 覆盖 — AGENTMESH_DATABASE_HOST 覆盖 YAML。
+func TestLoad_EnvVarOverride(t *testing.T) {
+	t.Setenv(EnvEnvVar, "")
+	t.Setenv("AGENTMESH_DATABASE_HOST", "db.example.com")
+	fsys := newMemFS(t)
+
+	cfg, err := Load(ComponentGateway, "", fsys)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Database.Host != "db.example.com" {
+		t.Errorf("database.host = %q, want db.example.com", cfg.Database.Host)
+	}
+}
+
+// Scenario: CLI flag 最高优先级 — --config 替换 YAML base，env 仍可叠加。
+func TestLoad_CLIConfigPath(t *testing.T) {
+	t.Setenv(EnvEnvVar, "")
+	t.Setenv("AGENTMESH_DATABASE_HOST", "from-env")
+	fsys := newMemFS(t)
+	writeYAML(t, fsys, "/etc/agentmesh/gw.yaml", `
+app:
+  name: from-cli
+http:
+  port: 9999
+logging:
+  level: debug
+  format: text
+`)
+
+	cfg, err := Load(ComponentGateway, "/etc/agentmesh/gw.yaml", fsys)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	// CLI file is the base.
+	if cfg.App.Name != "from-cli" {
+		t.Errorf("app.name = %q, want from-cli", cfg.App.Name)
+	}
+	if cfg.HTTP.Port != 9999 {
+		t.Errorf("http.port = %d, want 9999", cfg.HTTP.Port)
+	}
+	// Env var still overlays on top of the CLI file.
+	if cfg.Database.Host != "from-env" {
+		t.Errorf("database.host = %q, want from-env", cfg.Database.Host)
+	}
+}
+
+// Scenario: default.yaml 不存在 → 错误消息含期望路径。
+func TestLoad_DefaultMissing(t *testing.T) {
+	t.Setenv(EnvEnvVar, "")
+	fsys := afero.NewMemMapFs() // empty
+
+	_, err := Load(ComponentGateway, "", fsys)
+	if err == nil {
+		t.Fatal("expected error for missing default.yaml, got nil")
+	}
+	if !strings.Contains(err.Error(), "default.yaml") {
+		t.Errorf("error %q should mention default.yaml", err.Error())
+	}
+}
+
+// Scenario: YAML 中误写敏感字段 → 不阻止启动（这里仅验证不报错；WARN 走 stderr）。
+func TestLoad_YAMLSecretDoesNotBlock(t *testing.T) {
+	t.Setenv(EnvEnvVar, "")
+	fsys := afero.NewMemMapFs()
+	writeYAML(t, fsys, "configs/default.yaml", `
+app:
+  name: agentmesh
+http:
+  port: 8080
+logging:
+  level: info
+  format: json
+database:
+  password: "should-not-block"
+`)
+
+	cfg, err := Load(ComponentGateway, "", fsys)
+	if err != nil {
+		t.Fatalf("Load should not fail on YAML secret, got: %v", err)
+	}
+	// The value is still decoded (we warn, we don't strip).
+	if cfg.Database.Password != "should-not-block" {
+		t.Errorf("database.password = %q, want should-not-block", cfg.Database.Password)
+	}
+}
+
+func TestIsSecretKey(t *testing.T) {
+	cases := map[string]bool{
+		"password":          true,
+		"db_password":       true,
+		"api_key":           true,
+		"apikey":            true,
+		"access_token":      true,
+		"refresh_token":     true,
+		"jwt_secret":        true,
+		"host":              false,
+		"port":              false,
+		"user":              false,
+		"tokenization_mode": true, // substring match
+	}
+	for key, want := range cases {
+		if got := isSecretKey(key); got != want {
+			t.Errorf("isSecretKey(%q) = %v, want %v", key, got, want)
+		}
+	}
+}

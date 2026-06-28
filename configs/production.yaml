@@ -1,0 +1,29 @@
+# agentmesh production overlay (AGENTMESH_ENV=production).
+#
+# Merged on top of default.yaml. Tighter logging, larger connection pools.
+# Secrets are still env-only (inject via K8s Secret).
+
+app:
+  env: production
+
+http:
+  read_timeout_sec: 30
+  write_timeout_sec: 120
+
+database:
+  host: ""              # set via AGENTMESH_DATABASE_HOST
+  port: 5432
+  max_open_conns: 50
+  max_idle_conns: 10
+  conn_max_lifetime_sec: 1800
+
+redis:
+  url: ""               # set via AGENTMESH_REDIS_URL
+
+worker:
+  concurrency: 16
+
+logging:
+  level: info
+  format: json
+  output: stdout
