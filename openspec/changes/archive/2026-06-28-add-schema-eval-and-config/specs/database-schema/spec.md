@@ -163,7 +163,7 @@
   - UNIQUE `(channel_type, route_key)`
 - **AND** 索引 `ix_routes_agent (agent_id)`
 
-### Requirement: 迁移可逆
+### Requirement: 迁移 0006/0007 可逆
 
 系统 SHALL 提供 `0006_eval_and_channels.down.sql` 和 `0007_seed_eval_templates.down.sql` 反向操作。
 
@@ -174,7 +174,7 @@
 - **AND** 0006 down：DROP TABLE channel_routes, platform_channels, eval_share_links, eval_step_results, eval_run_results, eval_runs, eval_scenarios, eval_templates
 - **AND** 不破坏 0005 及之前的表
 
-### Requirement: 集成测试覆盖
+### Requirement: 集成测试覆盖（0006/0007）
 
 系统 SHALL 通过 `test/migrations/eval_test.go` 验证本批迁移。
 

@@ -117,8 +117,17 @@ make migrate-force v=1 # 强制设定版本（修复脏状态）
 | | `run_approvals` | HITL 工具调用审批记录；`status` CHECK `pending/approved/rejected/modified`；pending 审批将 run 钉在 `interrupted` 状态 |
 | | `thread_data` | thread 工作区文件清单（实际文件在 PV/对象存储，此表只记 manifest 供 UI 列举与清理） |
 | | `company_config` | 实例级运行时配置（key → JSONB value）；种子 5 项默认值：`default_model`(null，待 model-management 回填) / `max_concurrent_subagents`(3) / `memory_retention_days`(90) / `session_idle_timeout_hours`(24) / `agent_delete_retention_days`(30) |
+| `0006_eval_and_channels` | `eval_templates` | 评估模板库（`source` CHECK `builtin/user/organization`）；`scenario_json` 是完整场景定义（steps+var_sets+assertions 内嵌 JSONB，不拆表）；builtin 模板由 0007 种子；软删除 `deleted_at` |
+| | `eval_scenarios` | 绑定单个 Agent 的具体场景；`agent_id` FK CASCADE 到 `agents`；`template_id` **无 FK**（模板可独立删除，场景已自包含快照）；`steps_json`/`var_sets` JSONB 内嵌测试用例/步骤/断言（整体替换语义） |
+| | `eval_runs` | 一次评估运行：场景+Agent 配置快照 + 聚合统计；`scenario_id`+`agent_id` 双 FK CASCADE；`status` CHECK `pending/running/completed/failed/cancelled`；`production_run_ids` 列出执行测试用例的真实 run |
+| | `eval_run_results` | 每个测试用例一行；`eval_run_id` FK CASCADE；UNIQUE`(eval_run_id, test_index)`；`status` CHECK `pending/running/passed/failed/error`；`thread_id` 指向执行该用例的真实 run（eval thread） |
+| | `eval_step_results` | 每个步骤一行；`result_id` FK CASCADE；UNIQUE`(result_id, step_order)`；`assertion_results`/`llm_judge_scores` JSONB 存断言与法官评分；`status` CHECK 5 值 |
+| | `eval_share_links` | 无登录分享链接；`share_token` 直接做 PK（URL-safe 随机串，仅按 token 查）；`eval_run_id` FK CASCADE；`expires_at` 必填；可选密码保护（`password_hash` bcrypt） |
+| | `platform_channels` | **v0.2 IM 渠道凭证占位**，v0.1 不读不写；`channel_type` PK；`credential_json` 在 v0.2 实现 IM 时补 AES-256-GCM 加密层 |
+| | `channel_routes` | **v0.2 每 Agent 渠道路由占位**；`agent_id` FK CASCADE、`channel_type` FK 到 `platform_channels`；UNIQUE`(channel_type, route_key)`；v0.1 不读不写 |
+| `0007_seed_eval_templates` | （`eval_templates` 种子） | 预置 3 个 builtin 模板：`tpl-builtin-happy-path`（内容改写全流程）/ `tpl-builtin-boundary`（边界拒绝测试）/ `tpl-builtin-retry`（敏感词自动重试）；每条 `scenario_json` 含合法 steps 数组（含 assertions）；`ON CONFLICT DO NOTHING` 幂等 |
 
-> **与 hermes-agent 的差异**：agentmesh 是全新项目，runtime 表走 **完整 DDL**（对齐 D8 §8.4 全字段，含 A2A 扩展与 Token 计量），不是 hermes-agent 那套"增量 ALTER"补丁路径。`runs.assistant_id`、`run_events.run_id`、`feedback.run_id`、`run_approvals.run_id` 均 **不加 FK**——run 历史与事件审计的保留期长于 Agent / run 本体，物理清理由 CronJob 按保留策略单独执行（详见 cronjobs proposal），FK 会阻塞删除或误级联。`checkpoints` 表 **不在本迁移创建**：eino 框架的 CheckPointStore 在 worker 启动时自管理表 schema，agentmesh 迁移不越界（避免与 eino 内部协议冲突）。
+> **与 hermes-agent 的差异**：agentmesh 是全新项目，runtime 表走 **完整 DDL**（对齐 D8 §8.4 全字段，含 A2A 扩展与 Token 计量），不是 hermes-agent 那套"增量 ALTER"补丁路径。`runs.assistant_id`、`run_events.run_id`、`feedback.run_id`、`run_approvals.run_id` 均 **不加 FK**——run 历史与事件审计的保留期长于 Agent / run 本体，物理清理由 CronJob 按保留策略单独执行（详见 cronjobs proposal），FK 会阻塞删除或误级联。`checkpoints` 表 **不在本迁移创建**：eino 框架的 CheckPointStore 在 worker 启动时自管理表 schema，agentmesh 迁移不越界（避免与 eino 内部协议冲突）。评估子系统（0006）测试用例/步骤/断言用 JSONB 内嵌在 `eval_scenarios.steps_json`/`var_sets`，**不拆独立表**（整体替换编辑语义，查询路径只有"按场景拉全部"）；`eval_scenarios.template_id` **无 FK**（模板可独立删除，场景已自包含快照）；`eval_share_links.share_token` 直接做 PK（仅按 token 查，省一个索引）。
 
 > **B/C 端隔离**：`users` + `user_identities` 服务 B 端（Web 后台运营/开发，JWT 认 `user_id`）；`user_mappings` 服务 C 端（IM 渠道终端用户，业务认 `uid`）。两套不互通。
 
