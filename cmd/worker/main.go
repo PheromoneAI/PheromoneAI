@@ -5,6 +5,7 @@
 package main
 
 import (
+	"log/slog"
 	"os"
 
 	"github.com/agentmesh/agentmesh/internal/bootstrap"
@@ -12,6 +13,16 @@ import (
 )
 
 func main() {
-	bootstrap.Run(config.ComponentWorker, os.Args[1:], nil)
-	// Worker pool + eino runner land in add-worker-with-eino.
+	res := bootstrap.Run(config.ComponentWorker, os.Args[1:], nil)
+
+	stores := bootstrap.OpenStores(res.Cfg)
+	defer stores.Shutdown()
+
+	ctx, stop := bootstrap.SignalContext()
+	defer stop()
+
+	// Worker pool + eino runner land in add-worker-with-eino. Until then the
+	// process holds its PG/Redis connections and waits for a termination signal.
+	<-ctx.Done()
+	slog.Info("worker shutting down")
 }

@@ -1,0 +1,42 @@
+# Local development stack for agentmesh.
+#
+# Starts PostgreSQL 16 (with pgvector) and Redis 7 for local runs and
+# integration tests. Not a production deployment — passwords are fixed dev
+# values. Production uses K8s Secrets + Helm (see deploy/helm in a later
+# proposal).
+#
+#   docker compose up -d
+#   export DATABASE_URL="pgx5://agentmesh:agentmesh@localhost:5432/agentmesh?sslmode=disable"
+#   make migrate-up
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: agentmesh-pg
+    environment:
+      POSTGRES_USER: agentmesh
+      POSTGRES_PASSWORD: agentmesh
+      POSTGRES_DB: agentmesh
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentmesh -d agentmesh"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7
+    container_name: agentmesh-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

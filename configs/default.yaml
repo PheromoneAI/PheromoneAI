@@ -24,13 +24,22 @@ database:
   name: agentmesh
   user: agentmesh
   # password: env-only (AGENTMESH_DATABASE_PASSWORD)
-  max_open_conns: 25
-  max_idle_conns: 5
-  conn_max_lifetime_sec: 300
+  sslmode: prefer          # disable / require / verify-ca / verify-full (prod SHALL use verify-full)
+  max_conns: 25
+  min_conns: 2
+  max_conn_lifetime: 1h
+  max_conn_idle_time: 30m
+  health_check_period: 1m
+  statement_timeout: 30s
 
 redis:
   url: redis://localhost:6379/0
-  # password: env-only (AGENTMESH_REDIS_PASSWORD)
+  # password: env-only (AGENTMESH_REDIS_PASSWORD), only for non-URL auth schemes
+  pool_size: 0             # 0 → derive 10*GOMAXPROCS at Open time
+  min_idle_conns: 2
+  dial_timeout: 5s
+  read_timeout: 3s
+  write_timeout: 3s
 
 worker:
   concurrency: 4        # required > 0 when component=worker

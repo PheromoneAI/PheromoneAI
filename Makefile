@@ -20,6 +20,12 @@ LDFLAGS := -X $(VERSION_PKG).Version=$(VERSION) \
 GO          := go
 GOLANGCI    := bin/golangci-lint
 GOLANGCI_VER := v2.12.2
+MIGRATE     := bin/migrate
+SQLC        := bin/sqlc
+
+# Migrate is built with the pgx5 tag so its CLI speaks the pgx5:// scheme that
+# matches the project's pgx/v5 driver (see tools_migrate.go).
+MIGRATE_TAGS := tools pgx5
 
 BINARIES := admin gateway worker cronjobs
 
@@ -64,8 +70,10 @@ clean: ## Remove build artifacts and coverage
 	rm -rf bin coverage.out coverage.html
 
 .PHONY: tools
-tools: ## Install pinned dev tools (golangci-lint, mockgen, goimports)
+tools: ## Install pinned dev tools (golangci-lint, migrate, sqlc, mockgen, goimports)
 	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VER)
+	$(GO) install -tags "$(MIGRATE_TAGS)" github.com/golang-migrate/migrate/v4/cmd/migrate
+	$(GO) install github.com/sqlc-dev/sqlc/cmd/sqlc@latest
 	$(GO) install go.uber.org/mock/mockgen@v0.5.0
 	$(GO) install golang.org/x/tools/cmd/goimports@latest
 
@@ -82,3 +90,49 @@ $(GOLANGCI):
 	@echo "installing pinned golangci-lint $(GOLANGCI_VER) -> bin/"
 	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VER)
 	@mkdir -p bin && cp $$(go env GOPATH)/bin/golangci-lint bin/golangci-lint 2>/dev/null || true
+
+# Install a local migrate CLI (pgx5-enabled) into bin/ if not present.
+$(MIGRATE):
+	@echo "installing migrate (tags: $(MIGRATE_TAGS)) -> bin/"
+	$(GO) install -tags "$(MIGRATE_TAGS)" github.com/golang-migrate/migrate/v4/cmd/migrate
+	@mkdir -p bin && cp $$(go env GOPATH)/bin/migrate bin/migrate 2>/dev/null || true
+
+# Install a local sqlc CLI into bin/ if not present.
+$(SQLC):
+	@echo "installing sqlc -> bin/"
+	$(GO) install github.com/sqlc-dev/sqlc/cmd/sqlc@latest
+	@mkdir -p bin && cp $$(go env GOPATH)/bin/sqlc bin/sqlc 2>/dev/null || true
+
+# ---- Database migrations ----------------------------------------------------
+#
+# DATABASE_URL must be a pgx5:// URL (the migrate CLI is built with the pgx5
+# tag). Example:
+#   export DATABASE_URL="pgx5://agentmesh:secret@localhost:5432/agentmesh?sslmode=disable"
+#   make migrate-up
+
+.PHONY: migrate-up
+migrate-up: $(MIGRATE) ## Apply all pending up migrations
+	$(MIGRATE) -path migrations -database "$(DATABASE_URL)" up
+
+.PHONY: migrate-down
+migrate-down: $(MIGRATE) ## Roll back the most recent migration
+	$(MIGRATE) -path migrations -database "$(DATABASE_URL)" down 1
+
+.PHONY: migrate-create
+migrate-create: ## Create a new migration pair: make migrate-create name=add_foo
+	@test -n "$(name)" || { echo "usage: make migrate-create name=add_foo"; exit 1; }
+	$(MIGRATE) create -ext sql -dir migrations -seq $(name)
+
+.PHONY: migrate-version
+migrate-version: $(MIGRATE) ## Print the current migration version
+	$(MIGRATE) -path migrations -database "$(DATABASE_URL)" version
+
+.PHONY: migrate-force
+migrate-force: $(MIGRATE) ## Force the migration version: make migrate-force v=1
+	@test -n "$(v)" || { echo "usage: make migrate-force v=1"; exit 1; }
+	$(MIGRATE) -path migrations -database "$(DATABASE_URL)" force $(v)
+
+# ---- SQL code generation (sqlc) --------------------------------------------
+.PHONY: sqlc-generate
+sqlc-generate: $(SQLC) ## Generate type-safe Go query code from SQL
+	$(SQLC) generate

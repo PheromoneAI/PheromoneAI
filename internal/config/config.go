@@ -10,6 +10,8 @@
 // secret-shaped key in a YAML file.
 package config
 
+import "time"
+
 // Component is the binary identity passed to Load. It selects which
 // component-specific validation rules apply and is written into logs as the
 // `service` field.
@@ -50,22 +52,33 @@ type HTTPConfig struct {
 	WriteTimeoutSec int `mapstructure:"write_timeout_sec"`
 }
 
-// DatabaseConfig is populated by bootstrap-postgres-and-redis.
+// DatabaseConfig configures the PostgreSQL connection pool (pgx/v5). Secrets
+// (Password) MUST be injected via env vars, never YAML.
 type DatabaseConfig struct {
-	Host               string `mapstructure:"host"`
-	Port               int    `mapstructure:"port"`
-	Name               string `mapstructure:"name"`
-	User               string `mapstructure:"user"`
-	Password           string `mapstructure:"password"` // secret: env-only
-	MaxOpenConns       int    `mapstructure:"max_open_conns"`
-	MaxIdleConns       int    `mapstructure:"max_idle_conns"`
-	ConnMaxLifetimeSec int    `mapstructure:"conn_max_lifetime_sec"`
+	Host              string        `mapstructure:"host"`
+	Port              int           `mapstructure:"port"`
+	Name              string        `mapstructure:"name"`
+	User              string        `mapstructure:"user"`
+	Password          string        `mapstructure:"password"` // secret: env-only
+	SSLMode           string        `mapstructure:"sslmode"`  // disable / require / verify-ca / verify-full
+	MaxConns          int32         `mapstructure:"max_conns"`
+	MinConns          int32         `mapstructure:"min_conns"`
+	MaxConnLifetime   time.Duration `mapstructure:"max_conn_lifetime"`
+	MaxConnIdleTime   time.Duration `mapstructure:"max_conn_idle_time"`
+	HealthCheckPeriod time.Duration `mapstructure:"health_check_period"`
+	StatementTimeout  time.Duration `mapstructure:"statement_timeout"`
 }
 
-// RedisConfig is populated by bootstrap-postgres-and-redis.
+// RedisConfig configures the Redis client (go-redis/v9). URL carries auth/TLS;
+// Password is an optional env-only override for non-URL auth schemes.
 type RedisConfig struct {
-	URL      string `mapstructure:"url"`
-	Password string `mapstructure:"password"` // secret: env-only
+	URL          string        `mapstructure:"url"`
+	Password     string        `mapstructure:"password"` // secret: env-only (optional)
+	PoolSize     int           `mapstructure:"pool_size"`
+	MinIdleConns int           `mapstructure:"min_idle_conns"`
+	DialTimeout  time.Duration `mapstructure:"dial_timeout"`
+	ReadTimeout  time.Duration `mapstructure:"read_timeout"`
+	WriteTimeout time.Duration `mapstructure:"write_timeout"`
 }
 
 // WorkerConfig holds worker-pool sizing; required only when component=worker.

@@ -150,6 +150,8 @@ logging:
 }
 
 // Scenario: component 差异化校验 — worker 缺 concurrency → exit 2。
+// DB/Redis 段补齐以满足 bootstrap-postgres-and-redis 的必填校验，使 Validate
+// 能走到 worker.concurrency 这条 component 专属规则。
 func TestWorkerRequiresConcurrency(t *testing.T) {
 	bin := buildBinary(t, "worker")
 
@@ -158,6 +160,12 @@ func TestWorkerRequiresConcurrency(t *testing.T) {
 app:
   name: agentmesh
   env: dev
+database:
+  host: localhost
+  name: agentmesh
+  user: agentmesh
+redis:
+  url: redis://localhost:6379/0
 logging:
   level: info
   format: json
@@ -184,7 +192,8 @@ logging:
 }
 
 // Scenario: env var 覆盖 — AGENTMESH_DATABASE_HOST 注入到加载后的配置。
-// 间接验证：用 --config 指定一个不含 database 段的文件，env 仍生效，进程正常启动。
+// 间接验证：用 --config 指定一个文件，env 覆盖 database.host，进程能打印启动
+// banner（banner 在 PG/Redis 连接之前输出，故无需真实 DB 即可观测）。
 func TestEnvVarOverrideAllowsStartup(t *testing.T) {
 	bin := buildBinary(t, "gateway")
 
@@ -194,6 +203,11 @@ app:
   name: agentmesh
 http:
   port: 8080
+database:
+  name: agentmesh
+  user: agentmesh
+redis:
+  url: redis://localhost:6379/0
 logging:
   level: info
   format: json

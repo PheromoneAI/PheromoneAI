@@ -71,10 +71,11 @@ agentmesh/
 ### 构建
 
 ```bash
-make tools     # 安装 golangci-lint / mockgen / goimports（首次）
+make tools     # 安装 golangci-lint / migrate / sqlc / mockgen / goimports（首次）
 make build     # 编译四个 binary 到 bin/
 make lint      # 静态检查
 make test      # 单元测试 + 覆盖率
+make integration-test  # 集成测试（需 Docker，启动临时 PG/Redis 容器）
 ```
 
 ### 运行
@@ -107,6 +108,29 @@ export AGENTMESH_ENV=development   # development | staging | production
 - **密钥类字段**（DB 密码、JWT secret、加密主密钥、API Key）**仅从环境变量注入**，YAML 中误写会触发 WARN。
 - 启动期 fail-fast：缺关键字段直接退出码 2，不监听端口。
 - 完整字段说明见 [`docs/operations.md`](docs/operations.md)。
+
+### 本地起 PG / Redis
+
+仓库根提供 `docker-compose.yml`，一键起 PostgreSQL 16（含 pgvector）+ Redis 7：
+
+```bash
+docker compose up -d                    # 启动 pg + redis
+export DATABASE_URL="pgx5://agentmesh:agentmesh@localhost:5432/agentmesh?sslmode=disable"
+make migrate-up                         # 应用迁移（启用 vector / uuid-ossp 扩展）
+```
+
+对应的 `.env` 片段（密钥仅 env 注入）：
+
+```bash
+AGENTMESH_DATABASE_HOST=localhost
+AGENTMESH_DATABASE_PORT=5432
+AGENTMESH_DATABASE_NAME=agentmesh
+AGENTMESH_DATABASE_USER=agentmesh
+AGENTMESH_DATABASE_PASSWORD=agentmesh
+AGENTMESH_REDIS_URL=redis://localhost:6379/0
+```
+
+> 生产环境 `database.sslmode` 须为 `require` / `verify-ca` / `verify-full`，`disable` 在 `app.env=production` 下会被拒绝。迁移与 sqlc 命令详见 [`docs/operations.md`](docs/operations.md#数据库与迁移)。
 
 ## 开发
 

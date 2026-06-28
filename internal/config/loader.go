@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/go-viper/mapstructure/v2"
 	"github.com/spf13/afero"
 	"github.com/spf13/viper"
 )
@@ -39,11 +42,20 @@ var envBoundKeys = []string{
 	"database.name",
 	"database.user",
 	"database.password",
-	"database.max_open_conns",
-	"database.max_idle_conns",
-	"database.conn_max_lifetime_sec",
+	"database.sslmode",
+	"database.max_conns",
+	"database.min_conns",
+	"database.max_conn_lifetime",
+	"database.max_conn_idle_time",
+	"database.health_check_period",
+	"database.statement_timeout",
 	"redis.url",
 	"redis.password",
+	"redis.pool_size",
+	"redis.min_idle_conns",
+	"redis.dial_timeout",
+	"redis.read_timeout",
+	"redis.write_timeout",
 	"worker.concurrency",
 	"logging.level",
 	"logging.format",
@@ -119,7 +131,15 @@ func Load(component Component, configPath string, fsys afero.Fs) (*Config, error
 	}
 
 	cfg := &Config{}
-	if err := v.Unmarshal(cfg); err != nil {
+	if err := v.Unmarshal(cfg, func(dc *mapstructure.DecoderConfig) {
+		// StringToTimeDurationHookFunc lets YAML/env supply durations as "30s",
+		// "1h" etc. Without it mapstructure cannot convert string → time.Duration
+		// and the pool-tuning fields would fail to decode.
+		dc.DecodeHook = mapstructure.ComposeDecodeHookFunc(
+			mapstructure.StringToTimeDurationHookFunc(),
+			dc.DecodeHook,
+		)
+	}); err != nil {
 		return nil, fmt.Errorf("decode config: %w", err)
 	}
 	if cfg.App.Component == "" {
@@ -254,12 +274,52 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("logging.level", "info")
 	v.SetDefault("logging.format", "json")
 	v.SetDefault("logging.output", "stdout")
+
+	// PostgreSQL pool defaults (see design.md "连接池默认值"). MaxConns=25 fits
+	// ~4 replicas against a 100-connection PG instance; StatementTimeout=30s
+	// keeps accidental long queries from dragging the DB.
+	v.SetDefault("database.port", 5432)
+	v.SetDefault("database.sslmode", "prefer")
+	v.SetDefault("database.max_conns", 25)
+	v.SetDefault("database.min_conns", 2)
+	v.SetDefault("database.max_conn_lifetime", time.Hour)
+	v.SetDefault("database.max_conn_idle_time", 30*time.Minute)
+	v.SetDefault("database.health_check_period", time.Minute)
+	v.SetDefault("database.statement_timeout", 30*time.Second)
+
+	// Redis pool defaults. pool_size=0 means "derive from CPU count at Open
+	// time" (go-redis default is 10*GOMAXPROCS); the other knobs match the
+	// spec's defaults.
+	v.SetDefault("redis.pool_size", 0)
+	v.SetDefault("redis.min_idle_conns", 2)
+	v.SetDefault("redis.dial_timeout", 5*time.Second)
+	v.SetDefault("redis.read_timeout", 3*time.Second)
+	v.SetDefault("redis.write_timeout", 3*time.Second)
 }
 
 // Validate checks required fields and component-specific requirements. A
 // missing required field yields a non-nil error whose message names the field
 // path; callers should exit with code 2.
 func Validate(cfg *Config, component Component) error {
+	if missing := missingRequiredFields(cfg); len(missing) > 0 {
+		return fmt.Errorf("missing required config fields: %s", strings.Join(missing, ", "))
+	}
+
+	if err := validateDatabase(cfg); err != nil {
+		return err
+	}
+	if err := validateRedis(cfg); err != nil {
+		return err
+	}
+
+	return validateComponent(cfg, component)
+}
+
+// missingRequiredFields returns the dotted paths of required fields that are
+// empty. Database and Redis are required by every component (admin/gateway/
+// worker all read+write PG; cronjobs runs cleanup against PG/Redis). See
+// ARCHITECTURE.md §5 startup dependency table.
+func missingRequiredFields(cfg *Config) []string {
 	var missing []string
 	if cfg.App.Name == "" {
 		missing = append(missing, "app.name")
@@ -273,10 +333,24 @@ func Validate(cfg *Config, component Component) error {
 	if cfg.Logging.Format == "" {
 		missing = append(missing, "logging.format")
 	}
-	if len(missing) > 0 {
-		return fmt.Errorf("missing required config fields: %s", strings.Join(missing, ", "))
+	if cfg.Database.Host == "" {
+		missing = append(missing, "database.host")
 	}
+	if cfg.Database.Name == "" {
+		missing = append(missing, "database.name")
+	}
+	if cfg.Database.User == "" {
+		missing = append(missing, "database.user")
+	}
+	if cfg.Redis.URL == "" {
+		missing = append(missing, "redis.url")
+	}
+	return missing
+}
 
+// validateComponent applies the per-binary rules that depend on which process
+// is starting.
+func validateComponent(cfg *Config, component Component) error {
 	switch component {
 	case ComponentWorker:
 		if cfg.Worker.Concurrency <= 0 {
@@ -292,6 +366,73 @@ func Validate(cfg *Config, component Component) error {
 		return fmt.Errorf("unknown component %q", component)
 	}
 	return nil
+}
+
+// validSSLModes is the set of accepted database.sslmode values. The empty
+// string is allowed (pgx defaults to prefer); only an explicit unknown value is
+// rejected so a typo fails fast rather than silently degrading security.
+var validSSLModes = map[string]struct{}{
+	"":            {},
+	"disable":     {},
+	"allow":       {},
+	"prefer":      {},
+	"require":     {},
+	"verify-ca":   {},
+	"verify-full": {},
+}
+
+// ErrSSLRequiredInProduction signals that database.sslmode=disable was set in a
+// production environment. Tagged so callers can surface a stable error code.
+var ErrSSLRequiredInProduction = errors.New("ssl_required_in_production")
+
+func validateDatabase(cfg *Config) error {
+	if _, ok := validSSLModes[cfg.Database.SSLMode]; !ok {
+		return fmt.Errorf("database.sslmode %q is not one of disable/allow/prefer/require/verify-ca/verify-full", cfg.Database.SSLMode)
+	}
+	// Production SHALL NOT run with SSL disabled; K8s Secrets inject the CA.
+	if isProduction(cfg) && cfg.Database.SSLMode == "disable" {
+		return fmt.Errorf("%w: database.sslmode=disable is forbidden when app.env=production", ErrSSLRequiredInProduction)
+	}
+	return nil
+}
+
+func validateRedis(cfg *Config) error {
+	if cfg.Redis.URL == "" {
+		return nil // already reported as missing above
+	}
+	if err := validateRedisURL(cfg.Redis.URL); err != nil {
+		return fmt.Errorf("redis.url: %w", err)
+	}
+	return nil
+}
+
+// isProduction reports whether the active environment is a production-like one.
+// "prod" and "production" are both accepted (default.yaml uses "dev"/"prod"
+// shorthand; configs/production.yaml spells it out).
+func isProduction(cfg *Config) bool {
+	switch cfg.App.Env {
+	case "prod", "production":
+		return true
+	default:
+		return false
+	}
+}
+
+// validateRedisURL parses the Redis URL and rejects schemes go-redis cannot
+// consume. Accepted: redis://, rediss:// (TLS), redis-sentinel://. The URL may
+// carry credentials and a DB index, which go-redis parses itself; here we only
+// guard against typos and unsupported schemes.
+func validateRedisURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("parse: %w", err)
+	}
+	switch u.Scheme {
+	case "redis", "rediss", "redis-sentinel":
+		return nil
+	default:
+		return fmt.Errorf("unsupported scheme %q (want redis://, rediss://, or redis-sentinel://)", u.Scheme)
+	}
 }
 
 // IsSecretMissing reports whether err is (or wraps) ErrSecretMissing.

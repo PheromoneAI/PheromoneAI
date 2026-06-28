@@ -1,0 +1,29 @@
+version: "2"
+sql:
+  - engine: "postgresql"
+    # schema: migrations/*.up.sql provide the DDL sqlc parses for types.
+    schema: "migrations"
+    # queries: per-domain SQL files. Empty for now; bootstrap-postgres-and-redis
+    # only stands up the toolchain. Domain queries land with each store proposal.
+    queries: "internal/store/pg/queries"
+    gen:
+      go:
+        package: "gen"
+        out: "internal/store/pg/gen"
+        sql_package: "pgx/v5"
+        emit_json_tags: true
+        emit_pointers_for_null_types: true
+        # pgvector: register the vector type so generated code can read/write
+        # agent_memories.embedding without manual []float32 marshaling.
+        overrides:
+          - db_type: "vector"
+            go_type:
+              import: "github.com/pgvector/pgvector-go"
+              type: "Vector"
+            nullable: false
+          - db_type: "vector"
+            go_type:
+              import: "github.com/pgvector/pgvector-go"
+              type: "Vector"
+              pointer: true
+            nullable: true
