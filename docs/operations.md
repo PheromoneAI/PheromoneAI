@@ -110,6 +110,15 @@ make migrate-force v=1 # 强制设定版本（修复脏状态）
 | | `agent_quotas` | 每 Agent 一行配额配置，PK = `agent_id`（外键 CASCADE）；`total_tokens_window` CHECK `day/week/month` |
 | | `agent_channels` | **v0.2 IM 渠道占位**，v0.1 不写入业务数据（应用层不读不写）；表结构对齐 D8 §8.3.6，`UNIQUE(agent_id, channel_type)` |
 | | （`agent_members` ALTER） | 补齐 `agent_members.agent_id` → `agents.agent_id` 的延后 FK（`fk_agent_members_agent`，ON DELETE CASCADE） |
+| `0005_runs_and_runtime` | `runs` | 执行记录 + Worker 任务队列（同一张表）；`status` CHECK `pending/running/success/failed/cancelled/timeout/interrupted`（`interrupted`=HITL 等待或取消保留 checkpoint）；`source` CHECK `web/api/feishu/dingtalk/wecom/a2a/eval/sandbox/kafka`；含 A2A（`caller_agent_id`/`caller_run_id`/`a2a_session_id`/`a2a_wait_mode`）+ Token 计量（`input_tokens`/`output_tokens`/`total_tokens`/`duration_ms`）字段；`assistant_id` **无 FK**（Agent 软删/物理清理时不级联删 runs 历史，保留运营审计） |
+| | `threads_meta` | thread 元数据，`thread_type` CHECK `user/a2a_session/channel/eval/sandbox`（`eval-`/`sandbox-` 前缀隔离）；`assistant_id` 无 FK（同 runs 审计保留理由） |
+| | `run_events` | 事件审计与历史回看（实时事件走 Redis Stream，run 完成后 Worker 落盘再 trim Stream）；`event_type` CHECK `token/thinking/tool_call/tool_result/error/end/interrupt/resume/quota_warn`；`run_id` **无 FK**（事件保留期长于 runs，生命周期由业务管） |
+| | `feedback` | 用户对 run 输出的评价；`rating` SMALLINT 可空，非空时 `BETWEEN 1 AND 5`（1-5 整数语义，非 -1/0/1） |
+| | `run_approvals` | HITL 工具调用审批记录；`status` CHECK `pending/approved/rejected/modified`；pending 审批将 run 钉在 `interrupted` 状态 |
+| | `thread_data` | thread 工作区文件清单（实际文件在 PV/对象存储，此表只记 manifest 供 UI 列举与清理） |
+| | `company_config` | 实例级运行时配置（key → JSONB value）；种子 5 项默认值：`default_model`(null，待 model-management 回填) / `max_concurrent_subagents`(3) / `memory_retention_days`(90) / `session_idle_timeout_hours`(24) / `agent_delete_retention_days`(30) |
+
+> **与 hermes-agent 的差异**：agentmesh 是全新项目，runtime 表走 **完整 DDL**（对齐 D8 §8.4 全字段，含 A2A 扩展与 Token 计量），不是 hermes-agent 那套"增量 ALTER"补丁路径。`runs.assistant_id`、`run_events.run_id`、`feedback.run_id`、`run_approvals.run_id` 均 **不加 FK**——run 历史与事件审计的保留期长于 Agent / run 本体，物理清理由 CronJob 按保留策略单独执行（详见 cronjobs proposal），FK 会阻塞删除或误级联。`checkpoints` 表 **不在本迁移创建**：eino 框架的 CheckPointStore 在 worker 启动时自管理表 schema，agentmesh 迁移不越界（避免与 eino 内部协议冲突）。
 
 > **B/C 端隔离**：`users` + `user_identities` 服务 B 端（Web 后台运营/开发，JWT 认 `user_id`）；`user_mappings` 服务 C 端（IM 渠道终端用户，业务认 `uid`）。两套不互通。
 

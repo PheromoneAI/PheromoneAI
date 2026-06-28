@@ -416,19 +416,24 @@ func TestAgents_MigrateDownDropsTables(t *testing.T) {
 		t.Fatalf("init migrate: %v", err)
 	}
 	defer func() { _, _ = m.Close() }()
-	if err := m.Steps(-1); err != nil && err != migrate.ErrNoChange {
-		t.Fatalf("migrate down 1 step: %v", err)
+	// Roll back exactly to version 3 (the 0003_seed_platform_admin state): this
+	// reverses the 0004_agents migration regardless of how many migrations
+	// follow it. Migrate(N) pins the target version so the assertion stays
+	// robust as the migration chain grows (Steps(-1) would only undo the
+	// latest migration, which is no longer 0004).
+	if err := m.Migrate(3); err != nil && err != migrate.ErrNoChange {
+		t.Fatalf("migrate down to v3: %v", err)
 	}
 
 	for _, tbl := range agentTables {
 		if tableExists(ctx, t, h.ConnString, tbl) {
-			t.Errorf("table %q should be dropped after migrate down 1", tbl)
+			t.Errorf("table %q should be dropped after migrate down to v3", tbl)
 		}
 	}
 	// 0002/0003 tables survive.
 	for _, tbl := range []string{"users", "teams", "agent_members"} {
 		if !tableExists(ctx, t, h.ConnString, tbl) {
-			t.Errorf("table %q should survive migrate down 1", tbl)
+			t.Errorf("table %q should survive migrate down to v3", tbl)
 		}
 	}
 	// The deferred FK must be gone (agents no longer exists to reference).
@@ -443,6 +448,6 @@ func TestAgents_MigrateDownDropsTables(t *testing.T) {
 		t.Fatalf("count constraint: %v", err)
 	}
 	if n != 0 {
-		t.Errorf("fk_agent_members_agent should be dropped after migrate down 1, still present")
+		t.Errorf("fk_agent_members_agent should be dropped after migrate down to v3, still present")
 	}
 }

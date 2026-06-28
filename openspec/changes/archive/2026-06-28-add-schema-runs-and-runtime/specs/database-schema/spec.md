@@ -175,7 +175,7 @@
   - `('session_idle_timeout_hours', '24'::jsonb, '...')`
   - `('agent_delete_retention_days', '30'::jsonb, '...')`
 
-### Requirement: 迁移可逆
+### Requirement: 迁移 0005_runs_and_runtime 可逆
 
 系统 SHALL 提供 `0005_runs_and_runtime.down.sql` 反向 DROP。
 

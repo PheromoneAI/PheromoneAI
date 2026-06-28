@@ -379,5 +379,6 @@ A: OpenSpec archive 自动按 capability 拆分 delta 合入对应主 spec。无
 | 1 | bootstrap-ci-pipeline | ✅ 已 archive + commit |
 | 2 | add-schema-identity-org | ✅ 已 archive + commit |
 | 2 | add-schema-agents | ✅ 已 archive + commit |
+| 2 | add-schema-runs-and-runtime | ✅ 已 archive + commit |
 
-**Phase 2（Schema）进度 2/4。** Agent 平台层 schema 就绪：`0004_agents` 落地 9 张表（agents / agent_api_tokens / skills_registry / mcp_servers / agent_skills / agent_mcp_servers / agent_memories[pgvector VECTOR(1536)] / agent_quotas / agent_channels[v0.2 占位]）+ 补齐 `agent_members.agent_id` 延后 FK；up/down 可逆 + CHECK/CASCADE/部分唯一/pgvector cosine 全部集成测试通过。下一步进入 `add-schema-runs-and-runtime`（runs / threads_meta / run_events / feedback / run_approvals / thread_data / company_config / checkpoints）。
+**Phase 2（Schema）进度 3/4。** 运行时 schema 就绪：`0005_runs_and_runtime` 落地 7 张表（runs / threads_meta / run_events / feedback / run_approvals / thread_data / company_config + 5 项种子配置）；runs 既是执行记录又是 Worker 任务队列（Advisory Lock + `FOR UPDATE SKIP LOCKED` over `ix_runs_fetch`）；`assistant_id` / `run_id` 等均无 FK（审计保留期长于 Agent/run 本体，物理清理由 CronJob 管）；up/down 可逆 + 全 CHECK（status 7 值 / source 9 值 / thread_type / event_type / rating 1-5 / approval status）+ 索引 + Advisory Lock CTE 抢任务 + company_config 种子全部集成测试通过。顺手把 `agents_test.go` 的 down-step 从 `Steps(-1)` 改为 `Migrate(3)`（迁移链增长后脆性修复）。下一步进入 `add-schema-eval-and-config`（eval_templates / eval_scenarios / eval_runs / eval_run_results / eval_step_results / eval_share_links / platform_channels / channel_routes + 3 个 builtin 模板 seed）。
