@@ -381,5 +381,6 @@ A: OpenSpec archive 自动按 capability 拆分 delta 合入对应主 spec。无
 | 2 | add-schema-agents | ✅ 已 archive + commit |
 | 2 | add-schema-runs-and-runtime | ✅ 已 archive + commit |
 | 2 | add-schema-eval-and-config | ✅ 已 archive + commit |
+| 3 | add-crypto-and-jwt-utilities | ✅ 已 archive + commit |
 
-**Phase 2（Schema）进度 4/4 ✅ 完成。** 评估与渠道配置 schema 就绪：`0006_eval_and_channels` 落地 8 张表（eval_templates / eval_scenarios / eval_runs / eval_run_results / eval_step_results / eval_share_links / platform_channels / channel_routes），`0007_seed_eval_templates` 种子 3 个 builtin 模板（happy-path / boundary / retry）。评估子系统测试用例/步骤/断言用 JSONB 内嵌不拆表；`eval_scenarios.template_id` 无 FK（模板可独立删除）；`eval_share_links.share_token` 直接做 PK；CASCADE 链 eval_runs→results→step_results 全验证；platform_channels/channel_routes 为 v0.2 IM 渠道占位（v0.1 不读不写）。up/down 可逆 + 全 CHECK + UNIQUE + 种子 + CASCADE 集成测试通过。**Phase 2 全部完成**，下一步进入 Phase 3（认证与 RBAC）：`add-crypto-and-jwt-utilities` → `add-oidc-github-login` → `add-rbac-middleware`，迁移从 `0008` 起。
+**Phase 3（认证与 RBAC）进度 1/3。** `add-crypto-and-jwt-utilities` 落地加密与 JWT 工具层：`internal/crypto`（AES-256-GCM `Cipher` / HS256 `Signer` / HMAC 签名验签 / bcrypt / CSPRNG + base62 随机），`internal/config` 新增 `CryptoConfig` + 扩展 `JWTConfig`（issuer/audience/access_ttl），Validate 按 component 强制密钥存在性（admin/gateway 需 JWT+加密、worker 仅加密、cronjobs 都不要）+ 生产禁占位符；`internal/bootstrap.OpenCrypto` 启动期实例化（fail-fast exit 2）。纯工具包无 handler 无 migration。单测覆盖率 crypto 90.4% / config 91.6%，golangci-lint 0 issues，openspec 全量 43/43。下一步：`add-oidc-github-login`（迁移从 0008 起）。
