@@ -7,21 +7,33 @@ app:
   env: production
 
 http:
-  read_timeout_sec: 30
-  write_timeout_sec: 120
+  admin:
+    addr: ":8080"
+    write_timeout: 30s
+    # 生产 SHALL NOT 含 "*"（Validate 强制，避免凭证泄露）
+    trusted_proxies: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+    cors:
+      allowed_origins: ["https://agentmesh.example.com"]
+  gateway:
+    addr: ":8081"
+    write_timeout: 30s
+    trusted_proxies: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+    cors:
+      allowed_origins: ["https://api.agentmesh.example.com"]
 
 database:
   host: ""              # set via AGENTMESH_DATABASE_HOST
   port: 5432
-  max_open_conns: 50
-  max_idle_conns: 10
-  conn_max_lifetime_sec: 1800
+  max_conns: 50
+  min_conns: 10
+  max_conn_lifetime: 30m
 
 redis:
   url: ""               # set via AGENTMESH_REDIS_URL
 
 worker:
   concurrency: 16
+  probe_addr: ":8090"
 
 logging:
   level: info

@@ -374,8 +374,8 @@ A: OpenSpec archive 自动按 capability 拆分 delta 合入对应主 spec。无
 | 1 | bootstrap-go-monorepo | ✅ 已 archive + commit |
 | 1 | bootstrap-config-and-logging | ✅ 已 archive + commit |
 | 1 | bootstrap-postgres-and-redis | ✅ 已 archive + commit |
-| 1 | bootstrap-http-server | ⬜ 下一个 |
-| 1 | bootstrap-web-skeleton | ⬜ |
+| 1 | bootstrap-http-server | ✅ 已 archive + commit |
+| 1 | bootstrap-web-skeleton | ⬜ 下一个 |
 | 1 | bootstrap-ci-pipeline | ⬜ |
 
-下一步：从 `bootstrap-http-server` 开始 apply（Gin v1.10 + 中间件链 + 健康双探针 + Graceful Shutdown）。
+下一步：从 `bootstrap-web-skeleton` 开始 apply（AntD Pro V6 + Umi 4 + React 19 + utoo）。

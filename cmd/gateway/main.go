@@ -11,6 +11,7 @@ import (
 
 	"github.com/agentmesh/agentmesh/internal/bootstrap"
 	"github.com/agentmesh/agentmesh/internal/config"
+	"github.com/agentmesh/agentmesh/internal/httpserver"
 )
 
 func main() {
@@ -22,8 +23,14 @@ func main() {
 	ctx, stop := bootstrap.SignalContext()
 	defer stop()
 
-	// HTTP server wiring lands in bootstrap-http-server. Until then the process
-	// holds its PG/Redis connections and waits for a termination signal.
-	<-ctx.Done()
-	slog.Info("gateway shutting down")
+	deps := httpserver.Deps{PG: stores.PG, Redis: stores.Redis}
+	// Business routes (MountFunc) are injected by later proposals
+	// (add-agent-external-api, add-a2a-protocol, ...). nil = common probes only.
+	srv := httpserver.New(httpserver.Gateway, res.Cfg.HTTP.Gateway, res.Cfg.App.Env, deps, nil)
+
+	if err := srv.Run(ctx); err != nil {
+		slog.Error("gateway http server exited with error", "error", err)
+		os.Exit(1)
+	}
+	slog.Info("gateway shut down")
 }

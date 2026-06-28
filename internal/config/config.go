@@ -44,12 +44,40 @@ type AppConfig struct {
 	Component string `mapstructure:"component"` // admin / gateway / worker / cronjobs
 }
 
-// HTTPConfig is populated by bootstrap-http-server; only the port lives here
-// now so gateway's component validation can require it.
+// HTTPConfig holds per-instance HTTP server configuration for the admin and
+// gateway binaries. Each binary reads only its own instance; the other is
+// ignored. Worker does not use Gin — its lightweight probe address lives in
+// WorkerConfig.ProbeAddr (see internal/worker/probe.go).
 type HTTPConfig struct {
-	Port            int `mapstructure:"port"`
-	ReadTimeoutSec  int `mapstructure:"read_timeout_sec"`
-	WriteTimeoutSec int `mapstructure:"write_timeout_sec"`
+	Admin   HTTPInstanceConfig `mapstructure:"admin"`
+	Gateway HTTPInstanceConfig `mapstructure:"gateway"`
+}
+
+// HTTPInstanceConfig configures one HTTP server instance (admin or gateway).
+// Addr is the listen address (":8080" / ":8081"); the timeouts are enforced on
+// the underlying http.Server so a slow client cannot hold a connection open.
+// SSE handlers bypass WriteTimeout by managing their own context deadline.
+type HTTPInstanceConfig struct {
+	Addr            string        `mapstructure:"addr"`             // ":8080" / ":8081"
+	ReadTimeout     time.Duration `mapstructure:"read_timeout"`     // 30s
+	WriteTimeout    time.Duration `mapstructure:"write_timeout"`    // 30s
+	IdleTimeout     time.Duration `mapstructure:"idle_timeout"`     // 120s
+	ShutdownTimeout time.Duration `mapstructure:"shutdown_timeout"` // 30s
+	MaxHeaderBytes  int           `mapstructure:"max_header_bytes"` // 1MB
+	MaxBodyBytes    int64         `mapstructure:"max_body_bytes"`   // 10MB
+	CORS            CORSConfig    `mapstructure:"cors"`
+	TrustedProxies  []string      `mapstructure:"trusted_proxies"` // X-Forwarded-For trust scope
+}
+
+// CORSConfig configures the CORS middleware. AllowedOrigins is the exact-origin
+// allowlist; production MUST NOT contain "*" (Validate enforces this). The
+// middleware is hand-rolled to avoid pulling gin-contrib/cors.
+type CORSConfig struct {
+	AllowedOrigins []string `mapstructure:"allowed_origins"`
+	AllowedMethods []string `mapstructure:"allowed_methods"`
+	AllowedHeaders []string `mapstructure:"allowed_headers"`
+	ExposeHeaders  []string `mapstructure:"expose_headers"`
+	MaxAge         int      `mapstructure:"max_age"`
 }
 
 // DatabaseConfig configures the PostgreSQL connection pool (pgx/v5). Secrets
@@ -81,9 +109,12 @@ type RedisConfig struct {
 	WriteTimeout time.Duration `mapstructure:"write_timeout"`
 }
 
-// WorkerConfig holds worker-pool sizing; required only when component=worker.
+// WorkerConfig holds worker-pool sizing and the lightweight probe server address;
+// required only when component=worker. The worker does not run Gin, so its
+// /health /ready /metrics probe mux binds to ProbeAddr (default ":8090").
 type WorkerConfig struct {
-	Concurrency int `mapstructure:"concurrency"`
+	Concurrency int    `mapstructure:"concurrency"`
+	ProbeAddr   string `mapstructure:"probe_addr"` // ":8090"
 }
 
 // LoggingConfig drives the slog handler.

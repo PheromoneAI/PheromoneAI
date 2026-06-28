@@ -24,20 +24,25 @@ app:
   name: agentmesh
   env: dev
 http:
-  port: 8080
+  admin:
+    addr: ":8080"
+  gateway:
+    addr: ":8081"
 logging:
   level: info
   format: json
   output: stdout
 worker:
   concurrency: 4
+  probe_addr: ":8090"
 `
 
 const productionYAML = `
 app:
   env: production
 http:
-  port: 8081
+  gateway:
+    addr: ":8081"
 logging:
   level: info
 `
@@ -80,8 +85,8 @@ func TestLoad_EnvOverlay(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	// Overlaid value wins.
-	if cfg.HTTP.Port != 8081 {
-		t.Errorf("http.port = %d, want 8081 (from production.yaml)", cfg.HTTP.Port)
+	if cfg.HTTP.Gateway.Addr != ":8081" {
+		t.Errorf("http.gateway.addr = %q, want :8081 (from production.yaml)", cfg.HTTP.Gateway.Addr)
 	}
 	// Non-overlaid default survives.
 	if cfg.Logging.Format != "json" {
@@ -130,7 +135,8 @@ func TestLoad_CLIConfigPath(t *testing.T) {
 app:
   name: from-cli
 http:
-  port: 9999
+  gateway:
+    addr: ":9999"
 logging:
   level: debug
   format: text
@@ -144,8 +150,8 @@ logging:
 	if cfg.App.Name != "from-cli" {
 		t.Errorf("app.name = %q, want from-cli", cfg.App.Name)
 	}
-	if cfg.HTTP.Port != 9999 {
-		t.Errorf("http.port = %d, want 9999", cfg.HTTP.Port)
+	if cfg.HTTP.Gateway.Addr != ":9999" {
+		t.Errorf("http.gateway.addr = %q, want :9999", cfg.HTTP.Gateway.Addr)
 	}
 	// Env var still overlays on top of the CLI file.
 	if cfg.Database.Host != "from-env" {
@@ -175,7 +181,8 @@ func TestLoad_YAMLSecretDoesNotBlock(t *testing.T) {
 app:
   name: agentmesh
 http:
-  port: 8080
+  admin:
+    addr: ":8080"
 logging:
   level: info
   format: json

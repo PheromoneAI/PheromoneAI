@@ -121,3 +121,98 @@ make migrate-force v=1 # 强制设定版本（修复脏状态）
 ```json
 {"level":"INFO","msg":"starting","commit":"abc1234","env":"production","pid":12345,"service":"agentmesh-gateway","version":"v0.1.0"}
 ```
+
+## HTTP 服务器
+
+admin 与 gateway 共用 `internal/httpserver` 装配模板（Gin v1.10+），worker 用 `net/http.ServeMux` 轻量探针（不引 Gin），cronjobs 无 HTTP。三者复用同一份 `internal/health` 就绪检查逻辑。
+
+### 端口分配与公开/内网定位
+
+| 进程 | 默认端口 | 端点 | 公开/内网 | 框架 |
+|------|:------:|------|:--------:|------|
+| `admin` | `:8080` | `/api/*`（JWT）+ `/share/*` + `/health` `/ready` `/metrics` | 内网（Ingress `agentmesh.example.com`，可仅内网） | Gin |
+| `gateway` | `:8081` | `/api/v1/*` + `/a2a/*` + `/share/*` + `/.well-known/*` + 探针 | 对外（Ingress `api.agentmesh.example.com`） | Gin |
+| `worker` | `:8090` | `/health` `/ready` `/metrics` | 内网（仅 metrics 抓取 + 探针） | net/http |
+| `cronjobs` | — | 无 HTTP | — | — |
+
+> 三者 SHALL NOT 共享端口；K8s Service 各自独立暴露。`/metrics` 不加密、不鉴权（业界惯例直拉），靠 NetworkPolicy / Service 限制仅 Prometheus 抓取。
+
+### HTTP 配置（`http.admin` / `http.gateway` 子段）
+
+admin 与 gateway 各自一份 `HTTPInstanceConfig`，互不污染：
+
+```yaml
+http:
+  admin:
+    addr: ":8080"
+    read_timeout: 30s        # 慢客户端防拖垮
+    write_timeout: 30s       # SSE 端点由 handler 自管 ctx 绕开
+    idle_timeout: 120s       # keep-alive
+    shutdown_timeout: 30s    # graceful 等待上限
+    max_header_bytes: 1048576   # 1MB
+    max_body_bytes: 10485760    # 10MB（IM 文件上传走独立路径）
+    trusted_proxies: ["10.0.0.0/8"]   # X-Forwarded-For 解析来源
+    cors:
+      allowed_origins: ["https://agentmesh.example.com"]
+      allowed_methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+      allowed_headers: [Authorization, Content-Type, X-Request-Id, traceparent]
+      expose_headers: [X-Request-Id]
+      max_age: 600
+  gateway: { ... 同构 ... }
+```
+
+worker 探针端口在 `worker.probe_addr`（默认 `:8090`）。
+
+### 超时与 SSE 联动
+
+`http.Server` 显式设置 `ReadTimeout` / `WriteTimeout` / `IdleTimeout` / `MaxHeaderBytes`，**不使用零值默认**（零值无超时会被慢客户端打满）。**SSE 端点**（`/runs/stream`、`/threads/:tid/runs/:rid/join`）是长连接，必须绕开 `WriteTimeout`——由各自 handler 自行管理 `ctx` 超时，不依赖 server 级 WriteTimeout 切断。
+
+### CORS 注意事项
+
+- **生产 SHALL NOT 含 `*`**：`config.Validate` 强制，违反返回 `cors_wildcard_in_production`，启动失败（exit 2）。dev / staging 允许 `*` 便于多端口联调。
+- admin 与 gateway **各自独立 AllowedOrigins**：admin 通常仅 Web 域，gateway 可能允许更广泛的外部域，跨实例不互相污染。
+- 未在白名单的 Origin：响应**不附** CORS 头，浏览器侧自然拦截，且**不返回 4xx**（保持端点存在性隐蔽）。
+- 配合 `Access-Control-Allow-Credentials: true` 时，`*` 不能字面返回——中间件回显请求方 Origin。
+
+### CORS 与 SSE 联动
+
+SSE（`EventSource`）受同源策略约束，浏览器对 SSE 的 CORS 预检行为与 XHR 略有差异：
+
+- `EventSource` **不支持自定义 header**，因此鉴权 token 须走 cookie（`withCredentials`）或 query 参数，不能放 `Authorization` 头。
+- 若 SSE 走 cookie 鉴权，CORS 必须配 `Access-Control-Allow-Credentials: true` + 具体 Origin（非 `*`），否则浏览器拒绝带 cookie 的跨域 SSE。
+- `Access-Control-Expose-Headers` 须包含 SSE 自定义响应头（如 `X-Request-Id`、`Last-Event-ID`），否则前端读不到。
+- gateway 的外部 SSE（`/api/v1/agents/:id/runs/stream`）面向 Bearer token 客户端（非浏览器 EventSource），CORS 通常不适用；admin 的沙盒 SSE（`/api/agents/:name/sandbox/runs/stream`）面向 Web，需严格 CORS。
+
+### 中间件链顺序（admin / gateway 共用）
+
+```
+请求 →
+  1. RequestID     （最早注入，所有日志/错误响应都带 request_id + trace_id）
+  2. Logging       （记录 started/completed 两条；preflight 也记日志便于排查 CORS）
+  3. Metrics       （http_requests_total / http_request_duration_seconds，path 用 route template）
+  4. CORS          （preflight OPTIONS 提前拦截）
+  5. Recover       （兜底所有 panic → 500，不暴露详情；在 Logging 之后便于记录 panic）
+  6. BodyLimit     （MaxBytesReader，超限 413）
+  → 通用路由 /health /ready /metrics
+  → 业务路由（MountFunc 注入，各自鉴权中间件 JWT/RBAC 或 Bearer/HMAC）
+```
+
+**关键**：Recover 在 Logging 之后，便于日志记录 panic；CORS 在 Logging 之后，preflight 也产生日志；path label 用 route template（`/api/agents/:name`）而非原始 URI，避免 cardinality 爆炸；不存在的路由 path 标记为 `not_found`。
+
+### 健康检查双探针
+
+| 端点 | 用途 | 检查内容 | 失败行为 |
+|------|------|---------|---------|
+| `/health` | Liveness（K8s 判断是否重启） | 仅返回 200 `{"status":"ok"}`，不查依赖 | 永不失败 |
+| `/ready` | Readiness（K8s 判断是否接流量） | 并发 ping PG + Redis，3s 内返回 | 任一不可达 → 503 `{"status":"not_ready",...}` |
+
+理由：依赖暂时不可达不应触发重启（restart 也救不了），而是不接流量、等恢复。三个进程（admin/gateway/worker）共用同一份 `internal/health.Check` 逻辑。
+
+### Graceful Shutdown
+
+收到 SIGTERM / SIGINT → `bootstrap.SignalContext` 取消主 ctx → `http.Server.Shutdown(timeoutCtx)` 停止接收新请求、等待现有请求完成（最长 `shutdown_timeout`，默认 30s）→ 超时则 `http.Server.Close()` 强制断开并写 WARN 日志。PG/Redis 连接由 `bootstrap.Stores.Shutdown` 反序关闭（Redis 先、PG 后）。
+
+### TrustedProxies
+
+Gin 默认信任所有 proxy 的 `X-Forwarded-For`，可被伪造客户端 IP。**SHALL 显式配置** `trusted_proxies` 为 K8s 节点 CIDR / Ingress 内网 IP；默认值仅 `["127.0.0.1"]`（本地回环），生产部署必须显式配置内网网段（如 `10.0.0.0/8`）。
+

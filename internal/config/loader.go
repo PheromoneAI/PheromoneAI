@@ -34,9 +34,20 @@ var envBoundKeys = []string{
 	"app.name",
 	"app.env",
 	"app.component",
-	"http.port",
-	"http.read_timeout_sec",
-	"http.write_timeout_sec",
+	"http.admin.addr",
+	"http.admin.read_timeout",
+	"http.admin.write_timeout",
+	"http.admin.idle_timeout",
+	"http.admin.shutdown_timeout",
+	"http.admin.max_header_bytes",
+	"http.admin.max_body_bytes",
+	"http.gateway.addr",
+	"http.gateway.read_timeout",
+	"http.gateway.write_timeout",
+	"http.gateway.idle_timeout",
+	"http.gateway.shutdown_timeout",
+	"http.gateway.max_header_bytes",
+	"http.gateway.max_body_bytes",
 	"database.host",
 	"database.port",
 	"database.name",
@@ -57,6 +68,7 @@ var envBoundKeys = []string{
 	"redis.read_timeout",
 	"redis.write_timeout",
 	"worker.concurrency",
+	"worker.probe_addr",
 	"logging.level",
 	"logging.format",
 	"logging.output",
@@ -275,6 +287,17 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("logging.format", "json")
 	v.SetDefault("logging.output", "stdout")
 
+	// HTTP instance defaults (see design.md "HTTP server 超时设置"). Admin and
+	// gateway share the same timeout profile; only Addr differs. The defaults
+	// are applied per-instance so a bare default.yaml can stay minimal and each
+	// binary still gets safe timeouts even when its section is omitted.
+	setHTTPInstanceDefaults(v, "http.admin", ":8080")
+	setHTTPInstanceDefaults(v, "http.gateway", ":8081")
+
+	// Worker probe server (net/http mux, no Gin). Default :8090 per the
+	// architecture's port allocation table.
+	v.SetDefault("worker.probe_addr", ":8090")
+
 	// PostgreSQL pool defaults (see design.md "连接池默认值"). MaxConns=25 fits
 	// ~4 replicas against a 100-connection PG instance; StatementTimeout=30s
 	// keeps accidental long queries from dragging the DB.
@@ -297,6 +320,25 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("redis.write_timeout", 3*time.Second)
 }
 
+// setHTTPInstanceDefaults applies the shared timeout/size defaults to one HTTP
+// instance section. AllowedOrigins is intentionally NOT defaulted here: the
+// per-env YAML overlays (development/production) supply it, and production's
+// "*" ban is enforced by Validate rather than by a default.
+func setHTTPInstanceDefaults(v *viper.Viper, prefix, addr string) {
+	v.SetDefault(prefix+".addr", addr)
+	v.SetDefault(prefix+".read_timeout", 30*time.Second)
+	v.SetDefault(prefix+".write_timeout", 30*time.Second)
+	v.SetDefault(prefix+".idle_timeout", 120*time.Second)
+	v.SetDefault(prefix+".shutdown_timeout", 30*time.Second)
+	v.SetDefault(prefix+".max_header_bytes", 1<<20)       // 1MB
+	v.SetDefault(prefix+".max_body_bytes", int64(10<<20)) // 10MB
+	v.SetDefault(prefix+".trusted_proxies", []string{"127.0.0.1"})
+	v.SetDefault(prefix+".cors.allowed_methods", []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
+	v.SetDefault(prefix+".cors.allowed_headers", []string{"Authorization", "Content-Type", "X-Request-Id", "traceparent"})
+	v.SetDefault(prefix+".cors.expose_headers", []string{"X-Request-Id"})
+	v.SetDefault(prefix+".cors.max_age", 600)
+}
+
 // Validate checks required fields and component-specific requirements. A
 // missing required field yields a non-nil error whose message names the field
 // path; callers should exit with code 2.
@@ -309,6 +351,9 @@ func Validate(cfg *Config, component Component) error {
 		return err
 	}
 	if err := validateRedis(cfg); err != nil {
+		return err
+	}
+	if err := validateCORS(cfg); err != nil {
 		return err
 	}
 
@@ -356,9 +401,16 @@ func validateComponent(cfg *Config, component Component) error {
 		if cfg.Worker.Concurrency <= 0 {
 			return errors.New("worker.concurrency must be > 0 for component=worker")
 		}
-	case ComponentGateway, ComponentAdmin:
-		if cfg.HTTP.Port <= 0 {
-			return fmt.Errorf("http.port must be > 0 for component=%s", component)
+		if cfg.Worker.ProbeAddr == "" {
+			return errors.New("worker.probe_addr must be set for component=worker")
+		}
+	case ComponentAdmin:
+		if cfg.HTTP.Admin.Addr == "" {
+			return errors.New("http.admin.addr must be set for component=admin")
+		}
+	case ComponentGateway:
+		if cfg.HTTP.Gateway.Addr == "" {
+			return errors.New("http.gateway.addr must be set for component=gateway")
 		}
 	case ComponentCronjobs:
 		// cronjobs has no HTTP port and no worker pool; nothing extra yet.
@@ -402,6 +454,34 @@ func validateRedis(cfg *Config) error {
 	}
 	if err := validateRedisURL(cfg.Redis.URL); err != nil {
 		return fmt.Errorf("redis.url: %w", err)
+	}
+	return nil
+}
+
+// ErrCORSWildcardInProduction signals that a CORS allowlist contained "*" in a
+// production environment. Tagged so callers can surface the stable error code
+// `cors_wildcard_in_production` required by the spec.
+var ErrCORSWildcardInProduction = errors.New("cors_wildcard_in_production")
+
+// validateCORS enforces the production wildcard ban on both HTTP instances.
+// A "*" allowlist in production would let any origin carry credentials, so the
+// spec forbids it; dev/staging may use "*" for local convenience.
+func validateCORS(cfg *Config) error {
+	if !isProduction(cfg) {
+		return nil
+	}
+	for _, inst := range []struct {
+		name string
+		cors CORSConfig
+	}{
+		{"http.admin.cors", cfg.HTTP.Admin.CORS},
+		{"http.gateway.cors", cfg.HTTP.Gateway.CORS},
+	} {
+		for _, o := range inst.cors.AllowedOrigins {
+			if o == "*" {
+				return fmt.Errorf("%w: %s.allowed_origins must not contain \"*\" when app.env=production", ErrCORSWildcardInProduction, inst.name)
+			}
+		}
 	}
 	return nil
 }
