@@ -1,0 +1,8 @@
+/node_modules
+/src/.umi
+/src/.umi-production
+/dist
+/.env.local
+/coverage
+*.log
+.DS_Store

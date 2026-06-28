@@ -375,7 +375,7 @@ A: OpenSpec archive 自动按 capability 拆分 delta 合入对应主 spec。无
 | 1 | bootstrap-config-and-logging | ✅ 已 archive + commit |
 | 1 | bootstrap-postgres-and-redis | ✅ 已 archive + commit |
 | 1 | bootstrap-http-server | ✅ 已 archive + commit |
-| 1 | bootstrap-web-skeleton | ⬜ 下一个 |
-| 1 | bootstrap-ci-pipeline | ⬜ |
+| 1 | bootstrap-web-skeleton | ✅ 已 archive + commit |
+| 1 | bootstrap-ci-pipeline | ⬜ 下一个 |
 
-下一步：从 `bootstrap-web-skeleton` 开始 apply（AntD Pro V6 + Umi 4 + React 19 + utoo）。
+下一步：从 `bootstrap-ci-pipeline` 开始 apply（GitHub Actions + distroless 镜像 + Trivy + dependabot）。

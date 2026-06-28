@@ -136,3 +136,35 @@ migrate-force: $(MIGRATE) ## Force the migration version: make migrate-force v=1
 .PHONY: sqlc-generate
 sqlc-generate: $(SQLC) ## Generate type-safe Go query code from SQL
 	$(SQLC) generate
+
+# ---- Web frontend (AntD Pro V6 + Umi 4) ------------------------------------
+#
+# 前端工程在 web/，pnpm 管理。首次需 `make web-install` 装依赖。
+# 开发：make web-dev（启动 max dev，默认 :8000，代理 /api /share → admin:8080）
+# 构建：make web-build（产物 web/dist/，含 sourcemap）
+
+WEB_DIR := web
+
+.PHONY: web-install
+web-install: ## Install web frontend dependencies (pnpm)
+	cd $(WEB_DIR) && pnpm install
+
+.PHONY: web-dev
+web-dev: ## Start web dev server (max dev)
+	cd $(WEB_DIR) && pnpm dev
+
+.PHONY: web-build
+web-build: ## Build web frontend to web/dist/
+	cd $(WEB_DIR) && pnpm build
+
+.PHONY: web-lint
+web-lint: ## Lint web frontend (eslint)
+	cd $(WEB_DIR) && pnpm lint
+
+.PHONY: web-typecheck
+web-typecheck: ## Typecheck web frontend (tsc --noEmit)
+	cd $(WEB_DIR) && pnpm typecheck
+
+.PHONY: web-test
+web-test: ## Run web frontend tests (vitest)
+	cd $(WEB_DIR) && pnpm test

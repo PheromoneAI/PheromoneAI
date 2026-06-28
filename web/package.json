@@ -1,0 +1,69 @@
+{
+  "name": "agentmesh-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "agentmesh 管理后台前端（Ant Design Pro V6 + Umi 4 + React 19）",
+  "scripts": {
+    "dev": "max dev",
+    "build": "max build",
+    "format": "prettier --write src/**/*.{ts,tsx,less}",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "preview": "max preview",
+    "setup": "max setup",
+    "typecheck": "max setup && tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@ant-design/icons": "^6.3.2",
+    "@ant-design/pro-components": "^3.1.12-0",
+    "@tanstack/react-query": "^5.101.2",
+    "@umijs/max": "^4.6.68",
+    "antd": "^6.5.0",
+    "dayjs": "^1.11.21",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.3.2",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "@umijs/lint": "^4.6.68",
+    "axios": "^1.18.1",
+    "eslint": "^8.57.1",
+    "jsdom": "^29.1.1",
+    "prettier": "^3.4.2",
+    "typescript": "^5.6.3",
+    "vite": "^6.3.5",
+    "vitest": "^4.1.9"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@9.15.0",
+  "pnpm": {
+    "peerDependencyRules": {
+      "allowedVersions": {
+        "react-helmet-async>react": "19",
+        "react-helmet-async>react-dom": "19",
+        "react-redux>react": "19",
+        "react-redux>react-dom": "19",
+        "react-redux>@types/react": "19",
+        "react-redux>@types/react-dom": "19",
+        "@ahooksjs/use-request>react": "19",
+        "valtio>react": "19",
+        "react-intl>react": "19",
+        "dva>react": "19",
+        "dva>react-dom": "19"
+      }
+    },
+    "overrides": {
+      "react": "$react",
+      "react-dom": "$react-dom",
+      "@types/react": "$@types/react",
+      "@types/react-dom": "$@types/react-dom"
+    }
+  }
+}

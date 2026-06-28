@@ -1,0 +1,53 @@
+// 全局样式：reset + 工具类。
+// 主题 token 覆盖在 config/theme.ts（运行时 ConfigProvider 注入），这里只补 reset。
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  // 优先系统中文字体（PingFang SC / Microsoft YaHei），不引入 Inter
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial,
+    sans-serif;
+  // 浅灰偏冷背景，比纯白柔和
+  background: #f5f7fa;
+  color: #1f2937;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+a {
+  color: #1677ff;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+a:hover {
+  opacity: 0.85;
+}
+
+// 工具类：文本省略
+.text-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// 工具类：信息密度高 —— 紧凑表格行
+.ant-table-middle {
+  .ant-table-thead > tr > th {
+    padding: 12px 8px;
+  }
+  .ant-table-tbody > tr > td {
+    padding: 12px 8px;
+  }
+}

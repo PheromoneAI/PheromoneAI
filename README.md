@@ -87,6 +87,22 @@ make integration-test  # 集成测试（需 Docker，启动临时 PG/Redis 容�
 ./bin/cronjobs --version
 ```
 
+### 前端（Web 管理后台）
+
+前端工程在 `web/`，基于 Ant Design Pro V6 + Umi 4 + React 19 + TypeScript（pnpm 9 / Node 20）：
+
+```bash
+make web-install   # cd web && pnpm install（首次）
+make web-dev       # 启动 dev server（:8000，代理 /api /share → admin:8080）
+make web-build     # 生产构建 → web/dist/（含 sourcemap）
+make web-lint      # eslint
+make web-typecheck # tsc --noEmit
+make web-test      # vitest
+```
+
+dev 模式下前端代理 `/api/*`、`/share/*` 到 admin（:8080），需先启动 `./bin/admin`。
+前端选型与设计审美约束见 [`web/README.md`](web/README.md) 与 [`docs/design/16-frontend-architecture.md`](docs/design/16-frontend-architecture.md)。
+
 ### 如何配置
 
 配置分层（优先级从低到高）：`configs/default.yaml` → `configs/{AGENTMESH_ENV}.yaml` → `AGENTMESH_*` 环境变量 → `--config <path>`。
