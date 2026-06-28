@@ -1,0 +1,370 @@
+# Apply 阶段交接指南
+
+> 更新日期：2026-06-28
+> 阶段：所有 33 个 OpenSpec change proposal 已生成完毕，进入 apply（编码实现）阶段
+> 架构：4 进程拆分（admin / gateway / worker / cronjobs），详见 `openspec/ARCHITECTURE.md`
+
+## 现状速览
+
+| 类别 | 数量 | 位置 |
+|------|:---:|------|
+| 设计文档 | 17 份 | `docs/design/01-17.md` + `docs/requirements/01-04.md` |
+| 能力 specs（主 spec） | 13 个 | `openspec/specs/{capability}/spec.md` |
+| change proposals | **33 个** | `openspec/changes/{change-id}/` |
+| 全量校验通过 | 46 items | `openspec validate --all --strict` |
+| 架构总览 | 1 份 | `openspec/ARCHITECTURE.md` |
+
+**proposal 生成阶段已结束**。剩下全部是编码工作。
+
+---
+
+## ★ 进程拆分（重要变更）
+
+agentmesh 后端按职责拆为 **4 个独立 Go binary**，详见 `openspec/ARCHITECTURE.md`：
+
+| Binary | 职责 | 端口 | 鉴权域 | 发布节奏 |
+|--------|------|:----:|--------|:-------:|
+| `admin` | B 端后台 API（`/api/*` JWT 域） | 8080 | JWT (OIDC) | **高频**（跟随 Web） |
+| `gateway` | 外部 API + A2A + 分享（Bearer/HMAC 域） | 8081 | Bearer / HMAC / Service Token / ref_token | **低频**（稳定） |
+| `worker` | eino 执行引擎，无业务 HTTP | 8090 | — | 中频 |
+| `cronjobs` | K8s CronJob 触发的定时任务 | — | — | 任务级 |
+
+**拆分理由**：admin 高频迭代（运营文案 / Web 改版）不应让外部 Bearer 客户端 / SSE 连接受影响。代码层 `internal/` 共享，仅各 cmd main 装配路由组。
+
+apply 时按 `openspec/ARCHITECTURE.md` 的路由归属表挂载 handler，**不要把 `/api/v1/*` 和 `/api/*` 混挂在同一个 cmd**。
+
+---
+
+## 新会话开场提示词
+
+直接复制到新会话开场：
+
+```
+我准备开始 apply OpenSpec changes。
+项目路径: /Users/machine3/Codes/g.hz.netease.com/grap/119agent/agentmesh
+
+请先 Read：
+1. openspec/HANDOFF.md（本指南）
+2. openspec/ARCHITECTURE.md（4 进程拆分 + 路由归属总表）
+3. openspec/project.md（技术选型约束、UX 原则、设计审美）
+4. openspec/AGENTS.md（apply 流程，若存在）
+
+然后从 Phase 1 第一个 change（bootstrap-go-monorepo）开始按 tasks.md 实现。
+
+注意：
+- 后端按 ARCHITECTURE.md 拆 4 个 binary（admin / gateway / worker / cronjobs）
+- 业务 handler 按路由归属表挂在 admin 或 gateway，不要混挂
+
+每完成一个 change：
+- 跑该 change 涉及的单元测试 / 集成测试
+- 跑 `openspec validate <id> --type change --strict` 校验未跑偏
+- 跑 `openspec archive <id>` 把 delta 合并到主 spec
+- 创建一个 git commit（约定式 commit message）
+
+每完成一个 phase 暂停同步进度，让我 review。
+```
+
+---
+
+## Apply 顺序（严格按依赖）
+
+### 强制串行
+
+```
+Phase 1 (Bootstrap, 6)
+  ├─ bootstrap-go-monorepo
+  ├─ bootstrap-config-and-logging
+  ├─ bootstrap-postgres-and-redis
+  ├─ bootstrap-http-server
+  ├─ bootstrap-web-skeleton
+  └─ bootstrap-ci-pipeline
+
+Phase 2 (Schema, 4 顺序)
+  ├─ add-schema-identity-org
+  ├─ add-schema-agents
+  ├─ add-schema-runs-and-runtime
+  └─ add-schema-eval-and-config
+
+Phase 3 (Auth/RBAC, 3 顺序)
+  ├─ add-crypto-and-jwt-utilities
+  ├─ add-oidc-github-login
+  └─ add-rbac-middleware
+```
+
+### 各 Phase 内部可并行 vs 串行
+
+| Phase | 名称 | 顺序约束 |
+|:---:|------|---------|
+| 4 | Team / Model / Plugin | 3 个可**并行**（建议先 team 验证 RBAC 通） |
+| 5 | Agent 平台 | **串行**：crud → credentials → external-api |
+| 6 | 执行引擎 | **串行**：streambridge → worker → gateway-sse |
+| 7 | 跨进程协调 | cancel + async-callback **可并行** |
+| 8 | 高级能力 | a2a / memory / eval **可并行**；rate-limit-quota 最后（依赖前三的 metadata） |
+| 9 | 前端 | **串行**：auth-team → agent-detail → eval-panel |
+| 10 | 运维 | cronjobs + monitoring-helm **可并行** |
+
+### ★ 关键里程碑
+
+完成 **Phase 6 第三个（`add-gateway-sse-and-sandbox`）** 后即可端到端跑通"沙盒第一个 Agent 对话"——这是 MVP 验收点，建议此处做完整集成测试 + 截图存档。
+
+---
+
+## 跑通顺序速记（最小路径）
+
+如果只想最快验证可行性，按以下 18 个 proposal 完成可端到端跑通：
+
+```
+Phase 1 全部 6
+Phase 2 前 3（schema-identity-org / schema-agents / schema-runs-and-runtime）
+Phase 3 全部 3
+Phase 4 全部 3
+Phase 5 add-agent-crud-lifecycle + add-agent-credentials
+Phase 6 全部 3 ★ 此处端到端跑通
+```
+
+剩余 15 个补齐高级能力 / 评估 / 前端 / 运维。
+
+---
+
+## 命令速记
+
+```bash
+cd /Users/machine3/Codes/g.hz.netease.com/grap/119agent/agentmesh
+
+# 看所有未归档 change
+openspec list
+
+# 查某个 change 详情
+openspec show <change-id> --type change
+
+# 校验单个
+openspec validate <change-id> --type change --strict
+
+# 全量校验
+openspec validate --all --strict
+
+# 归档（apply 完一个就跑一次，让主 spec 反映已实现的能力）
+openspec archive <change-id>
+
+# 跑 Go 测试
+make test               # 单元测试
+make integration-test   # testcontainers PG/Redis 集成
+
+# 跑前端
+cd web && pnpm dev
+```
+
+---
+
+## proposal 清单（按依赖顺序）
+
+### Phase 1: Bootstrap（6）
+
+| Change ID | 关键决策 |
+|-----------|---------|
+| bootstrap-go-monorepo | Go 1.26 + 标准目录 + Makefile + golangci-lint v1.63 |
+| bootstrap-config-and-logging | Viper v1.20 + slog JSON + 敏感字段脱敏 |
+| bootstrap-postgres-and-redis | pgx/v5 + go-redis/v9 + golang-migrate v4 + sqlc v1.27 + pgvector |
+| bootstrap-http-server | Gin v1.10 + 中间件链 + 健康双探针 + Graceful Shutdown |
+| bootstrap-web-skeleton | AntD Pro V6 + Umi 4 + React 19 + utoo |
+| bootstrap-ci-pipeline | GitHub Actions + distroless 镜像 + Trivy + dependabot |
+
+### Phase 2: Schema（4）
+
+| Change ID | 表 |
+|-----------|---|
+| add-schema-identity-org | users / user_identities / user_mappings / teams / team_members / agent_members（FK 延后） |
+| add-schema-agents | agents / agent_api_tokens / skills_registry / mcp_servers / agent_skills / agent_mcp_servers / agent_memories(pgvector) / agent_quotas / team_models |
+| add-schema-runs-and-runtime | runs / threads_meta / run_events / feedback / run_approvals / thread_data / company_config / checkpoints |
+| add-schema-eval-and-config | eval_templates / eval_scenarios / eval_runs / eval_run_results / eval_step_results / eval_share_links / platform_channels / channel_routes + 3 个 builtin 模板 seed |
+
+### Phase 3: 认证与 RBAC（3）
+
+| Change ID | 关键内容 |
+|-----------|---------|
+| add-crypto-and-jwt-utilities | AES-256-GCM + HS256 JWT + HMAC + bcrypt + base62 工具 |
+| add-oidc-github-login | GitHub OAuth2 + state CSRF + Admin 首次绑定 + /api/auth/* |
+| add-rbac-middleware | RequireTeamRole / RequireAgentRole + Team Owner 短路 + LRU 30s 缓存 |
+
+### Phase 4: Team / Model / Plugin（3，可并行）
+
+| Change ID | 关键内容 |
+|-----------|---------|
+| add-team-management | Team CRUD + 成员管理 + onboarding 端点 + 平台 Admin 跨 Team 视图 |
+| add-model-management | team_models CRUD + LLMProvider 工厂 + Anthropic/OpenAI/Qwen 三个实现 + AES 加密 |
+| add-plugin-registry | Skills + MCP CRUD + ToolGroup 显式注册 + LoadCapabilities + S3/MinIO 上传 |
+
+### Phase 5: Agent 平台（3，串行）
+
+| Change ID | 关键内容 |
+|-----------|---------|
+| add-agent-crud-lifecycle | Agent CRUD + 状态机 + 复制 + 导入导出 + 软删除 |
+| add-agent-credentials | Bearer Token + AK/SK + 二次验证 reveal + 异步 last_used_at |
+| add-agent-external-api | `/api/v1/agents/{id}/runs/*` + Bearer/HMAC 双模认证 + Phase 6 替换契约 |
+
+### Phase 6: 执行引擎（3，串行）★ MVP
+
+| Change ID | 关键内容 |
+|-----------|---------|
+| add-streambridge-redis | Publisher / Subscriber + 20ms 微批量 + 1h TTL + 心跳 + PG 兜底 |
+| add-worker-with-eino | Worker pool + Advisory Lock + eino runner + PG CheckpointStore + cancel registry |
+| add-gateway-sse-and-sandbox | SSE 端点真实实现（替换占位）+ 沙盒 + join + Last-Event-ID 重连 |
+
+### Phase 7: 跨进程协调（2，并行）
+
+| Change ID | 关键内容 |
+|-----------|---------|
+| add-run-cancel-mechanism | cancel 双通道（Stream 主 + 心跳兜底）+ interrupt/rollback 状态机 |
+| add-async-mcp-callback | ref_token JWT + inject run + 重复回调去重 + wait 同步 |
+
+### Phase 8: 高级能力（4）
+
+| Change ID | 关键内容 |
+|-----------|---------|
+| add-a2a-protocol | Agent Card + discover_agents + a2a_call + Service Token + external_event 异步回调 |
+| add-memory-system | MemoryMiddleware + Redis Sorted Set 防抖 + LLM 提取 + 三层去重 + RRF 混合检索 |
+| add-rate-limit-quota | QuotaMiddleware 4 维度 + Token 预占核账 + 软限模式 |
+| add-eval-system | 评估引擎 + 12 确定性断言 + 5 LLM Judge + SSE 进度 + 分享链接 + 对比 |
+
+### Phase 9: 前端（3，串行）
+
+| Change ID | 关键内容 |
+|-----------|---------|
+| add-web-auth-and-team-pages | Login + OIDC 回调 + Onboarding + Team 列表/成员/模型 + Admin 跨 Team |
+| add-web-agent-detail-tabs | Agent 详情 6 Tab + Monaco SOUL 编辑 + ChatWindow SSE + 凭证管理 |
+| add-web-eval-panel | 场景编辑器 + 运行 Dashboard + 对比 + 模板市场 + 分享报告页 |
+
+### Phase 10: 运维（2，可并行）
+
+| Change ID | 关键内容 |
+|-----------|---------|
+| add-cronjobs-and-cleanup | 7 个清理任务 + Advisory Lock leader election + Pushgateway |
+| add-monitoring-and-helm | /metrics 装配 + Grafana Dashboard + AlertManager 规则 + 完整 Helm Chart |
+
+---
+
+## 已确立的技术选型（不要再讨论）
+
+### 后端
+
+| 类别 | 选用 | 版本 |
+|------|------|------|
+| Go | golang | **1.26** |
+| HTTP | gin-gonic/gin | v1.10+ |
+| PG 驱动 | jackc/pgx | v5 |
+| Redis | redis/go-redis | v9 |
+| 迁移 | golang-migrate | v4.18+ |
+| SQL 生成 | sqlc | v1.27+ |
+| 配置 | spf13/viper | v1.20+ |
+| 日志 | log/slog | 标准库 |
+| JWT | golang-jwt/jwt | v5 |
+| OIDC | coreos/go-oidc | v3 |
+| LRU | hashicorp/golang-lru | v2 |
+| LLM | eino (CloudWeGo) | go.mod 库 |
+| 对象存储 | minio-go | v7 |
+| Lint | golangci-lint | v1.63+ |
+
+### 前端
+
+| 类别 | 选用 | 版本 |
+|------|------|------|
+| 框架 | React | **19** |
+| 应用框架 | Ant Design Pro V6 + Umi 4 (@umijs/max) | V6 / Umi 4 |
+| UI | antd | v6 |
+| 业务组件 | @ant-design/pro-components | v2+ |
+| 服务端态 | @tanstack/react-query | v5 |
+| 客户端态 | @umijs/max model | Umi 内置 |
+| 图表 | @ant-design/charts | latest |
+| 编辑器 | Monaco Editor | latest |
+| 语言 | TypeScript | 5.6+ strict |
+| 包管理 | pnpm | 9+ |
+
+### 基础设施
+
+| 类别 | 选用 |
+|------|------|
+| 数据库 | PostgreSQL 16 + pgvector |
+| 缓存 | Redis 7 |
+| 对象存储 | S3 / MinIO（Skill ZIP） |
+| 容器 | distroless static-debian12:nonroot |
+| 编排 | Kubernetes + Helm |
+| CI | GitHub Actions |
+| 监控 | Prometheus + Grafana + Loki |
+| 调度 | K8s CronJob + Pushgateway |
+
+---
+
+## 设计审美/UX 准则（写 web 时必读）
+
+1. **不用紫色 / 渐变 / 全黑 dark mode**（避免 AI 味）
+2. **borderRadius=6**，不用 12+ 圆角
+3. **优先系统中文字体**（PingFang SC / Microsoft YaHei）
+4. **页面布局统一**：ProPageContainer + ProTable / ProForm / ProDescriptions
+5. **关键属性必有 tooltip 说明**（可见性、配额、模型选择等）
+6. **能有默认就默认**：表单字段尽量有合理 default value
+7. **能后置就后置**：能 publish 时校验的不在 draft 创建时校验
+8. **信息密度高**：Table size="middle"，不用 large
+9. **少必填**：name + SOUL + visibility 三项就能建 Agent draft
+
+详见 `openspec/project.md` 末尾「设计审美原则」段。
+
+---
+
+## Apply 过程的工作量分布
+
+| 类别 | 占比 | 说明 |
+|------|:---:|------|
+| Go 编码（cmd / internal） | ~55% | 按 tasks.md 实现 handler / store / middleware / engine |
+| 前端编码（web/src） | ~25% | 3 个 Phase 9 proposal |
+| SQL / migration | ~5% | sqlc 生成 + 手写 migration（schema proposal 中已含 DDL） |
+| 测试 | ~10% | unit + testcontainers 集成 |
+| 部署 / 配置 | ~5% | Helm / Grafana / 告警规则 YAML |
+
+---
+
+## FAQ
+
+**Q: apply 完一个 change 必须立即 archive 吗？**
+
+A: 不必须。但**强烈推荐**：archive 把 delta 合入主 spec，让后续 proposal 看到的"现状"是已实现的能力，避免引用未来不存在的接口。
+
+**Q: archive 后 change 目录消失了，怎么 review？**
+
+A: archive 后目录移到 `openspec/changes/archive/<id>/` 保留，git log 可查。
+
+**Q: tasks.md 中某个任务实现不了 / 设计有误怎么办？**
+
+A: 优先级：
+1. 在 tasks.md 中标记为 ❌ + 写原因
+2. 如果是设计错误 → 修改 design.md 并补充 spec delta
+3. 严重偏差 → 创建一个新 change 修订（不要硬改已 archive 的 spec）
+
+**Q: 多人 apply 怎么协同？**
+
+A: 按 phase 切片：A 做 Phase 1-3，B 做 Phase 4-6 等。同 phase 内有并行的 proposal 也可分工。注意 schema migration 序号别冲突（用 timestamp 命名）。
+
+**Q: archive 时怎么处理一个 change 修改了多个 capability？**
+
+A: OpenSpec archive 自动按 capability 拆分 delta 合入对应主 spec。无需手动。
+
+---
+
+## 关键里程碑节点
+
+| 节点 | 完成什么 | 验收方式 |
+|------|---------|---------|
+| M1 | Phase 1-3 完 | `make test` 通过；可登录拿到 JWT；可调 `/api/health` |
+| M2 | Phase 4 完 | 可创建 Team / 模型 / Skill；前端能看到 Team 卡片 |
+| M3 | Phase 5 完 | 可创建 Agent / 发布；拿到 AK/SK + Bearer |
+| M4 | Phase 6 完 ★ | **沙盒可与 Agent 对话**（端到端跑通） |
+| M5 | Phase 7-8 完 | A2A 调用通；记忆跨 session 生效；评估面板可跑 |
+| M6 | Phase 9 完 | Web 全功能可用（除监控外） |
+| M7 | Phase 10 完 | helm install 一键部署；Grafana 看到指标 |
+
+---
+
+## 上次会话遗留
+
+无未完成 proposal 工作。33 个 change 全部通过 `openspec validate --all --strict`。
+
+下一步：从 `bootstrap-go-monorepo` 第一个任务开始 apply。

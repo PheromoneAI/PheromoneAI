@@ -1,0 +1,97 @@
+# agentmesh
+
+> 单公司内的 Agent 孵化平台。类 GitHub 的 Team → Agent 两层模型，让团队创建、测试、发布和评估 AI Agent。
+
+agentmesh 让团队可以：
+
+- 创建和管理多个 AI Agent（配置人设、技能、工具、模型）
+- 在 Web 沙盒中测试和调试 Agent
+- 将 Agent 发布为 API，或通过 A2A 协议被其他 Agent 调用
+- 评估 Agent 质量（正确性、幻觉、延迟等）
+
+## 架构
+
+agentmesh 后端按职责拆为 **4 个独立 Go binary**，共享 `internal/` 包，单仓库单 release：
+
+| Binary | 职责 | 端口 | 鉴权域 |
+|--------|------|:----:|--------|
+| `admin` | B 端后台 API（Team / Agent / Skill / 凭证 / 评估 / 沙盒） | 8080 | JWT (OIDC) |
+| `gateway` | 外部入口（`/api/v1/*`、`/a2a/*`、`/share/*`、MCP 回调） | 8081 | Bearer / HMAC / Service Token |
+| `worker` | eino 执行引擎，无业务 HTTP | 8090 | — |
+| `cronjobs` | K8s CronJob 触发的定时任务 | — | — |
+
+完整路由归属表与部署拓扑见 [`openspec/ARCHITECTURE.md`](openspec/ARCHITECTURE.md)。
+
+```
+Web (React) ──HTTP/SSE──▶ admin ──┐
+External ──Bearer/HMAC──▶ gateway ┤
+                                   ├──▶ PostgreSQL (runs 队列 + 配置 + 记忆向量)
+                                   │       ▲
+                                   │   Advisory Lock
+                                   │       │
+                            worker (eino) ──▶ Redis Stream ──▶ admin/gateway ──SSE──▶ 前端
+```
+
+## 技术栈
+
+| 层 | 选择 |
+|----|------|
+| 后端 | Go 1.26 + Gin |
+| Agent 引擎 | [eino](https://github.com/cloudwego/eino)（库依赖方式引入） |
+| 前端 | Ant Design Pro V6 + Umi 4 + React 19 + TypeScript |
+| 数据库 | PostgreSQL 16 + pgvector |
+| 缓存 / 事件总线 | Redis 7（Stream + Pub/Sub + Sorted Set） |
+| 部署 | Kubernetes + Helm |
+| 监控 | Prometheus + Grafana + Loki |
+
+## 目录结构
+
+```
+agentmesh/
+├── cmd/            # 四个 binary 入口：admin / gateway / worker / cronjobs
+├── internal/       # 不对外暴露的实现（编译器强制）
+├── pkg/            # 可被外部 import 的工具（version 等）
+├── configs/        # 部署配置模板（YAML）
+├── migrations/     # SQL 迁移脚本
+├── scripts/        # 运维脚本
+├── test/           # 集成测试 fixtures
+├── docs/           # 设计文档与需求
+├── openspec/       # spec-driven 工作流（change proposals / specs）
+└── web/            # React 前端（由 bootstrap-web-skeleton 创建）
+```
+
+## 快速开始
+
+### 前置依赖
+
+- Go 1.26+
+- Make
+- PostgreSQL 16（含 pgvector）、Redis 7（运行时需要，开发可选）
+
+### 构建
+
+```bash
+make tools     # 安装 golangci-lint / mockgen / goimports（首次）
+make build     # 编译四个 binary 到 bin/
+make lint      # 静态检查
+make test      # 单元测试 + 覆盖率
+```
+
+### 运行
+
+```bash
+./bin/admin    --version
+./bin/gateway  --version
+./bin/worker   --version
+./bin/cronjobs --version
+```
+
+## 开发
+
+- 分支命名、commit 规范、PR 流程见 [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- 设计文档见 [`docs/`](docs/)，技术选型约束与 UX 原则见 [`openspec/project.md`](openspec/project.md)
+- 变更提案（change proposals）见 [`openspec/changes/`](openspec/changes/)
+
+## License
+
+待法务确认（见 [`LICENSE`](LICENSE)）。

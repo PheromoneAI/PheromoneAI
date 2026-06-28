@@ -1,0 +1,238 @@
+# team-rbac Specification
+
+## Purpose
+
+定义 agentmesh 的组织模型（Team → Agent 两层）、角色权限矩阵（Team 三角色 + Agent 三角色叠加）和可见性规则。Agent 是 Team 资产，不是个人工具。
+
+详细背景见 `docs/requirements/02-product-model.md`。
+
+## Requirements
+
+### Requirement: Team 数据模型
+
+系统 SHALL 提供 `teams` 表作为 Agent 的组织容器，所有 Agent 必须归属某个 Team。
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|:----:|------|
+| team_id | VARCHAR(64) | 是 | 主键，如 `team_xxx` |
+| name | VARCHAR(128) | 是 | Team 名称 |
+| description | TEXT | 否 | 描述，默认空字符串 |
+| avatar | VARCHAR(512) | 否 | 头像 URL |
+| created_by | VARCHAR(64) | 是 | 创建者 user_id |
+| created_at | TIMESTAMPTZ | 是 | 创建时间 |
+| updated_at | TIMESTAMPTZ | 是 | 更新时间 |
+| deleted_at | TIMESTAMPTZ | 否 | 软删除时间戳 |
+
+#### Scenario: 创建 Team
+
+- **WHEN** 已登录用户 POST `/api/teams` 提交 `{name, description?, avatar?}`
+- **THEN** 系统插入 `teams` 行，`created_by = 当前 user_id`
+- **AND** 自动在 `team_members` 插入一行 `(team_id, user_id, role="owner")`
+- **AND** 返回 201，body 包含新 `team_id`
+
+#### Scenario: 任意用户都可创建 Team
+
+- **WHEN** 任意已登录用户调用 `POST /api/teams`
+- **THEN** 不需要平台 Admin 角色
+- **AND** 创建者自动成为该 Team Owner
+
+#### Scenario: Team 名称限制
+
+- **WHEN** 创建 Team 时 `name` 为空、超过 128 字、或包含控制字符
+- **THEN** 返回 400 Bad Request，错误码 `invalid_team_name`
+
+---
+
+### Requirement: Team 成员表与角色
+
+系统 SHALL 使用 `team_members` 表管理用户与 Team 的归属关系，每条记录代表一个用户在一个 Team 中的角色。
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|:----:|------|
+| team_id | VARCHAR(64) | 是 | 外键，REFERENCES teams(team_id) ON DELETE CASCADE |
+| user_id | VARCHAR(64) | 是 | 外键，REFERENCES users(user_id) |
+| role | VARCHAR(16) | 是 | `owner` / `admin` / `member`，默认 `member` |
+| joined_at | TIMESTAMPTZ | 是 | 加入时间 |
+
+主键：`(team_id, user_id)`。索引：`ix_team_members_user(user_id)`。
+
+**角色权限矩阵：**
+
+| 操作 | Owner | Admin | Member |
+|------|:-----:|:-----:|:------:|
+| 删除 Team / 改 Team 设置 | ✅ | ❌ | ❌ |
+| 管理所有 Team 成员 | ✅ | ✅ | ❌ |
+| 创建 Agent | ✅ | ✅ | ✅ |
+| 增删改 Team 下所有 Agent | ✅ | ✅ | ❌ |
+| 查看 Team 下所有 Agent | ✅ | ✅ | ✅ |
+| 管理 Team 模型池 | ✅ | ❌ | ❌ |
+
+#### Scenario: Team Owner 对所有 Agent 拥有 Admin 权限
+
+- **WHEN** 用户 U 是 Team T 的 Owner
+- **AND** Agent A 属于 Team T
+- **AND** U 未在 `agent_members(A, U)` 中
+- **THEN** U 对 A 的权限视为 Agent Admin，无视 Agent 级 RBAC
+- **AND** RBAC 中间件查 `team_members(T, U, role='owner')` 命中后直接放行
+
+#### Scenario: Member 创建 Agent
+
+- **WHEN** Team Member 在 Team 下 POST `/api/teams/{tid}/agents` 创建 Agent
+- **THEN** 允许创建
+- **AND** 创建后 `agents.created_by = 当前 user_id`（仅审计）
+- **AND** 自动在 `agent_members` 插入 `(agent_id, user_id, role="admin")`
+
+---
+
+### Requirement: Agent 级 RBAC 表
+
+系统 SHALL 使用 `agent_members` 表在 Team 角色基础上叠加 Agent 级权限，最终权限 = Team 角色 ∩ Agent 角色（Team Owner 例外，见上）。
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|:----:|------|
+| agent_id | VARCHAR(64) | 是 | 外键，REFERENCES agents(agent_id) ON DELETE CASCADE |
+| user_id | VARCHAR(64) | 是 | 外键，REFERENCES users(user_id) |
+| role | VARCHAR(16) | 是 | `admin` / `write` / `read`，默认 `read` |
+| added_by | VARCHAR(64) | 否 | 添加者 user_id |
+| added_at | TIMESTAMPTZ | 是 | 加入时间 |
+
+主键：`(agent_id, user_id)`。索引：`ix_agent_members_user(user_id)`。
+
+**Agent 角色权限矩阵：**
+
+| 操作 | Admin | Write | Read |
+|------|:-----:|:-----:|:----:|
+| 查看 Agent 详情 / 日志 | ✅ | ✅ | ✅ |
+| 沙盒测试（内嵌聊天） | ✅ | ✅ | ❌ |
+| 修改 Agent 配置 | ✅ | ✅ | ❌ |
+| 修改可见性（Private/Public） | ✅ | ❌ | ❌ |
+| 管理 API 凭证（AK/SK/Token） | ✅ | ❌ | ❌ |
+| 管理 `agent_members` 列表 | ✅ | ❌ | ❌ |
+| 删除 Agent | ✅ | ❌ | ❌ |
+
+#### Scenario: 权限矩阵叠加示例 1（Team Member + Agent Write）
+
+- **WHEN** 用户 U 是 Team T 的 Member，是 Agent A 的 Write 角色
+- **AND** A 属于 T
+- **THEN** U 可在 A 的沙盒测试、可修改 A 配置
+- **AND** U 不能改 A 的可见性、不能管理 A 的凭证、不能删 A
+
+#### Scenario: 权限矩阵叠加示例 2（Team Member + Agent Read）
+
+- **WHEN** 用户 U 是 Team T 的 Member，是 Agent A 的 Read 角色
+- **THEN** U 仅可查看 A 详情和日志
+- **AND** U 不能在沙盒测试 A、不能改配置
+
+#### Scenario: 撤回 Agent 权限
+
+- **WHEN** Agent Admin 调用 `DELETE /api/agents/{name}/members/{uid}`
+- **THEN** 删除 `agent_members(agent_id, user_id)` 行
+- **AND** 不影响该用户的 Team 角色
+- **AND** 该用户对此 Agent 的权限退化为 Team 角色单独决定的权限（Team Owner 仍是 Admin，其他角色按 Team 矩阵）
+
+---
+
+### Requirement: Agent 可见性
+
+系统 SHALL 在 `agents` 表通过 `visibility` 字段控制 Agent 的可见范围，影响跨 Team 发现和 A2A 调用。
+
+| 可见性 | 含义 | A2A 影响 |
+|--------|------|---------|
+| `private` | 仅显式授权的人和同 Team 成员可见 | 仅同 Team 内 Agent 可调用 |
+| `public` | 平台内所有 Team 可见 | 所有 Team 的 Agent 都可调用 |
+
+#### Scenario: 新建 Agent 默认 private
+
+- **WHEN** 创建 Agent 未指定 `visibility`
+- **THEN** `agents.visibility` 写入 `private`
+
+#### Scenario: 切换为 public
+
+- **WHEN** Agent Admin（或 Team Owner）调用 `PATCH /api/agents/{name} {visibility: "public"}`
+- **THEN** 更新 `agents.visibility = "public"`
+- **AND** 此后该 Agent 出现在跨 Team 的发现接口（A2A `discover_agents`）
+- **AND** 任何 Team 的 Agent 都可通过 A2A 调用它
+
+#### Scenario: 跨 Team 调用 private Agent 被拒
+
+- **WHEN** Team T1 的 Agent A 尝试 A2A 调用 Team T2 的 Agent B
+- **AND** B 的 `visibility = "private"`
+- **AND** A 与 B 不在同一 Team
+- **THEN** 调用被 A2A 路由层拒绝，返回错误 `agent_not_visible`
+
+---
+
+### Requirement: API 端点
+
+系统 SHALL 提供以下 RBAC 管理 API，所有端点要求 JWT 鉴权。
+
+#### Scenario: Team 管理端点
+
+- **GIVEN** 已登录用户
+- **THEN** 系统提供：
+  - `POST /api/teams` — 创建 Team（任意用户）
+  - `GET /api/teams` — 列出当前用户所属的 Team
+  - `GET /api/teams/{tid}` — Team 详情（Team Member 以上）
+  - `PATCH /api/teams/{tid}` — 改 Team 设置（Team Owner）
+  - `DELETE /api/teams/{tid}` — 删除 Team（Team Owner，软删除）
+
+#### Scenario: Team 成员管理端点
+
+- **GIVEN** 已登录用户
+- **THEN** 系统提供：
+  - `GET /api/teams/{tid}/members` — 列出 Team 成员（Team Member 以上）
+  - `POST /api/teams/{tid}/members` — 添加成员（Team Owner 或 Admin），body `{user_id, role}`
+  - `PATCH /api/teams/{tid}/members/{uid}` — 改成员角色（Team Owner）
+  - `DELETE /api/teams/{tid}/members/{uid}` — 移除成员（Team Owner 或 Admin）
+
+#### Scenario: Agent 成员管理端点
+
+- **GIVEN** 已登录用户
+- **THEN** 系统提供：
+  - `GET /api/agents/{name}/members` — 列出 Agent 成员（Agent Read 以上）
+  - `POST /api/agents/{name}/members` — 添加成员（Agent Admin），body `{user_id, role}`
+  - `PATCH /api/agents/{name}/members/{uid}` — 改成员角色（Agent Admin）
+  - `DELETE /api/agents/{name}/members/{uid}` — 移除成员（Agent Admin）
+
+---
+
+### Requirement: 平台启动流程
+
+系统 SHALL 在用户首次登录时引导其加入或创建 Team，未加入任何 Team 的用户无法访问 Agent 列表。
+
+#### Scenario: 首次登录无 Team 归属
+
+- **WHEN** 用户登录后查询 `GET /api/teams` 返回空数组
+- **THEN** 前端跳转 `/onboarding`
+- **AND** 提供「创建 Team」和「等待 Team Admin 邀请」两个引导选项
+
+#### Scenario: 平台 Admin 跨 Team 视图
+
+- **WHEN** 平台 Admin（`users.is_platform_admin=true`）调用 `GET /api/admin/teams`
+- **THEN** 返回所有 Team 列表（无视成员关系）
+- **AND** 平台 Admin 可见所有 Team 详情、Agent 列表、模型注册表、系统配置
+
+---
+
+### Requirement: 离职处理
+
+系统 SHALL 支持成员离职场景，Agent 是 Team 资产、`agents.created_by` 仅审计字段，不影响 Agent 存续。
+
+#### Scenario: 离职者是 Agent 唯一 Admin
+
+- **WHEN** 用户 U 从 Team T 离职，从 `team_members` 和 `agent_members` 移除
+- **AND** 某 Agent A 在 `agent_members` 中无其他 Admin
+- **THEN** Team Owner 或 Admin SHALL 通过 `POST /api/agents/{name}/members` 重新指派新 Admin
+- **AND** 在指派完成前，A 仍可通过 Team Owner 的全局 Admin 权限管理
+
+#### Scenario: Team 唯一 Owner 离职
+
+- **WHEN** 一个 Team 的唯一 Owner 离职
+- **THEN** 平台 Admin SHALL 通过 `POST /api/admin/teams/{tid}/owner` 指派新 Owner
+- **AND** 该操作要求 `is_platform_admin=true`
+
+#### Scenario: 整个 Team 解散
+
+- **WHEN** 平台 Admin 决定解散 Team T
+- **THEN** 平台 Admin SHALL 先调用 `POST /api/admin/agents/migrate` 将 T 下所有 Agent 迁移到目标 Team
+- **AND** 再调用 `DELETE /api/teams/{tid}` 软删除 Team

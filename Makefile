@@ -1,0 +1,84 @@
+# agentmesh Makefile
+#
+# Standard build targets for the four Go binaries (admin / gateway / worker /
+# cronjobs). Version metadata is injected via ldflags from git + the VERSION env
+# var. Run `make help` to see all targets.
+
+SHELL := /usr/bin/env bash
+
+# ---- Version metadata (overridable via env / CI) ---------------------------
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+BUILD_TIME ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+
+VERSION_PKG := github.com/agentmesh/agentmesh/pkg/version
+LDFLAGS := -X $(VERSION_PKG).Version=$(VERSION) \
+           -X $(VERSION_PKG).Commit=$(COMMIT) \
+           -X $(VERSION_PKG).BuildTime=$(BUILD_TIME)
+
+# ---- Tooling ---------------------------------------------------------------
+GO          := go
+GOLANGCI    := bin/golangci-lint
+GOLANGCI_VER := v2.12.2
+
+BINARIES := admin gateway worker cronjobs
+
+# ---- Targets ---------------------------------------------------------------
+.PHONY: help
+help: ## Show this help
+	@awk 'BEGIN {FS = ":.*##"; printf "Usage:\n  make <target>\n\nTargets:\n"} \
+	  /^[a-zA-Z_-]+:.*?##/ { printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+
+.PHONY: build
+build: ## Build all four binaries into bin/
+	@mkdir -p bin
+	@for bin in $(BINARIES); do \
+	  echo "  building $$bin"; \
+	  $(GO) build -ldflags "$(LDFLAGS)" -o bin/$$bin ./cmd/$$bin || exit 1; \
+	done
+
+.PHONY: test
+test: ## Run all tests with race detector and coverage
+	$(GO) test ./... -race -coverprofile=coverage.out -covermode=atomic
+
+.PHONY: integration-test
+integration-test: ## Run integration tests (testcontainers PG/Redis)
+	$(GO) test ./... -race -tags=integration
+
+.PHONY: lint
+lint: $(GOLANGCI) ## Run golangci-lint
+	$(GOLANGCI) run ./...
+
+.PHONY: fmt
+fmt: ## Format Go sources (gofmt -s + goimports)
+	$(GO) fmt ./...
+	gofmt -s -w $(shell find . -name '*.go' -not -path './web/*')
+	@command -v goimports >/dev/null 2>&1 && goimports -w $(shell find . -name '*.go' -not -path './web/*') || echo "goimports not installed; run make tools"
+
+.PHONY: vet
+vet: ## Run go vet
+	$(GO) vet ./...
+
+.PHONY: clean
+clean: ## Remove build artifacts and coverage
+	rm -rf bin coverage.out coverage.html
+
+.PHONY: tools
+tools: ## Install pinned dev tools (golangci-lint, mockgen, goimports)
+	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VER)
+	$(GO) install go.uber.org/mock/mockgen@v0.5.0
+	$(GO) install golang.org/x/tools/cmd/goimports@latest
+
+.PHONY: tidy
+tidy: ## Tidy and verify module dependencies
+	$(GO) mod tidy
+	$(GO) mod verify
+
+.PHONY: verify
+verify: build lint test ## Build, lint, and test in one shot
+
+# Install a local pinned golangci-lint into bin/ if not present.
+$(GOLANGCI):
+	@echo "installing pinned golangci-lint $(GOLANGCI_VER) -> bin/"
+	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VER)
+	@mkdir -p bin && cp $$(go env GOPATH)/bin/golangci-lint bin/golangci-lint 2>/dev/null || true

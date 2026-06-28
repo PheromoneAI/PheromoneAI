@@ -1,0 +1,37 @@
+# Binaries
+bin/
+dist/
+
+# Test / coverage
+coverage.out
+coverage.html
+*.prof
+*.test
+
+# Logs
+*.log
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Claude Code local state
+.claude/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Frontend (web/)
+web/node_modules/
+web/dist/
+web/.umi/
+web/.umi-production/

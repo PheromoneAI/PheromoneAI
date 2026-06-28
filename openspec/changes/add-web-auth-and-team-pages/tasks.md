@@ -1,0 +1,200 @@
+# Tasks
+
+## 1. 路由与 access 配置
+
+- [ ] 1.1 `web/config/routes.ts` 新增路由：
+  - `/login` → Login
+  - `/auth/callback` → AuthCallback
+  - `/onboarding` → Onboarding（需登录但不需 Team）
+  - `/teams` → TeamList
+  - `/teams/:tid` → TeamDetail
+  - `/teams/:tid/members` → TeamMembers
+  - `/teams/:tid/models` → TeamModels
+  - `/admin/teams` → AdminTeams (access: platform_admin)
+- [ ] 1.2 `web/src/access.ts` 定义 access function：
+  - `platform_admin: !!initialState?.user?.is_platform_admin`
+  - `team_member(team_id): role in {owner, admin, member}`（动态）
+- [ ] 1.3 ProLayout 菜单按 access 过滤
+
+## 2. AntD theme token
+
+- [ ] 2.1 `web/src/app.tsx` 中 `getInitialState` 后 setupTheme：
+```typescript
+import zhCN from 'antd/locale/zh_CN';
+
+export const layout = ({ initialState }) => ({
+  ...,
+  theme: {
+    token: {
+      colorPrimary: '#1677FF',
+      colorSuccess: '#22C55E',
+      colorWarning: '#F59E0B',
+      colorError: '#EF4444',
+      borderRadius: 6,
+      fontFamily: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", Arial, sans-serif',
+    },
+  },
+});
+```
+- [ ] 2.2 全局样式 `web/src/global.less`：
+  - 卡片 border 1px solid #EBEEF5
+  - 背景色 #F5F7FA
+  - Table size="middle"
+  - 不引入 Inter font
+
+## 3. Login 页
+
+- [ ] 3.1 `web/src/pages/Login.tsx`：
+  - 居中卡片
+  - 标题"agentmesh"
+  - 副标题"团队 AI Agent 孵化平台"
+  - "使用 GitHub 登录"按钮（图标 + 文字）
+  - 点击调用 `window.location.href = '/api/auth/github/start'`
+  - 已登录时自动跳 `/teams`
+
+## 4. AuthCallback 页
+
+- [ ] 4.1 `web/src/pages/AuthCallback.tsx`：
+  - 路径含 query `?token=<jwt>` 或 cookie 已被后端写入
+  - 提取 token → 调 useAuthStore.setAuth(token)
+  - 调 `GET /api/auth/me` 拿 user 写 initialState
+  - 调 `GET /api/onboarding` 决定跳 `/teams` 或 `/onboarding`
+  - 显示 Spin 加载态
+
+## 5. Onboarding 页
+
+- [ ] 5.1 `web/src/pages/Onboarding.tsx`：
+  - 居中卡片
+  - 两个大块：
+    - 「创建你的第一个 Team」按钮 + 简短描述
+    - 「等待邀请」说明（"联系你的同事或管理员把你加入 Team"）
+  - 「创建」点击打开 CreateTeamModal
+  - 创建成功后跳 `/teams/{new_tid}`
+
+## 6. CreateTeamModal
+
+- [ ] 6.1 `src/components/team/CreateTeamModal.tsx`（ProForm.ModalForm）：
+  - 字段：name (必填, max 128), description (可选), avatar URL (可选)
+  - tooltip: "name 是 Team 的显示名称，可后续修改"
+  - 提交调 useCreateTeam mutation
+  - 成功后 message.success + 关闭弹窗
+
+## 7. TeamList 页
+
+- [ ] 7.1 `web/src/pages/teams/TeamList.tsx`：
+  - ProPageContainer + ProList 卡片
+  - 数据源：useTeamList (调 GET /api/teams)
+  - 卡片字段：name、avatar、role 徽章、member_count、agent_count、updated_at
+  - 顶部「创建 Team」按钮
+  - 点击卡片跳 `/teams/{team_id}`
+- [ ] 7.2 ProList renderItem 用 TeamCard 组件
+
+## 8. TeamCard 组件
+
+- [ ] 8.1 `src/components/team/TeamCard.tsx`：
+  - Card hoverable
+  - Avatar + 名称
+  - 角色 Tag（owner=蓝 / admin=绿 / member=灰）
+  - 副标题：description（max 60 字截断）
+  - 底部：「{member_count} 成员 · {agent_count} Agents」
+  - 操作下拉（owner/admin 可见）：成员管理 / 模型管理 / 设置
+
+## 9. TeamDetail 页
+
+- [ ] 9.1 `web/src/pages/teams/TeamDetail.tsx`：
+  - ProPageContainer 含 Tab：「Agent」「成员」「模型」「设置」
+  - 默认 Tab = Agent
+  - Agent Tab：
+    - 顶部「创建 Agent」按钮（跳 `/agents/new?team_id=...`，由 add-web-agent-detail-tabs 接管）
+    - ProList 卡片（同 AgentCard 组件）
+    - 数据源：GET /api/teams/{tid}/agents（Phase 5 后真实数据；本 proposal 处于 add-team-management 占位返回空时显示「该 Team 暂无 Agent」）
+
+## 10. AgentCard 组件
+
+- [ ] 10.1 `src/components/agent/AgentCard.tsx`：
+  - Card hoverable
+  - 状态徽章（draft 灰 / published 绿 / disabled 黄 / archived 紫灰）
+  - 可见性 Tag（Private 灰 / Public 蓝）
+  - 名称 + description
+  - 底部：调用统计占位（"今日调用 0 次"）
+  - 操作菜单：编辑 / 复制 / 删除
+
+## 11. TeamMembers 页
+
+- [ ] 11.1 `web/src/pages/teams/TeamMembers.tsx`：
+  - ProTable
+  - 列：login + avatar、role 下拉（owner/admin 可改）、joined_at、操作（移除）
+  - 顶部「添加成员」按钮
+- [ ] 11.2 AddMemberModal：
+  - user_id 输入框 + role 下拉
+  - 提示「user_id 形如 u_xxxx，从用户登录信息获取」（v0.2 改为搜索框）
+
+## 12. TeamModels 页
+
+- [ ] 12.1 `web/src/pages/teams/TeamModels.tsx`：
+  - ProTable
+  - 列：name、provider、model_name、status、api_key_preview、default_max_tokens、操作
+  - 顶部「添加模型」按钮
+- [ ] 12.2 AddModelForm (DrawerForm)：
+  - 字段：name、provider（下拉 anthropic/openai/qwen）、model_name、api_base_url、api_key（密码框）、默认参数
+  - tooltip 关键字段：
+    - api_key: "API Key 加密存储，仅创建时输入一次"
+    - rate_limit_per_min: "可选，每分钟最多调用次数"
+  - 提交调 POST /api/teams/{tid}/models
+  - 成功后 message.success "模型添加成功"
+
+## 13. AdminTeams 页
+
+- [ ] 13.1 `web/src/pages/admin/AdminTeams.tsx`：
+  - access: platform_admin
+  - ProTable
+  - 列：team_id、name、description、member_count、agent_count、created_at、操作
+  - 顶部搜索（q + include_deleted 开关）
+  - 操作：「指派 Owner」（POST /api/admin/teams/{tid}/owner）
+
+## 14. 服务端态 hooks
+
+- [ ] 14.1 `src/services/api/team.ts`：
+```typescript
+import { useQuery, useMutation } from '@tanstack/react-query';
+
+export function useTeamList()
+export function useTeamDetail(tid)
+export function useCreateTeam()
+export function useUpdateTeam(tid)
+export function useDeleteTeam(tid)
+```
+- [ ] 14.2 同样 teamMember.ts / teamModel.ts / onboarding.ts
+- [ ] 14.3 invalidate cache：写操作完成后 invalidateQueries(['teams']) 等
+
+## 15. HTTP 客户端
+
+- [ ] 15.1 `web/src/services/request.ts`（Umi `request` 配置）：
+  - 自动注入 JWT
+  - 401 → message.error + 跳 /login + 清 token
+  - 4xx/5xx → 通用 message.error(message)
+  - 注意 SSE 端点（add-web-agent-detail-tabs）不走 request
+
+## 16. 国际化（简化）
+
+- [ ] 16.1 v0.1 中文写死（按 spec 偏好系统中文字体 + 国内审美）
+- [ ] 16.2 文案常量集中在 `src/locales/zh-CN.ts`（仅常量，不引 i18n 库）
+
+## 17. 测试
+
+- [ ] 17.1 unit test：
+  - TeamCard 渲染各 role / 状态徽章
+  - AgentCard 状态切换
+  - CreateTeamModal 字段校验
+- [ ] 17.2 mock service worker (msw) 模拟 API 测页面集成
+
+## 18. E2E（可选）
+
+- [ ] 18.1 Playwright：
+  - login → onboarding（无 Team） → 创建 Team → TeamDetail
+  - login → TeamList（多 Team）→ 进入某 Team → 添加成员 → 添加模型
+
+## 19. 文档
+
+- [ ] 19.1 docs/web/development.md：本地启动 + mock 后端
+- [ ] 19.2 docs/web/i18n.md：中文文案规范

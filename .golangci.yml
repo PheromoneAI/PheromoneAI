@@ -1,0 +1,111 @@
+# golangci-lint configuration for agentmesh
+#
+# Uses golangci-lint v2.x. The v1.x series (v1.63.4 originally pinned by the
+# spec) is no longer installable: its transitive dependency
+# github.com/tdakkota/asciicheck was deleted from GitHub (all versions 404).
+# v2.12.2 switched to the golangci fork github.com/golangci/asciicheck and is
+# the lowest installable stable line. See openspec change bootstrap-go-monorepo.
+#
+# v2 migration notes:
+#   - gosimple is absorbed into staticcheck (staticcheck runs simplification checks).
+#   - goimports moved from linters to the formatters section.
+#   - linters-settings -> linters.settings; output.formats is a map not a list.
+version: "2"
+
+run:
+  timeout: 5m
+  go: "1.26"
+  modules-download-mode: readonly
+
+linters:
+  default: none
+  enable:
+    # Correctness
+    - errcheck
+    - govet
+    - staticcheck
+    - bodyclose
+    - noctx
+    - nilerr
+    - errorlint
+    # Simplification (gosimple is part of staticcheck in v2)
+    - ineffassign
+    - unused
+    # Security
+    - gosec
+    # Style
+    - revive
+    - misspell
+    # Complexity
+    - gocyclo
+  settings:
+    gocyclo:
+      min-complexity: 15
+    revive:
+      severity: warning
+      rules:
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: dot-imports
+        - name: error-return
+        - name: error-strings
+        - name: error-naming
+        - name: exported
+          disabled: true
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: range
+        - name: receiver-naming
+        - name: time-naming
+        - name: unexported-return
+        - name: unreachable-code
+        - name: var-declaration
+        - name: var-naming
+    gosec:
+      excludes:
+        # G104: unhandled errors (errcheck already covers this with better signal)
+        - G104
+    errcheck:
+      check-type-assertions: false
+      check-blank: false
+    errorlint:
+      errorf: true
+      asserts: true
+      comparison: true
+
+formatters:
+  enable:
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/agentmesh/agentmesh
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  exclude-dirs:
+    - migrations
+    - web
+    - test
+  exclude-files:
+    - "migrations/.*\\.sql"
+  exclude-rules:
+    - path: _test\.go
+      linters:
+        - gosec
+        - gocyclo
+        - errcheck
+    # tools.go only pins versions; its blank imports are intentional.
+    - path: ^tools\.go$
+      linters:
+        - revive
+
+output:
+  formats:
+    text:
+      format: colored-line-number
+  sort-results: true
+  print-issued-lines: true
+  print-linter-name: true
