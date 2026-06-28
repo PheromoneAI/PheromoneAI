@@ -376,6 +376,6 @@ A: OpenSpec archive 自动按 capability 拆分 delta 合入对应主 spec。无
 | 1 | bootstrap-postgres-and-redis | ✅ 已 archive + commit |
 | 1 | bootstrap-http-server | ✅ 已 archive + commit |
 | 1 | bootstrap-web-skeleton | ✅ 已 archive + commit |
-| 1 | bootstrap-ci-pipeline | ⬜ 下一个 |
+| 1 | bootstrap-ci-pipeline | ✅ 已 archive + commit |
 
-下一步：从 `bootstrap-ci-pipeline` 开始 apply（GitHub Actions + distroless 镜像 + Trivy + dependabot）。
+**Phase 1（Bootstrap）全部完成（6/6）。** CI/CD 流水线就绪：`.github/workflows/ci.yml`（5 job）+ `release.yml`（4 镜像 matrix + Trivy）+ 4 个 distroless Dockerfile + dependabot + `make ci-local`。下一步进入 **Phase 2（Schema）**，从 `add-schema-identity-org` 开始。
