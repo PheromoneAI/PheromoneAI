@@ -20,10 +20,15 @@ func main() {
 	stores := bootstrap.OpenStores(res.Cfg)
 	defer stores.Shutdown()
 
+	// gateway verifies JWTs/Service Tokens (shared secret) and encrypts. Signer
+	// is built here so a bad JWT_SECRET fails fast at startup (exit 2).
+	cryptoDeps := bootstrap.OpenCrypto(res.Cfg, true)
+
 	ctx, stop := bootstrap.SignalContext()
 	defer stop()
 
 	deps := httpserver.Deps{PG: stores.PG, Redis: stores.Redis}
+	_ = cryptoDeps // wiring into Authenticator arrives with add-agent-external-api
 	// Business routes (MountFunc) are injected by later proposals
 	// (add-agent-external-api, add-a2a-protocol, ...). nil = common probes only.
 	srv := httpserver.New(httpserver.Gateway, res.Cfg.HTTP.Gateway, res.Cfg.App.Env, deps, nil)

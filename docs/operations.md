@@ -37,21 +37,39 @@ configs/default.yaml  →  configs/{AGENTMESH_ENV}.yaml  →  AGENTMESH_* 环境
 | `AGENTMESH_WORKER_CONCURRENCY` | Worker 并发数（>0） | worker |
 | `AGENTMESH_LOGGING_LEVEL` | 日志级别（debug/info/warn/error） | 全部 |
 | `AGENTMESH_LOGGING_FORMAT` | 日志格式（json/text） | 全部 |
-| `AGENTMESH_JWT_SECRET` | JWT 签名密钥（**仅 env**） | admin / gateway |
-| `AGENTMESH_MODEL_ENCRYPTION_KEY` | 模型 API Key 加密主密钥 | admin / gateway / worker |
-| `AGENTMESH_AGENT_SK_ENCRYPTION_KEY` | Agent AK/SK 加密主密钥 | admin / gateway / worker |
+| `AGENTMESH_JWT_SECRET` | JWT HS256 签名密钥（**仅 env**，>= 32 字符） | admin / gateway |
+| `AGENTMESH_CRYPTO_ENCRYPTION_KEY` | AES-256-GCM 主密钥，base64(32 字节)（**仅 env**） | admin / gateway / worker |
 | `AGENTMESH_GITHUB_OAUTH_CLIENT_ID` / `_SECRET` | GitHub OIDC | admin |
 
-> JWT / 加密密钥 / OIDC 字段在各自的后续 proposal（crypto-jwt / model-management / agent-credentials / oidc-github-login）落地后才会被强制校验。
+> `AGENTMESH_JWT_SECRET` 与 `AGENTMESH_CRYPTO_ENCRYPTION_KEY` 自 `add-crypto-and-jwt-utilities` 起强制校验：admin / gateway 缺任一即 exit 2；worker 仅需加密密钥（不在 JWT 域）。生产环境（`app.env=production`）额外禁止使用占位符密钥（如 `change-me-in-production`），返回 `weak_crypto_secret`。OIDC 字段由 `add-oidc-github-login` 落地后强制。
+
+### 加密与 JWT 密钥生成
+
+两个密钥**必须**从环境变量注入，绝不写入 YAML / 镜像 / 日志。生成命令：
+
+```bash
+# AES-256-GCM 主密钥：base64 编码的 32 字节（用于模型 API Key / Agent SK / 分享链接密码加密）
+openssl rand -base64 32
+
+# JWT HS256 签名密钥：>= 32 字符的随机串
+openssl rand -base64 48
+```
+
+K8s 部署通过 `valueFrom.secretKeyRef` 从 Secret 注入。两套密钥刻意分离：泄露其一不影响另一套（JWT secret 泄露只能伪造 token，业务数据密文仍安全；反之亦然）。
+
+| 环境变量 | 生成命令 | 校验规则 |
+|---------|---------|---------|
+| `AGENTMESH_CRYPTO_ENCRYPTION_KEY` | `openssl rand -base64 32` | base64 解码后必须 = 32 字节，否则 `bad_encryption_key` |
+| `AGENTMESH_JWT_SECRET` | `openssl rand -base64 48` | 长度 >= 32 字符，否则 `weak_jwt_secret` |
 
 ### 各进程启动期必填项
 
 | 进程 | 缺则 exit 2 |
 |------|------------|
-| admin | `app.name` / `app.env` / `logging.level` / `logging.format` / `http.port` / `database.host` / `database.name` / `database.user` / `redis.url` |
-| gateway | 同 admin |
-| worker | `app.name` / `app.env` / `logging.*` / `worker.concurrency` / `database.*` / `redis.url` |
-| cronjobs | `app.name` / `app.env` / `logging.*` / `database.*` / `redis.url` |
+| admin | `app.name` / `app.env` / `logging.level` / `logging.format` / `http.port` / `database.host` / `database.name` / `database.user` / `redis.url` / `jwt.secret` / `crypto.encryption_key` |
+| gateway | 同 admin（`jwt.secret` + `crypto.encryption_key`） |
+| worker | `app.name` / `app.env` / `logging.*` / `worker.concurrency` / `database.*` / `redis.url` / `crypto.encryption_key`（无需 `jwt.secret`，不在 JWT 域） |
+| cronjobs | `app.name` / `app.env` / `logging.*` / `database.*` / `redis.url`（无需 crypto 密钥） |
 
 > DB / Redis 为全部进程必填：admin/gateway/worker 读写 PG，cronjobs 跑清理任务也依赖 PG/Redis。生产环境（`app.env=production`）禁止 `database.sslmode=disable`，否则返回 `ssl_required_in_production`。
 

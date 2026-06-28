@@ -26,7 +26,7 @@ const (
 
 // Config is the root configuration structure. Sub-structs gain fields as the
 // proposals that own them land (HTTP → bootstrap-http-server, Database/Redis →
-// bootstrap-postgres-and-redis, JWT → crypto-jwt).
+// bootstrap-postgres-and-redis, Crypto/JWT → crypto-jwt).
 type Config struct {
 	App      AppConfig      `mapstructure:"app"`
 	HTTP     HTTPConfig     `mapstructure:"http"`
@@ -34,7 +34,28 @@ type Config struct {
 	Redis    RedisConfig    `mapstructure:"redis"`
 	Worker   WorkerConfig   `mapstructure:"worker"`
 	Logging  LoggingConfig  `mapstructure:"logging"`
+	Crypto   CryptoConfig   `mapstructure:"crypto"`
 	JWT      JWTConfig      `mapstructure:"jwt"`
+}
+
+// CryptoConfig holds the AES-256-GCM master key for encrypting business secrets
+// (model API keys, agent SK, share-link passwords). The key is base64-encoded
+// raw 32 bytes (256 bits) injected via env vars; it is deliberately separate
+// from JWTConfig so a leak of one secret does not compromise the other
+// (see design.md "EncryptionKey vs JWTSecret 分离").
+type CryptoConfig struct {
+	EncryptionKey string `mapstructure:"encryption_key"` // base64, 32 bytes; env-only
+}
+
+// JWTConfig holds HS256 JWT signing parameters. Secret is the HMAC key (env-only,
+// >= 32 chars). Issuer/Audience/AccessTTL pin the claims the Signer enforces on
+// both sign and parse, so a token minted for one deployment cannot be replayed
+// against another.
+type JWTConfig struct {
+	Secret    string        `mapstructure:"secret"`     // secret: env-only, >= 32 chars
+	Issuer    string        `mapstructure:"issuer"`     // "agentmesh"
+	Audience  string        `mapstructure:"audience"`   // "agentmesh-web"
+	AccessTTL time.Duration `mapstructure:"access_ttl"` // 24h
 }
 
 // AppConfig holds process identity.
@@ -122,9 +143,4 @@ type LoggingConfig struct {
 	Level  string `mapstructure:"level"`  // debug / info / warn / error
 	Format string `mapstructure:"format"` // json / text
 	Output string `mapstructure:"output"` // stdout / file:/path
-}
-
-// JWTConfig is a placeholder filled by the crypto-and-jwt-utilities proposal.
-type JWTConfig struct {
-	Secret string `mapstructure:"secret"` // secret: env-only
 }

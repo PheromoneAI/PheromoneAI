@@ -48,6 +48,10 @@ func startBinaryWithStores(t *testing.T, name, addr string, env []string) *exec.
 		"AGENTMESH_HTTP_GATEWAY_ADDR="+addr,
 		"AGENTMESH_HTTP_ADMIN_ADDR="+addr,
 	)
+	// admin/gateway need a JWT secret + AES key to clear Validate and OpenCrypto
+	// (add-crypto-and-jwt-utilities). worker only needs the AES key; injecting
+	// both is harmless for it.
+	cmd.Env = append(cmd.Env, cryptoEnvExtras...)
 
 	var out safeBuffer
 	cmd.Stdout = &out

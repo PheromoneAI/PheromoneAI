@@ -20,10 +20,15 @@ func main() {
 	stores := bootstrap.OpenStores(res.Cfg)
 	defer stores.Shutdown()
 
+	// admin signs JWTs (OIDC login) and encrypts business secrets (model API
+	// keys, agent SK). Fail-fast exit(2) if the secrets are missing/malformed.
+	cryptoDeps := bootstrap.OpenCrypto(res.Cfg, true)
+
 	ctx, stop := bootstrap.SignalContext()
 	defer stop()
 
 	deps := httpserver.Deps{PG: stores.PG, Redis: stores.Redis}
+	_ = cryptoDeps // wiring into handlers arrives with add-oidc-github-login
 	// Business routes (MountFunc) are injected by later proposals
 	// (add-team-management, add-agent-crud-lifecycle, ...). nil = common probes
 	// only until then.

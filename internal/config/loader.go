@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"maps"
@@ -72,7 +73,11 @@ var envBoundKeys = []string{
 	"logging.level",
 	"logging.format",
 	"logging.output",
+	"crypto.encryption_key",
 	"jwt.secret",
+	"jwt.issuer",
+	"jwt.audience",
+	"jwt.access_ttl",
 }
 
 // ErrSecretMissing signals that a secret field required by the active component
@@ -318,6 +323,14 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("redis.dial_timeout", 5*time.Second)
 	v.SetDefault("redis.read_timeout", 3*time.Second)
 	v.SetDefault("redis.write_timeout", 3*time.Second)
+
+	// JWT signing defaults (see design.md "JWT 算法：HS256"). Secret and the
+	// encryption key are NOT defaulted: they must be injected via env vars and
+	// Validate rejects an empty/weak value. Issuer/Audience/AccessTTL have safe
+	// defaults so a deployment only needs to set the two secrets.
+	v.SetDefault("jwt.issuer", "agentmesh")
+	v.SetDefault("jwt.audience", "agentmesh-web")
+	v.SetDefault("jwt.access_ttl", 24*time.Hour)
 }
 
 // setHTTPInstanceDefaults applies the shared timeout/size defaults to one HTTP
@@ -354,6 +367,9 @@ func Validate(cfg *Config, component Component) error {
 		return err
 	}
 	if err := validateCORS(cfg); err != nil {
+		return err
+	}
+	if err := validateCrypto(cfg); err != nil {
 		return err
 	}
 
@@ -404,13 +420,26 @@ func validateComponent(cfg *Config, component Component) error {
 		if cfg.Worker.ProbeAddr == "" {
 			return errors.New("worker.probe_addr must be set for component=worker")
 		}
+		// Worker encrypts/decrypts agent SK and model keys but never signs JWTs
+		// (it is not in the JWT domain). See ARCHITECTURE.md §5.
+		if err := requireCryptoSecrets(cfg, requireEncryptionOnly); err != nil {
+			return err
+		}
 	case ComponentAdmin:
 		if cfg.HTTP.Admin.Addr == "" {
 			return errors.New("http.admin.addr must be set for component=admin")
 		}
+		// admin signs JWTs (OIDC login) AND encrypts business secrets.
+		if err := requireCryptoSecrets(cfg, requireJWT|requireEncryption); err != nil {
+			return err
+		}
 	case ComponentGateway:
 		if cfg.HTTP.Gateway.Addr == "" {
 			return errors.New("http.gateway.addr must be set for component=gateway")
+		}
+		// gateway verifies JWTs/Service Tokens (shared secret) AND encrypts.
+		if err := requireCryptoSecrets(cfg, requireJWT|requireEncryption); err != nil {
+			return err
 		}
 	case ComponentCronjobs:
 		// cronjobs has no HTTP port and no worker pool; nothing extra yet.
@@ -419,6 +448,91 @@ func validateComponent(cfg *Config, component Component) error {
 	}
 	return nil
 }
+
+// cryptoRequirement is a bitmask of which crypto secrets a component needs.
+type cryptoRequirement uint8
+
+const (
+	requireEncryption cryptoRequirement = 1 << iota
+	requireJWT
+	requireEncryptionOnly = requireEncryption
+)
+
+// requireCryptoSecrets enforces that the component's required secrets are
+// present. A missing required secret yields an error wrapping ErrSecretMissing
+// so callers can surface a stable `secret_missing` code. Format strength is
+// checked separately by validateCrypto (which runs for any provided value).
+func requireCryptoSecrets(cfg *Config, req cryptoRequirement) error {
+	if req&requireEncryption != 0 && cfg.Crypto.EncryptionKey == "" {
+		return fmt.Errorf("%w: crypto.encryption_key required for this component", ErrSecretMissing)
+	}
+	if req&requireJWT != 0 && cfg.JWT.Secret == "" {
+		return fmt.Errorf("%w: jwt.secret required for this component", ErrSecretMissing)
+	}
+	return nil
+}
+
+// ErrWeakCryptoSecret signals that a crypto secret was provided but fails the
+// strength rules (wrong key length, too-short JWT secret, or a known placeholder
+// in production). Tagged so callers can surface a stable error code.
+var ErrWeakCryptoSecret = errors.New("weak_crypto_secret")
+
+// ErrWeakJWTSecret is returned when the JWT secret is shorter than 32 chars.
+var ErrWeakJWTSecret = errors.New("weak_jwt_secret")
+
+// ErrBadEncryptionKey is returned when the encryption key does not base64-decode
+// to exactly 32 bytes.
+var ErrBadEncryptionKey = errors.New("bad_encryption_key")
+
+// placeholderSecrets are insecure defaults that must never reach production.
+// They are tolerated in dev/staging for local convenience but rejected when
+// app.env is production-like. The long form clears the 32-char minimum so the
+// placeholder rule is exercised independently of the length rule.
+var placeholderSecrets = map[string]struct{}{
+	"change-me-in-production":            {},
+	"change-me":                          {},
+	"secret":                             {},
+	"changeme":                           {},
+	"change-me-in-production-0123456789": {},
+}
+
+// validateCrypto checks the FORMAT of any provided crypto secret, regardless of
+// component. Empty values are allowed here (presence is enforced per-component
+// by requireCryptoSecrets); this only rejects a value that was set but is too
+// weak or malformed. Production additionally bans placeholder secrets.
+func validateCrypto(cfg *Config) error {
+	if cfg.JWT.Secret != "" {
+		if len(cfg.JWT.Secret) < jwtSecretMinLen {
+			return fmt.Errorf("%w: jwt.secret must be >= %d chars", ErrWeakJWTSecret, jwtSecretMinLen)
+		}
+		if isProduction(cfg) {
+			if _, bad := placeholderSecrets[strings.ToLower(cfg.JWT.Secret)]; bad {
+				return fmt.Errorf("%w: jwt.secret is a known placeholder, forbidden when app.env=production", ErrWeakCryptoSecret)
+			}
+		}
+	}
+	if cfg.Crypto.EncryptionKey != "" {
+		raw, err := base64.StdEncoding.DecodeString(cfg.Crypto.EncryptionKey)
+		if err != nil {
+			return fmt.Errorf("%w: crypto.encryption_key is not valid base64", ErrBadEncryptionKey)
+		}
+		if len(raw) != aesKeyLen {
+			return fmt.Errorf("%w: crypto.encryption_key must decode to %d bytes, got %d", ErrBadEncryptionKey, aesKeyLen, len(raw))
+		}
+		if isProduction(cfg) {
+			decoded := strings.ToLower(strings.TrimSpace(cfg.Crypto.EncryptionKey))
+			if _, bad := placeholderSecrets[decoded]; bad {
+				return fmt.Errorf("%w: crypto.encryption_key is a known placeholder, forbidden when app.env=production", ErrWeakCryptoSecret)
+			}
+		}
+	}
+	return nil
+}
+
+const (
+	jwtSecretMinLen = 32
+	aesKeyLen       = 32 // AES-256 key length in bytes
+)
 
 // validSSLModes is the set of accepted database.sslmode values. The empty
 // string is allowed (pgx defaults to prefer); only an explicit unknown value is

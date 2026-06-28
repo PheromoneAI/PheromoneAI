@@ -85,12 +85,23 @@ func startAndCaptureBanner(t *testing.T, cmd *exec.Cmd) string {
 	return out.String()
 }
 
+// cryptoEnvExtras are the env vars a JWT-domain binary (admin/gateway) needs to
+// clear Validate since add-crypto-and-jwt-utilities: a >=32-char JWT secret and
+// a base64(32-byte) AES key. Tests that only assert the startup banner (which
+// prints before any PG/Redis dial) still must pass Validate, so they inject
+// these. Values are non-secret test fixtures.
+var cryptoEnvExtras = []string{
+	"AGENTMESH_JWT_SECRET=test-jwt-secret-0123456789abcdef0123456789",
+	"AGENTMESH_CRYPTO_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", // base64(32 zero bytes)
+}
+
 // Scenario: 启动 banner — 正常启动输出含 service/version/env/pid 的 INFO 日志。
 func TestStartupBanner(t *testing.T) {
 	bin := buildBinary(t, "gateway")
 
 	cmd := exec.CommandContext(context.Background(), bin)
 	cmd.Dir = projectRoot(t) // so configs/default.yaml is found
+	cmd.Env = append(os.Environ(), cryptoEnvExtras...)
 	captured := startAndCaptureBanner(t, cmd)
 
 	line := strings.TrimSpace(captured)
@@ -217,7 +228,7 @@ logging:
 
 	cmd := exec.CommandContext(context.Background(), bin, "--config", cfg)
 	cmd.Dir = projectRoot(t)
-	cmd.Env = append(os.Environ(), "AGENTMESH_DATABASE_HOST=db.from.env")
+	cmd.Env = append(os.Environ(), append(cryptoEnvExtras, "AGENTMESH_DATABASE_HOST=db.from.env")...)
 	captured := startAndCaptureBanner(t, cmd)
 
 	if !strings.Contains(captured, `"msg":"starting"`) {

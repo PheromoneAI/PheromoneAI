@@ -1,10 +1,18 @@
 package config
 
 import (
+	"encoding/base64"
 	"errors"
 	"strings"
 	"testing"
 )
+
+// testEncryptionKey is base64(32 zero bytes) — a valid-format AES-256 key used
+// only in tests. Production keys come from env vars and must be random.
+var testEncryptionKey = base64.StdEncoding.EncodeToString(make([]byte, 32))
+
+// testJWTSecret is a 32-char string meeting the minimum JWT secret length.
+const testJWTSecret = "0123456789abcdef0123456789abcdef"
 
 func validBase() *Config {
 	return &Config{
@@ -22,7 +30,9 @@ func validBase() *Config {
 			User:    "agentmesh",
 			SSLMode: "prefer",
 		},
-		Redis: RedisConfig{URL: "redis://localhost:6379/0"},
+		Redis:  RedisConfig{URL: "redis://localhost:6379/0"},
+		Crypto: CryptoConfig{EncryptionKey: testEncryptionKey},
+		JWT:    JWTConfig{Secret: testJWTSecret, Issuer: "agentmesh", Audience: "agentmesh-web"},
 	}
 }
 
@@ -286,5 +296,142 @@ func TestValidate_ProductionAllowsSpecificOrigins(t *testing.T) {
 
 	if err := Validate(cfg, ComponentGateway); err != nil {
 		t.Fatalf("production should allow specific origins, got: %v", err)
+	}
+}
+
+// Scenario: admin/gateway 缺 jwt.secret → secret_missing。
+func TestValidate_AdminRequiresJWTSecret(t *testing.T) {
+	cfg := validBase()
+	cfg.JWT.Secret = ""
+
+	err := Validate(cfg, ComponentAdmin)
+	if err == nil {
+		t.Fatal("expected secret_missing for empty jwt.secret on admin, got nil")
+	}
+	if !errors.Is(err, ErrSecretMissing) {
+		t.Errorf("error should wrap ErrSecretMissing, got: %v", err)
+	}
+	if !strings.Contains(err.Error(), "jwt.secret") {
+		t.Errorf("error %q should mention jwt.secret", err.Error())
+	}
+}
+
+// Scenario: worker 缺加密密钥 → secret_missing（worker 不需要 jwt.secret）。
+func TestValidate_WorkerRequiresEncryptionKey(t *testing.T) {
+	cfg := validBase()
+	cfg.Crypto.EncryptionKey = ""
+	// worker 不强制 jwt.secret，清空也应通过那部分
+	cfg.JWT.Secret = ""
+
+	err := Validate(cfg, ComponentWorker)
+	if err == nil {
+		t.Fatal("expected secret_missing for empty crypto.encryption_key on worker, got nil")
+	}
+	if !errors.Is(err, ErrSecretMissing) {
+		t.Errorf("error should wrap ErrSecretMissing, got: %v", err)
+	}
+	if !strings.Contains(err.Error(), "crypto.encryption_key") {
+		t.Errorf("error %q should mention crypto.encryption_key", err.Error())
+	}
+}
+
+// Scenario: worker 不需要 jwt.secret（清空 jwt.secret 但保留加密密钥 → 通过）。
+func TestValidate_WorkerDoesNotRequireJWTSecret(t *testing.T) {
+	cfg := validBase()
+	cfg.JWT.Secret = ""
+
+	if err := Validate(cfg, ComponentWorker); err != nil {
+		t.Fatalf("worker should not require jwt.secret, got: %v", err)
+	}
+}
+
+// Scenario: cronjobs 不需要任何 crypto secret → 通过。
+func TestValidate_CronjobsDoesNotRequireCryptoSecrets(t *testing.T) {
+	cfg := validBase()
+	cfg.Crypto.EncryptionKey = ""
+	cfg.JWT.Secret = ""
+
+	if err := Validate(cfg, ComponentCronjobs); err != nil {
+		t.Fatalf("cronjobs should not require crypto secrets, got: %v", err)
+	}
+}
+
+// Scenario: jwt.secret < 32 字符 → weak_jwt_secret。
+func TestValidate_WeakJWTSecret(t *testing.T) {
+	cfg := validBase()
+	cfg.JWT.Secret = "short"
+
+	err := Validate(cfg, ComponentGateway)
+	if err == nil {
+		t.Fatal("expected weak_jwt_secret error, got nil")
+	}
+	if !errors.Is(err, ErrWeakJWTSecret) {
+		t.Errorf("error should wrap ErrWeakJWTSecret, got: %v", err)
+	}
+}
+
+// Scenario: 加密密钥非合法 base64 → bad_encryption_key。
+func TestValidate_BadEncryptionKeyNotBase64(t *testing.T) {
+	cfg := validBase()
+	cfg.Crypto.EncryptionKey = "!!!not-base64!!!"
+
+	err := Validate(cfg, ComponentGateway)
+	if err == nil {
+		t.Fatal("expected bad_encryption_key error, got nil")
+	}
+	if !errors.Is(err, ErrBadEncryptionKey) {
+		t.Errorf("error should wrap ErrBadEncryptionKey, got: %v", err)
+	}
+}
+
+// Scenario: 加密密钥 base64 解码后 != 32 字节 → bad_encryption_key。
+func TestValidate_BadEncryptionKeyWrongLength(t *testing.T) {
+	cfg := validBase()
+	cfg.Crypto.EncryptionKey = base64.StdEncoding.EncodeToString(make([]byte, 16)) // 16 bytes, not 32
+
+	err := Validate(cfg, ComponentGateway)
+	if err == nil {
+		t.Fatal("expected bad_encryption_key error for 16-byte key, got nil")
+	}
+	if !errors.Is(err, ErrBadEncryptionKey) {
+		t.Errorf("error should wrap ErrBadEncryptionKey, got: %v", err)
+	}
+}
+
+// Scenario: 生产环境使用占位符 jwt.secret → weak_crypto_secret。
+func TestValidate_ProductionForbidsPlaceholderJWTSecret(t *testing.T) {
+	cfg := validBase()
+	cfg.App.Env = "production"
+	cfg.JWT.Secret = "change-me-in-production-0123456789" // 34 字符占位符，长度足够但仍被占位符规则拦
+
+	err := Validate(cfg, ComponentAdmin)
+	if err == nil {
+		t.Fatal("expected weak_crypto_secret for placeholder jwt.secret in production, got nil")
+	}
+	if !errors.Is(err, ErrWeakCryptoSecret) {
+		t.Errorf("error should wrap ErrWeakCryptoSecret, got: %v", err)
+	}
+}
+
+// Scenario: 生产环境使用合法随机加密密钥 → 通过（占位符禁令不影响随机密钥）。
+func TestValidate_ProductionAllowsRandomEncryptionKey(t *testing.T) {
+	cfg := validBase()
+	cfg.App.Env = "production"
+	// testEncryptionKey 是 base64(32 zero bytes)，非占位符，生产应放行。
+	cfg.Crypto.EncryptionKey = testEncryptionKey
+
+	if err := Validate(cfg, ComponentGateway); err != nil {
+		t.Fatalf("production should allow a random 32-byte encryption key, got: %v", err)
+	}
+}
+
+// Scenario: dev 环境允许占位符密钥（仅生产禁）。
+func TestValidate_DevAllowsPlaceholderSecrets(t *testing.T) {
+	cfg := validBase()
+	cfg.App.Env = "dev"
+	cfg.JWT.Secret = "change-me-in-production-0123456789" // 占位符但 dev 允许
+
+	if err := Validate(cfg, ComponentAdmin); err != nil {
+		t.Fatalf("dev should allow placeholder jwt.secret, got: %v", err)
 	}
 }

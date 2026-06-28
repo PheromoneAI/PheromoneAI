@@ -21,8 +21,14 @@ func main() {
 	stores := bootstrap.OpenStores(res.Cfg)
 	defer stores.Shutdown()
 
+	// worker encrypts/decrypts agent SK and model keys (no JWT signing — it is
+	// not in the JWT domain). wantSigner=false.
+	cryptoDeps := bootstrap.OpenCrypto(res.Cfg, false)
+
 	ctx, stop := bootstrap.SignalContext()
 	defer stop()
+
+	_ = cryptoDeps // wiring into the eino runner arrives with add-worker-with-eino
 
 	// Worker has no business HTTP; only the probe mux on :8090. The eino pool
 	// (add-worker-with-eino) runs alongside this in a later proposal.

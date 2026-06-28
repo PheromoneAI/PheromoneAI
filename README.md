@@ -128,6 +128,17 @@ export AGENTMESH_ENV=development   # development | staging | production
 - 启动期 fail-fast：缺关键字段直接退出码 2，不监听端口。
 - 完整字段说明见 [`docs/operations.md`](docs/operations.md)。
 
+#### 生成开发环境测试密钥
+
+`admin` / `gateway` 启动需要 JWT secret + AES 加密主密钥；`worker` 仅需加密主密钥。开发环境用以下命令生成（**不要用于生产**）：
+
+```bash
+export AGENTMESH_JWT_SECRET="$(openssl rand -base64 48)"          # >= 32 字符
+export AGENTMESH_CRYPTO_ENCRYPTION_KEY="$(openssl rand -base64 32)" # base64(32 字节)
+```
+
+`AGENTMESH_CRYPTO_ENCRYPTION_KEY` 必须 base64 解码后恰好 32 字节，否则启动报 `bad_encryption_key`；`AGENTMESH_JWT_SECRET` 少于 32 字符报 `weak_jwt_secret`。dev 环境允许占位符，生产环境（`app.env=production`）禁止占位符（`weak_crypto_secret`）。
+
 ### 本地起 PG / Redis
 
 仓库根提供 `docker-compose.yml`，一键起 PostgreSQL 16（含 pgvector）+ Redis 7：

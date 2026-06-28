@@ -78,4 +78,12 @@ logging:
   output: stdout        # stdout / stderr / file:/path
 
 jwt:
-  # secret: env-only (AGENTMESH_JWT_SECRET) — populated by crypto-jwt proposal
+  # secret: env-only (AGENTMESH_JWT_SECRET) — >= 32 chars, HS256 signing key
+  issuer: agentmesh        # iss claim, also enforced on parse
+  audience: agentmesh-web  # aud claim, also enforced on parse
+  access_ttl: 24h          # access token lifetime
+
+crypto:
+  # encryption_key: env-only (AGENTMESH_CRYPTO_ENCRYPTION_KEY)
+  # base64(32 bytes) AES-256-GCM master key for model API keys / agent SK /
+  # share-link passwords. Generate with: openssl rand -base64 32
