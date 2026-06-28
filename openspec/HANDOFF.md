@@ -377,5 +377,7 @@ A: OpenSpec archive 自动按 capability 拆分 delta 合入对应主 spec。无
 | 1 | bootstrap-http-server | ✅ 已 archive + commit |
 | 1 | bootstrap-web-skeleton | ✅ 已 archive + commit |
 | 1 | bootstrap-ci-pipeline | ✅ 已 archive + commit |
+| 2 | add-schema-identity-org | ✅ 已 archive + commit |
+| 2 | add-schema-agents | ✅ 已 archive + commit |
 
-**Phase 1（Bootstrap）全部完成（6/6）。** CI/CD 流水线就绪：`.github/workflows/ci.yml`（5 job）+ `release.yml`（4 镜像 matrix + Trivy）+ 4 个 distroless Dockerfile + dependabot + `make ci-local`。下一步进入 **Phase 2（Schema）**，从 `add-schema-identity-org` 开始。
+**Phase 2（Schema）进度 2/4。** Agent 平台层 schema 就绪：`0004_agents` 落地 9 张表（agents / agent_api_tokens / skills_registry / mcp_servers / agent_skills / agent_mcp_servers / agent_memories[pgvector VECTOR(1536)] / agent_quotas / agent_channels[v0.2 占位]）+ 补齐 `agent_members.agent_id` 延后 FK；up/down 可逆 + CHECK/CASCADE/部分唯一/pgvector cosine 全部集成测试通过。下一步进入 `add-schema-runs-and-runtime`（runs / threads_meta / run_events / feedback / run_approvals / thread_data / company_config / checkpoints）。

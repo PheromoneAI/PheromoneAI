@@ -225,15 +225,18 @@ func TestIdentity_CascadeDeletes(t *testing.T) {
 	}
 }
 
-// Scenario: migrate down rolls back 0002 + 0003 — all identity tables gone.
+// Scenario: migrate down to version 1 — all identity tables gone (0002/0003
+// rolled back), 0001 (extensions) preserved. Pinned to an absolute version
+// rather than a step count so it stays valid as the migration chain grows.
 func TestIdentity_MigrateDownDropsTables(t *testing.T) {
 	ctx := context.Background()
 	h := dbtest.NewPostgres(ctx, t)
 
-	// Apply up (0001..0003).
+	// Apply up (0001..latest).
 	dbtest.Migrate(t, h.ConnString)
 
-	// Roll back two steps: 0003 (seed) then 0002 (tables).
+	// Roll back to version 1: drops 0002 (tables) and 0003 (seed) — and any
+	// later migration such as 0004_agents whose down also runs first.
 	src, err := iofs.New(migrations.Files, ".")
 	if err != nil {
 		t.Fatalf("source: %v", err)
@@ -247,13 +250,13 @@ func TestIdentity_MigrateDownDropsTables(t *testing.T) {
 		t.Fatalf("init migrate: %v", err)
 	}
 	defer func() { _, _ = m.Close() }()
-	if err := m.Steps(-2); err != nil && err != migrate.ErrNoChange {
-		t.Fatalf("migrate down 2 steps: %v", err)
+	if err := m.Migrate(1); err != nil && err != migrate.ErrNoChange {
+		t.Fatalf("migrate down to version 1: %v", err)
 	}
 
 	for _, tbl := range identityTables {
 		if tableExists(ctx, t, h.ConnString, tbl) {
-			t.Errorf("table %q should be dropped after migrate down 2", tbl)
+			t.Errorf("table %q should be dropped after migrate down to version 1", tbl)
 		}
 	}
 }

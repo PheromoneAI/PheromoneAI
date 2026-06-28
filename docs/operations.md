@@ -100,8 +100,30 @@ make migrate-force v=1 # 强制设定版本（修复脏状态）
 | | `team_members` | 用户↔Team 成员关系，复合主键 `(team_id, user_id)`，`role` CHECK `owner/admin/member` |
 | | `agent_members` | Agent 级 RBAC，`role` CHECK `admin/write/read`；`agent_id` 外键延后到 `add-schema-agents` 通过 `ALTER` 补 |
 | `0003_seed_platform_admin` | （`users` 种子） | 预置 `u_admin`（`is_platform_admin=TRUE`），不绑 identity，等待首次 GitHub OIDC 登录补绑 |
+| `0004_agents` | `agents` | Agent 主体，`team_id` FK 到 `teams`；`model_name` 暂无 FK（待 `add-model-management` ALTER 补）；`status`/`visibility`/`reasoning_effort` CHECK；软删除 `deleted_at` |
+| | `agent_api_tokens` | Bearer Token + AK/SK 凭证；明文不入库（bearer 存 `token_hash`、aksk 存 `access_key`+`secret_key_encrypted`）；`token_type` CHECK `bearer/aksk`；删 Agent 级联 |
+| | `skills_registry` | 全局 Skill Hub 注册表，`name` UNIQUE；`skill_source` CHECK `builtin/custom/organization`；记录存储 URL + SHA-256 |
+| | `mcp_servers` | 全局 MCP Hub 注册表，`name` UNIQUE；`transport_type` CHECK `stdio/sse/streamable_http` |
+| | `agent_skills` | Agent↔Skill 多对多，复合主键 `(agent_id, skill_id)`，`load_strategy` CHECK `on_demand/preload`；双向 CASCADE |
+| | `agent_mcp_servers` | Agent↔MCP 多对多，复合主键 `(agent_id, mcp_server_id)`，`override_config` 覆盖；双向 CASCADE |
+| | `agent_memories` | 统一 context + fact 记忆，`embedding VECTOR(1536)`（OpenAI text-embedding-3-small 维度）；`UNIQUE(uid, agent_id, memory_type, content_md5)`；删 Agent 级联 |
+| | `agent_quotas` | 每 Agent 一行配额配置，PK = `agent_id`（外键 CASCADE）；`total_tokens_window` CHECK `day/week/month` |
+| | `agent_channels` | **v0.2 IM 渠道占位**，v0.1 不写入业务数据（应用层不读不写）；表结构对齐 D8 §8.3.6，`UNIQUE(agent_id, channel_type)` |
+| | （`agent_members` ALTER） | 补齐 `agent_members.agent_id` → `agents.agent_id` 的延后 FK（`fk_agent_members_agent`，ON DELETE CASCADE） |
 
 > **B/C 端隔离**：`users` + `user_identities` 服务 B 端（Web 后台运营/开发，JWT 认 `user_id`）；`user_mappings` 服务 C 端（IM 渠道终端用户，业务认 `uid`）。两套不互通。
+
+#### agent_memories 的 HNSW 向量索引创建时机
+
+`0004_agents` **不创建** HNSW 索引：fact 记忆数据量 < 10K 时暴力扫描（顺序扫描 + `<=>`）比 HNSW 更快，且建索引在数据量大时是 O(N log N) 的重操作。运维需监控 `SELECT COUNT(*) FROM agent_memories WHERE memory_type='fact'`，**达到 10K 时手动创建**（用 `CONCURRENTLY` 避免锁表）：
+
+```sql
+CREATE INDEX CONCURRENTLY ix_am_embedding ON agent_memories
+USING hnsw (embedding vector_cosine_ops)
+WHERE memory_type = 'fact';
+```
+
+> `agent_channels` 为 v0.2 IM 渠道预留表，v0.1 应用层不读不写，仅允许手工插行调试，减少 v0.2 迁移成本。
 
 ### SQL 代码生成（sqlc v1.27+）
 

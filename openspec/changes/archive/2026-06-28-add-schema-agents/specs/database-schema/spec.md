@@ -208,7 +208,7 @@
 - **AND** 此后插入未存在 agent_id 的行返回 `23503` (foreign_key_violation)
 - **AND** 删除 agents 行级联清理 agent_members
 
-### Requirement: 迁移可逆
+### Requirement: 迁移 0004_agents 可逆
 
 系统 SHALL 提供 `0004_agents.down.sql` 反向迁移，按依赖顺序 DROP。
 
