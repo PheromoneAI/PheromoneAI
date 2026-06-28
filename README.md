@@ -1,5 +1,8 @@
 # agentmesh
 
+[![CI](https://github.com/agentmesh/agentmesh/actions/workflows/ci.yml/badge.svg)](https://github.com/agentmesh/agentmesh/actions/workflows/ci.yml)
+[![Release](https://github.com/agentmesh/agentmesh/actions/workflows/release.yml/badge.svg)](https://github.com/agentmesh/agentmesh/actions/workflows/release.yml)
+
 > 单公司内的 Agent 孵化平台。类 GitHub 的 Team → Agent 两层模型，让团队创建、测试、发布和评估 AI Agent。
 
 agentmesh 让团队可以：

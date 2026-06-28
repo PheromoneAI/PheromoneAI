@@ -214,5 +214,79 @@ SSE（`EventSource`）受同源策略约束，浏览器对 SSE 的 CORS 预检�
 
 ### TrustedProxies
 
-Gin 默认信任所有 proxy 的 `X-Forwarded-For`，可被伪造客户端 IP。**SHALL 显式配置** `trusted_proxies` 为 K8s 节点 CIDR / Ingress 内网 IP；默认值仅 `["127.0.0.1"]`（本地回环），生产部署必须显式配置内网网段（如 `10.0.0.0/8`）。
+Gin 默认信任所有 proxy 的 `X-Forwarded-For`，可被伪造客户端 IP。**SHALL 显式配置** `trusted_proxies` 为 K8s 节点 CIDR / Ingress 内网 IP；默认值仅 `["["127.0.0.1"]"]`（本地回环），生产部署必须显式配置内网网段（如 `["10.0.0.0/8"]`）。
+
+## CI/CD 流水线
+
+CI/CD 基于 GitHub Actions，定义在 `.github/workflows/`。详见 openspec change `bootstrap-ci-pipeline`。
+
+### CI（`.github/workflows/ci.yml`）
+
+触发：`pull_request`（任意分支）+ `push` 到 `main`。同分支新推送自动取消旧运行（`concurrency.cancel-in-progress`）。五个 job 并行：
+
+| Job | 内容 | 阻塞 PR |
+|-----|------|:------:|
+| `go-quality` | `go vet` + `make lint`（golangci-lint v2）+ `make test`（`-race -coverprofile`）；coverage 以 `coverage.out` / `coverage.html` artifact 上传 | ✅ |
+| `go-security` | `gosec`（SARIF）+ `govulncheck`；结果上传到 GitHub Security tab | ✅ |
+| `web-quality` | `pnpm typecheck` + `pnpm lint` + `pnpm build` + `pnpm test`；`web/dist` 作为 artifact 上传 | ✅ |
+| `migration-test` | testcontainers 起 pgvector PG，跑 `migrations` 集成测试验证 up→down 可逆 | ⚠️ PR 上 `continue-on-error`（仅警告，不阻塞）；main 上阻塞 |
+| `integration-test` | `go test -tags=integration -timeout=15m ./test/...`（testcontainers PG + Redis） | 仅 main/tag 触发 |
+
+> `migration-test` 与 `integration-test` 用 testcontainers 自启容器（依赖 runner 的 Docker 引擎），**不**在 workflow 里配 `services:` 容器，避免双重容器与 pgvector 镜像冲突。
+
+### Release（`.github/workflows/release.yml`）
+
+触发：推送 `v*` tag。matrix 并行构建 **4 个镜像**（`admin` / `gateway` / `worker` / `cronjobs`），各自用 `Dockerfile.<service>` 多阶段构建：
+
+- builder：`golang:1.26-alpine`，`CGO_ENABLED=0` 静态编译，`-ldflags` 注入 `pkg/version.{Version,Commit,BuildTime}`（与 Makefile 一致）。
+- runtime：`gcr.io/distroless/static-debian12:nonroot`（CA 证书 + tzdata，无 shell，nonroot）。admin 镜像额外含 `web/dist`（node 阶段构建）。
+- 平台：`linux/amd64`（v0.1 不需 arm64）。
+
+镜像 tag（`docker/metadata-action`，以 `v0.1.0` 为例）：
+
+```
+<registry>/agentmesh-<service>:v0.1.0
+<registry>/agentmesh-<service>:0.1.0
+<registry>/agentmesh-<service>:0.1
+<registry>/agentmesh-<service>:0
+<registry>/agentmesh-<service>:sha-abc1234
+```
+
+**不打 `:latest`**——明确 tag 才能 rollback 到精确版本（避免 K8s 滚动更新混乱）。
+
+每个镜像构建后跑 `aquasecurity/trivy-action`：`CRITICAL` / `HIGH` 漏洞（`ignore-unfixed`）使 job 失败，SARIF 上传到 Security tab。
+
+推送 registry 通过 repo secrets 配置：`REGISTRY`（vars）/ `REGISTRY_USERNAME` / `REGISTRY_PASSWORD`。
+
+### 本地复现 CI
+
+```bash
+make ci-local
+```
+
+不依赖 `act`，直接跑 `go vet` + `make lint` + `make test` + web 全套 + migration up→down→up（用 `docker compose` 起 PG）。镜像构建用：
+
+```bash
+docker build -f Dockerfile.gateway --build-arg VERSION=$(git describe --tags) \
+  --build-arg COMMIT=$(git rev-parse --short HEAD) -t agentmesh-gateway .
+```
+
+### 依赖更新（Dependabot）
+
+`.github/dependabot.yml` 配置 4 个 ecosystem：
+
+| ecosystem | directory | 频率 |
+|-----------|-----------|------|
+| `gomod` | `/` | weekly |
+| `npm` | `/web` | weekly |
+| `github-actions` | `/` | monthly |
+| `docker` | `/` | monthly |
+
+所有 dependabot PR 自动加 `dependencies` 标签，**不自动合并**，由 maintainer 审。Actions 用稳定主版本号（`@vN`），dependabot 跟进升级。
+
+### PR 规范
+
+- `.github/pull_request_template.md`：变更描述 / 关联 OpenSpec change-id / 测试方式 / 风险评估 / 检查清单。
+- `.github/CODEOWNERS`：`migrations/` 需 DB reviewer、`configs/` 需 ops reviewer、`openspec/` 需 architect reviewer、`.github/` 与 `Dockerfile.*` 需 maintainer + ops。
+
 

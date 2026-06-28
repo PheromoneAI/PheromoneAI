@@ -1,0 +1,44 @@
+# syntax=docker/dockerfile:1
+# Multi-stage Dockerfile for the agentmesh cronjobs binary.
+#
+# cronjobs has no HTTP server — it is invoked by a K8s CronJob with
+# args=[-task=<name>], runs a cleanup task, pushes metrics to Pushgateway, and
+# exits. Same static-build + distroless runtime as the other binaries.
+#
+# Build args:
+#   VERSION  release tag, e.g. v0.1.0 (defaults to "dev")
+#   COMMIT   short git sha (defaults to "unknown")
+#
+# Build:
+#   docker build -f Dockerfile.cronjobs \
+#     --build-arg VERSION=v0.1.0 --build-arg COMMIT=abc1234 \
+#     -t agentmesh-cronjobs .
+
+ARG GO_IMAGE=golang:1.26-alpine
+ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot
+
+FROM ${GO_IMAGE} AS builder
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+ARG VERSION=dev
+ARG COMMIT=unknown
+ARG BUILD_TIME=unknown
+ENV CGO_ENABLED=0
+
+RUN go build -trimpath \
+      -ldflags "-X github.com/agentmesh/agentmesh/pkg/version.Version=${VERSION} \
+                -X github.com/agentmesh/agentmesh/pkg/version.Commit=${COMMIT} \
+                -X github.com/agentmesh/agentmesh/pkg/version.BuildTime=${BUILD_TIME}" \
+      -o /out/cronjobs ./cmd/cronjobs
+
+FROM ${RUNTIME_IMAGE}
+COPY --from=builder /src/configs /etc/agentmesh/configs
+COPY --from=builder /out/cronjobs /cronjobs
+
+USER nonroot:nonroot
+ENTRYPOINT ["/cronjobs"]

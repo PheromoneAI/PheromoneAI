@@ -1,0 +1,213 @@
+# agentmesh CI pipeline.
+#
+# Runs on every PR and on push to main. Six jobs run in parallel:
+#   go-quality    lint (golangci-lint v2) + tests (-race + coverage)
+#   go-security   gosec (SARIF) + govulncheck
+#   web-quality   pnpm typecheck + lint + build
+#   migration-test  ephemeral PG (testcontainers via Docker) up/down reversibility
+#   integration-test  build-tag=integration tests (main / tag only, non-blocking on PR)
+#
+# Go module cache is provided by setup-go's built-in cache (keyed on go.sum).
+# golangci-lint cache is cached explicitly to speed up cold lint runs.
+#
+# All actions pin to a stable major version (vN); dependabot keeps them current.
+# See .github/dependabot.yml and openspec change bootstrap-ci-pipeline.
+---
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Cancel superseded runs on the same ref so a rapid push stream does not
+# queue duplicate jobs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: '1.26'
+  NODE_VERSION: '20'
+  PNPM_VERSION: '9'
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------- go-quality
+  go-quality:
+    name: Go quality (lint + test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Download modules
+        run: go mod download
+
+      # Cache the linter's own analysis cache (build/ssa of stdlib + deps).
+      - name: Cache golangci-lint
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/golangci-lint
+            ~/.cache/go-build
+          key: golangci-lint-${{ runner.os }}-${{ env.GO_VERSION }}-${{ hashFiles('.golangci.yml', 'go.sum') }}
+          restore-keys: |
+            golangci-lint-${{ runner.os }}-${{ env.GO_VERSION }}-
+
+      - name: Lint
+        run: make lint
+
+      - name: Test
+        run: make test
+
+      - name: Generate HTML coverage report
+        run: |
+          go install github.com/matm/gocov-html/cmd/gocov-html@latest
+          # gocov-html expects gocov JSON; convert coverage.out via gocov first.
+          go install github.com/axw/gocov/gocov@latest
+          gocov convert coverage.out | gocov-html > coverage.html
+
+      - name: Upload coverage artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: go-coverage
+          path: |
+            coverage.out
+            coverage.html
+          if-no-files-found: warn
+
+  # ---------------------------------------------------------------- go-security
+  go-security:
+    name: Go security (gosec + govulncheck)
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write   # upload-sarif needs this to write to Security tab
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: gosec (SARIF)
+        uses: securego/gosec@master
+        with:
+          args: '-fmt=sarif -out=gosec.sarif -exclude-dir=test -exclude-dir=migrations ./...'
+
+      - name: Upload gosec SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: gosec.sarif
+          category: gosec
+
+      - name: govulncheck
+        uses: golang/govulncheck-action@v1
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          # Fails the job on HIGH/CRITICAL vulns reachable from app code.
+          args: ./...
+
+  # ---------------------------------------------------------------- web-quality
+  web-quality:
+    name: Web quality (typecheck + lint + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+          cache-dependency-path: 'web/pnpm-lock.yaml'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Build
+        run: pnpm build
+
+      - name: Test
+        run: pnpm test
+
+      - name: Upload web build
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+          if-no-files-found: warn
+
+  # ---------------------------------------------------------------- migration-test
+  # Verifies migrations are reversible: up from empty -> latest, then full down
+  # back to empty. Uses testcontainers (Docker on the runner) to spin up a real
+  # pgvector-enabled PG. Non-blocking on PRs: a regression surfaces a warning but
+  # does not block merge (continue-on-error). On main it runs to completion.
+  migration-test:
+    name: Migration reversibility
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ github.event_name == 'pull_request' }}
+    env:
+      # pgvector image so CREATE EXTENSION vector works in 0001_init.up.sql.
+      # pgx5:// scheme matches the pgx5-tagged migrate CLI (see Makefile).
+      PGVECTOR_IMAGE: pgvector/pgvector:pg16
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: go mod download
+        run: go mod download
+
+      # The integration-tagged migrations_test.go drives testcontainers PG +
+      # migrate up/down and asserts vector + uuid-ossp extensions appear then
+      # disappear. This is the authoritative reversibility check.
+      - name: Run migration reversibility tests
+        run: go test -tags=integration -run 'TestMigrate_(UpEnablesExtensions|DownDropsExtensions)' -v ./migrations/...
+
+  # ---------------------------------------------------------------- integration-test
+  # Heavier job: runs the full integration suite (testcontainers PG + Redis via
+  # the test/dbtest helpers). Main / tag only to keep PR feedback fast.
+  integration-test:
+    name: Integration tests
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: go mod download
+        run: go mod download
+
+      - name: Run integration tests
+        run: go test -tags=integration -timeout=15m ./test/...

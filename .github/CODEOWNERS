@@ -1,0 +1,23 @@
+# CODEOWNERS — enforce reviewers on sensitive paths.
+#
+# Each line: <path> <owners>. GitHub requests review from all listed owners
+# for PRs touching that path. Team handles (@agentmesh/*) are defined in the
+# GitHub org; create them before relying on enforcement.
+#
+# See openspec change bootstrap-ci-pipeline/design.md (PR 标准化).
+
+# Default: every change needs a maintainer's eyes.
+* @agentmesh/maintainers
+
+# Schema changes need DB review (up/down reversibility, index impact).
+/migrations/ @agentmesh/db-reviewers
+
+# Runtime config templates need ops review (env vars, secrets, prod settings).
+/configs/ @agentmesh/ops
+
+# Architecture / spec source of truth needs architect review.
+/openspec/ @agentmesh/architects
+
+# CI / release plumbing (workflows, Dockerfiles) — security-sensitive.
+/.github/ @agentmesh/maintainers @agentmesh/ops
+/Dockerfile.* @agentmesh/maintainers @agentmesh/ops

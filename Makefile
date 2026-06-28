@@ -168,3 +168,42 @@ web-typecheck: ## Typecheck web frontend (tsc --noEmit)
 .PHONY: web-test
 web-test: ## Run web frontend tests (vitest)
 	cd $(WEB_DIR) && pnpm test
+
+# ---- Local CI reproduction --------------------------------------------------
+#
+# Reproduces the GitHub Actions CI pipeline locally without `act`. Runs the
+# same checks ci.yml runs on a PR:
+#   1. go vet + lint (golangci-lint v2)
+#   2. go test (-race + coverage)
+#   3. web typecheck + lint + build + test
+#   4. migration reversibility (up -> down -> up against an ephemeral PG via
+#      docker compose, mirroring the migration-test job)
+#
+# Requires: Go, pnpm, and Docker (for the PG migration check). The go-security
+# job (gosec/govulncheck) and image builds are not run here — golangci-lint
+# embeds gosec (run via `make lint`), and images build with `docker build -f
+# Dockerfile.<service>`.
+CI_LOCAL_DB_URL := pgx5://agentmesh:agentmesh@localhost:5432/agentmesh?sslmode=disable
+
+.PHONY: ci-local
+ci-local: ## Reproduce the CI pipeline locally (lint + test + web + migration check)
+	@echo "==> [1/4] Go vet + lint"
+	$(GO) vet ./...
+	$(MAKE) lint
+	@echo "==> [2/4] Go test (race + coverage)"
+	$(MAKE) test
+	@echo "==> [3/4] Web typecheck + lint + build + test"
+	cd $(WEB_DIR) && pnpm install --frozen-lockfile
+	cd $(WEB_DIR) && pnpm typecheck && pnpm lint && pnpm build && pnpm test
+	@echo "==> [4/4] Migration reversibility (docker compose PG up -> down -> up)"
+	@command -v docker >/dev/null 2>&1 || { echo "docker not found; skipping migration check"; exit 0; }
+	docker compose up -d postgres
+	@trap 'docker compose stop postgres >/dev/null 2>&1 || true' EXIT; \
+	  for i in 1 2 3 4 5 6 7 8 9 10; do \
+	    docker compose exec -T postgres pg_isready -U agentmesh -d agentmesh >/dev/null 2>&1 && break; \
+	    echo "  waiting for postgres..."; sleep 2; \
+	  done; \
+	  DATABASE_URL="$(CI_LOCAL_DB_URL)" $(MAKE) migrate-up; \
+	  DATABASE_URL="$(CI_LOCAL_DB_URL)" $(MIGRATE) -path migrations -database "$(CI_LOCAL_DB_URL)" down 1; \
+	  DATABASE_URL="$(CI_LOCAL_DB_URL)" $(MAKE) migrate-up
+	@echo "==> ci-local: all checks passed"

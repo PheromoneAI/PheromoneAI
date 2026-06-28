@@ -1,0 +1,47 @@
+# Exclude files not needed in the Docker build context to speed up builds and
+# avoid leaking local artifacts / secrets into the image.
+#
+# NOTE: migrations/*.sql MUST stay in the context — migrations/embed.go uses
+# //go:embed *.sql at compile time. Do not add `migrations/` here. Likewise
+# configs/ is copied into the image as the default config baseline.
+
+# Build artifacts
+bin/
+dist/
+coverage.out
+coverage.html
+*.prof
+*.test
+
+# Frontend build state (rebuilt inside the image; never copy host's)
+web/node_modules/
+web/dist/
+web/.umi/
+web/.umi-production/
+
+# VCS / CI / editor
+.git/
+.github/
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Claude Code / local tooling
+.claude/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docs (not needed at runtime; keep LICENSE out of the exclusion)
+*.md
+!LICENSE
+
+# Test fixtures (do not ship in images)
+test/
+
+# Local env / secrets — never bake into an image
+.env
+.env.*
+!.env.example
