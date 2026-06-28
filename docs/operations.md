@@ -87,6 +87,22 @@ make migrate-create name=add_foo   # 新建一对迁移文件
 make migrate-force v=1 # 强制设定版本（修复脏状态）
 ```
 
+### 业务表（迁移 0002+）
+
+每个 schema proposal 落一对迁移文件（`{NNNN}_{topic}.up/down.sql`），4 位递增序号、必须成对可逆。已落地的表：
+
+| 迁移 | 表 | 用途 |
+|------|----|------|
+| `0002_identity_and_org` | `users` | B 端平台用户主身份，主键 `user_id`（内部稳定标识，所有业务表 FK 指向它） |
+| | `user_identities` | B 端多登录方式绑定到同一 `user_id`；`UNIQUE(provider, subject)` 防跨用户重复绑定，删用户级联删除 |
+| | `user_mappings` | **C 端**终端用户跨渠道身份统一，主键 `uid`；与 B 端 `user_identities` 严格隔离，无 FK 到 `users` |
+| | `teams` | 组织容器，`created_by` 仅审计不加 FK（允许 dangling），`deleted_at` 软删除 |
+| | `team_members` | 用户↔Team 成员关系，复合主键 `(team_id, user_id)`，`role` CHECK `owner/admin/member` |
+| | `agent_members` | Agent 级 RBAC，`role` CHECK `admin/write/read`；`agent_id` 外键延后到 `add-schema-agents` 通过 `ALTER` 补 |
+| `0003_seed_platform_admin` | （`users` 种子） | 预置 `u_admin`（`is_platform_admin=TRUE`），不绑 identity，等待首次 GitHub OIDC 登录补绑 |
+
+> **B/C 端隔离**：`users` + `user_identities` 服务 B 端（Web 后台运营/开发，JWT 认 `user_id`）；`user_mappings` 服务 C 端（IM 渠道终端用户，业务认 `uid`）。两套不互通。
+
 ### SQL 代码生成（sqlc v1.27+）
 
 - 配置：`sqlc.yaml`（engine `postgresql`，schema 指向 `migrations/`，queries 指向 `internal/store/pg/queries/`，生成到 `internal/store/pg/gen/`）。

@@ -1,6 +1,0 @@
-# sqlc query files live here.
-#
-# Each domain store adds *.sql files with `-- name: FunctionName :one|:many|:exec`
-# annotations; `make sqlc-generate` emits typed Go into ../gen/. This directory
-# is intentionally empty during bootstrap-postgres-and-redis — the toolchain is
-# stood up here, domain queries arrive with each store proposal.
