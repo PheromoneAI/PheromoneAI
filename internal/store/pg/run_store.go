@@ -6,16 +6,19 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/agentmesh/agentmesh/internal/agent/run"
 	"github.com/agentmesh/agentmesh/internal/store/pg/gen"
 )
 
-// Compile-time check that RunStore satisfies run.Store + run.CancelStore.
+// Compile-time check that RunStore satisfies run.Store + run.CancelStore +
+// run.CallbackStore.
 var (
-	_ run.Store       = (*RunStore)(nil)
-	_ run.CancelStore = (*RunStore)(nil)
+	_ run.Store         = (*RunStore)(nil)
+	_ run.CancelStore   = (*RunStore)(nil)
+	_ run.CallbackStore = (*RunStore)(nil)
 )
 
 // RunStore implements run.Store against the runs table. It writes pending rows
@@ -183,4 +186,65 @@ func (s *RunStore) CheckRunOwner(ctx context.Context, runID, agentID string) err
 		return err
 	}
 	return nil
+}
+
+// FindRunByToolCallID looks up a run by (thread_id, tool_call_id) within the
+// given statuses for the async-callback dedup checks. pgx.ErrNoRows (no matching
+// row) → run.ErrRunNotFound (the caller treats "not found" as "no inflight /
+// already-processed run for this tool_call" and proceeds to insert).
+func (s *RunStore) FindRunByToolCallID(ctx context.Context, threadID, toolCallID string, statuses []string) (run.CallbackRunRef, error) {
+	row, err := s.q.FindRunByToolCallID(ctx, gen.FindRunByToolCallIDParams{
+		ThreadID:   threadID,
+		ToolCallID: toolCallID,
+		Statuses:   statuses,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return run.CallbackRunRef{}, run.ErrRunNotFound
+		}
+		return run.CallbackRunRef{}, err
+	}
+	return run.CallbackRunRef{RunID: row.RunID, Status: row.Status}, nil
+}
+
+// InsertInjectRun inserts a pending inject run at elevated priority (10). The
+// Creator has already generated RunID + JSONB payloads. A concurrent insert for
+// the same (thread_id, tool_call_id) violates uq_runs_thread_tool_call (23505)
+// → run.ErrCallbackAlreadyInflight; other errors pass through. pgx.ErrNoRows is
+// not expected (RETURNING * on an INSERT), but mapped defensively.
+func (s *RunStore) InsertInjectRun(ctx context.Context, in run.InjectRunInput) (run.RunResult, error) {
+	row, err := s.q.InsertInjectRun(ctx, gen.InsertInjectRunParams{
+		RunID:        in.RunID,
+		ThreadID:     in.ThreadID,
+		AssistantID:  in.AgentID,
+		Input:        in.InputJSON,
+		MetadataJson: in.MetadataJSON,
+		Priority:     in.Priority,
+	})
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" { // unique_violation
+			return run.RunResult{}, run.ErrCallbackAlreadyInflight
+		}
+		return run.RunResult{}, err
+	}
+	return runResultFromGen(row), nil
+}
+
+// GetInjectRunStatus reads the bare status + output/error_message for the
+// wait=true poll. pgx.ErrNoRows (the inject run vanished mid-poll) →
+// run.ErrRunNotFound.
+func (s *RunStore) GetInjectRunStatus(ctx context.Context, runID string) (run.InjectRunStatus, error) {
+	row, err := s.q.GetInjectRunStatus(ctx, runID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return run.InjectRunStatus{}, run.ErrRunNotFound
+		}
+		return run.InjectRunStatus{}, err
+	}
+	st := run.InjectRunStatus{Status: row.Status, Output: jsonRaw(row.Output)}
+	if row.ErrorMessage != nil {
+		st.ErrorMessage = *row.ErrorMessage
+	}
+	return st, nil
 }

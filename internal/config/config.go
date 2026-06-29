@@ -226,6 +226,13 @@ type WorkerConfig struct {
 	HeartbeatIntervalSeconds int    `mapstructure:"heartbeat_interval_seconds"` // 5
 	ShutdownTimeoutSeconds   int    `mapstructure:"shutdown_timeout_seconds"`   // 30
 	FetchIdleSleepMs         int    `mapstructure:"fetch_idle_sleep_ms"`        // 200
+	// CallbackBaseURL is the gateway's external URL the Worker hands
+	// callback-enabled MCP tools so the MCP server can POST its async result
+	// back. Empty is allowed at startup (callback is an optional capability;
+	// the Worker logs WARN and fails a run only if it actually hits a
+	// callback_enabled tool). K8s: https://api.example.com or the in-cluster
+	// Service DNS. Local: http://localhost:8081.
+	CallbackBaseURL string `mapstructure:"callback_base_url"`
 }
 
 // LoggingConfig drives the slog handler.

@@ -20,6 +20,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/agentmesh/agentmesh/internal/agent/callback"
 	"github.com/agentmesh/agentmesh/internal/agent/credentials"
 	"github.com/agentmesh/agentmesh/internal/agent/run"
 	"github.com/agentmesh/agentmesh/internal/rbac"
@@ -39,6 +40,11 @@ const DefaultWaitTimeout = 5 * time.Minute
 
 // DefaultHeartbeatGap is the SSE keep-alive cadence (spec: 15s).
 const DefaultHeartbeatGap = 15 * time.Second
+
+// DefaultCallbackWaitTimeout is the callback wait=true poll ceiling (spec: 60s).
+// The callback wait path polls (v0.1); unlike RunWait it does not wake on the
+// Subscriber's end event, so this bounds the poll loop.
+const DefaultCallbackWaitTimeout = 60 * time.Second
 
 // Handler serves the /api/v1/agents/:id/runs/* external API routes. The
 // Authenticator middleware runs before these handlers and sets the agent_id /
@@ -66,7 +72,22 @@ type Handler struct {
 	rbacStore    rbac.Store
 	waitTimeout  time.Duration
 	heartbeatGap time.Duration
-	logger       *slog.Logger
+	// callbackStore writes the inject run + backs the dedup lookups for the
+	// async-MCP-callback endpoint (run.CallbackStore; RunStore implements it).
+	// nil when the handler does not serve callbacks (the gateway main always
+	// wires the RunStore).
+	callbackStore run.CallbackStore
+	// refTokenSigner verifies the callback ref_token. The callback endpoint is
+	// not behind the Authenticator (external MCP servers hold no AK/SK); the
+	// ref_token is the sole credential. nil disables the callback route.
+	refTokenSigner *callback.RefTokenSigner
+	// callbackMetrics records the 4 callback Prometheus instruments; nil until
+	// the cmd main injects it via SetCallbackRegistry (the registry is owned by
+	// the server, constructed after the handler).
+	callbackMetrics *callbackMetrics
+	// callbackWaitTimeout bounds the wait=true poll (default 60s).
+	callbackWaitTimeout time.Duration
+	logger              *slog.Logger
 }
 
 // HandlerConfig carries optional overrides for the handler.
@@ -86,6 +107,16 @@ type HandlerConfig struct {
 	// RBACStore resolves agent :name for the sandbox endpoint + backs the join
 	// / cancel inline RBAC check (admin only). nil on the gateway.
 	RBACStore rbac.Store
+	// CallbackStore writes the inject run + backs the dedup lookups for the
+	// async-MCP-callback endpoint. Required for the callback route to function;
+	// nil disables callback (the gateway main wires the RunStore, which
+	// implements CallbackStore).
+	CallbackStore run.CallbackStore
+	// RefTokenSigner verifies the callback ref_token. Required for the callback
+	// route; the gateway main builds one from the shared JWT secret/iss/aud.
+	RefTokenSigner *callback.RefTokenSigner
+	// CallbackWaitTimeout defaults to DefaultCallbackWaitTimeout (60s).
+	CallbackWaitTimeout time.Duration
 	// WaitTimeout defaults to DefaultWaitTimeout (5m).
 	WaitTimeout time.Duration
 	// HeartbeatGap defaults to DefaultHeartbeatGap (15s).
@@ -99,21 +130,27 @@ type HandlerConfig struct {
 // middleware is passed to Register (the handler does not own it).
 func NewHandler(store run.Store, creator *run.Creator, cfg HandlerConfig) *Handler {
 	h := &Handler{
-		creator:      creator,
-		store:        store,
-		subscriber:   cfg.Subscriber,
-		cancelStore:  cfg.CancelStore,
-		publisher:    cfg.Publisher,
-		rbacStore:    cfg.RBACStore,
-		waitTimeout:  cfg.WaitTimeout,
-		heartbeatGap: cfg.HeartbeatGap,
-		logger:       cfg.Logger,
+		creator:             creator,
+		store:               store,
+		subscriber:          cfg.Subscriber,
+		cancelStore:         cfg.CancelStore,
+		publisher:           cfg.Publisher,
+		rbacStore:           cfg.RBACStore,
+		callbackStore:       cfg.CallbackStore,
+		refTokenSigner:      cfg.RefTokenSigner,
+		callbackWaitTimeout: cfg.CallbackWaitTimeout,
+		waitTimeout:         cfg.WaitTimeout,
+		heartbeatGap:        cfg.HeartbeatGap,
+		logger:              cfg.Logger,
 	}
 	if h.waitTimeout == 0 {
 		h.waitTimeout = DefaultWaitTimeout
 	}
 	if h.heartbeatGap == 0 {
 		h.heartbeatGap = DefaultHeartbeatGap
+	}
+	if h.callbackWaitTimeout == 0 {
+		h.callbackWaitTimeout = DefaultCallbackWaitTimeout
 	}
 	if h.logger == nil {
 		h.logger = slog.Default()

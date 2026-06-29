@@ -13,6 +13,7 @@ import (
 	"github.com/cloudwego/eino/schema"
 
 	"github.com/agentmesh/agentmesh/internal/agent"
+	"github.com/agentmesh/agentmesh/internal/agent/callback"
 	"github.com/agentmesh/agentmesh/internal/agent/run"
 	"github.com/agentmesh/agentmesh/internal/model"
 	"github.com/agentmesh/agentmesh/internal/plugin"
@@ -84,6 +85,13 @@ type Runner struct {
 	cfg      RunnerConfig
 	logger   *slog.Logger
 	now      func() time.Time
+	// callbackSigner signs async-MCP ref_tokens; callbackBaseURL is the gateway
+	// URL the Worker hands callback-enabled MCP tools. Both are nil/empty until
+	// the eino MCP client lands (a later proposal); today buildTools only
+	// exposes builtin ToolGroup tools and does not consume them. The pure
+	// helpers live in mcp_callback.go and are unit-tested.
+	callbackSigner  *callback.RefTokenSigner
+	callbackBaseURL string
 	// agentBuilder is overridable in tests to skip the real eino agent build
 	// (which needs a live LLM). Production leaves it nil → buildEinoAgent.
 	agentBuilder func(ctx context.Context, ag agent.AgentRow, cm model.EinoChatModel, tools []tool.BaseTool) (adkAgent, error)
@@ -420,6 +428,13 @@ func clampInt32(n int) int32 {
 // and MCP are not yet wired as eino tools (Skills are prompt-injected; MCP
 // client integration lands with a later proposal) — only the built-in
 // ToolGroup tools are exposed, via the plugin.NewEinoTool adapter.
+//
+// TODO(later-proposal): when the eino MCP client (eino-ext/components/tool/mcp)
+// lands, enumerate caps.MCPServers into eino tools here. For each server whose
+// MCPServerCfg.CallbackEnabled is true, wrap its tool so the invocation injects
+// a callback URL (BuildCallbackURL + InjectCallbackArg + SignRefToken in
+// mcp_callback.go) bound to the current run. The pure helpers are unit-tested
+// today; the runner holds the signer + base URL via SetCallbackConfig.
 func (r *Runner) buildTools(caps *plugin.AgentCapabilities) []tool.BaseTool {
 	if caps == nil {
 		return nil
@@ -444,6 +459,17 @@ func (r *Runner) SetAgentBuilder(b func(ctx context.Context, ag agent.AgentRow, 
 // holds. nil disables the fallback (the main XREAD channel is the only path);
 // Execute is nil-safe on Register/Unregister.
 func (r *Runner) SetRegistry(reg *CancelRegistry) { r.registry = reg }
+
+// SetCallbackConfig wires the async-MCP-callback signer + base URL. The Worker
+// uses these (via mcp_callback.go helpers) to inject a callback URL into
+// callback-enabled MCP tools once the eino MCP client lands. Today buildTools
+// only exposes builtin ToolGroup tools and does not consume them, so this is
+// dormant; nil/empty is safe. The cmd main passes cfg.JWT.Secret-derived signer
+// + cfg.Worker.CallbackBaseURL.
+func (r *Runner) SetCallbackConfig(signer *callback.RefTokenSigner, baseURL string) {
+	r.callbackSigner = signer
+	r.callbackBaseURL = baseURL
+}
 
 // buildAgent constructs the eino ChatModelAgent (or a test-substituted agent).
 func (r *Runner) buildAgent(ctx context.Context, ag agent.AgentRow, cm model.EinoChatModel, tools []tool.BaseTool) (adkAgent, error) {

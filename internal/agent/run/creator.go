@@ -16,9 +16,14 @@ const runIDRandomBytes = 12
 // run_id, generates thread_id when none was supplied, serializes input +
 // metadata_json, then delegates the INSERT to the Store. ID generation is
 // injectable for tests.
+//
+// CreateInjectRun reuses the same ID generator for the async-callback inject
+// run path; it delegates to the CallbackStore (wired via WithCallbackStore,
+// nil when the caller does not serve callbacks).
 type Creator struct {
-	store Store
-	idGen func() (string, error)
+	store         Store
+	callbackStore CallbackStore
+	idGen         func() (string, error)
 }
 
 // CreatorOption configures a Creator (test injection).
@@ -28,6 +33,17 @@ type CreatorOption func(*Creator)
 func WithIDGen(fn func() (string, error)) CreatorOption {
 	return func(c *Creator) { c.idGen = fn }
 }
+
+// WithCallbackStore wires the async-callback inject-run write path. The store
+// must also satisfy Store (pg.RunStore does); passing the same instance is the
+// norm. Without this option CreateInjectRun returns ErrCallbackStoreNotConfigured.
+func WithCallbackStore(s CallbackStore) CreatorOption {
+	return func(c *Creator) { c.callbackStore = s }
+}
+
+// ErrCallbackStoreNotConfigured is returned by CreateInjectRun when the Creator
+// was built without WithCallbackStore (the gateway main always wires one).
+var ErrCallbackStoreNotConfigured = fmt.Errorf("callback store not configured on Creator")
 
 // NewCreator builds a Creator over the given Store.
 func NewCreator(store Store, opts ...CreatorOption) *Creator {
@@ -90,4 +106,23 @@ func (c *Creator) CreateRun(ctx context.Context, in CreateRunInput) (RunResult, 
 	in.MetadataJSON = metaJSON
 
 	return c.store.CreateRun(ctx, in)
+}
+
+// CreateInjectRun generates a run_id for an async-callback inject run and
+// delegates the INSERT to the CallbackStore. It reuses the same "run-" +
+// RandomBase62(12) scheme as CreateRun. ThreadID is the ORIGINAL run's thread
+// (passed by the caller — it is NOT generated, so eino Resume lands on the
+// prior checkpoint). Priority, InputJSON, and MetadataJSON are set by the
+// caller (the callback handler). On a concurrent unique-index violation the
+// store returns ErrCallbackAlreadyInflight.
+func (c *Creator) CreateInjectRun(ctx context.Context, in InjectRunInput) (RunResult, error) {
+	if c.callbackStore == nil {
+		return RunResult{}, ErrCallbackStoreNotConfigured
+	}
+	body, err := c.idGen()
+	if err != nil {
+		return RunResult{}, fmt.Errorf("generate inject run id: %w", err)
+	}
+	in.RunID = "run-" + body
+	return c.callbackStore.InsertInjectRun(ctx, in)
 }

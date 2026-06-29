@@ -36,6 +36,28 @@ var (
 	// intermediate 'interrupted' status is NOT terminated — a re-cancel is
 	// idempotent (202).
 	ErrRunAlreadyTerminated = httperr.New(http.StatusConflict, "run_already_terminated", "run is already in a terminal status")
+
+	// Async-MCP-callback error codes (add-async-mcp-callback).
+	// ErrRefTokenInvalid is 401 when the ref_token signature, algorithm, issuer,
+	// audience, or type is wrong (anything but expiry).
+	ErrRefTokenInvalid = httperr.New(http.StatusUnauthorized, "ref_token_invalid", "ref_token signature or claims are invalid")
+	// ErrRefTokenExpired is 401 when the ref_token has passed its exp.
+	ErrRefTokenExpired = httperr.New(http.StatusUnauthorized, "ref_token_expired", "ref_token has expired")
+	// ErrRefTokenMismatch is 400 when the ref_token's thread_id/run_id do not
+	// match the URL path (the token was minted for a different callback target).
+	ErrRefTokenMismatch = httperr.New(http.StatusBadRequest, "ref_token_mismatch", "ref_token does not match the URL thread_id/run_id")
+	// ErrCallbackAlreadyInflight is 409 when a callback for the same
+	// (thread_id, tool_call_id) is already pending/running, or a concurrent
+	// insert raced (unique-index 23505). The MCP server should not retry yet.
+	ErrCallbackAlreadyInflight = httperr.New(http.StatusConflict, "callback_already_inflight", "a callback for this tool_call is already being processed")
+	// ErrCallbackTargetThreadNotFound is 404 when the run referenced by the
+	// callback (and thus its thread) does not exist. The code name follows the
+	// spec; the lookup is by the original run_id from the URL.
+	ErrCallbackTargetThreadNotFound = httperr.New(http.StatusNotFound, "callback_target_thread_not_found", "the run referenced by the callback was not found")
+	// ErrCallbackWaitTimeout is 504 when wait=true polls past 60s without the
+	// inject run reaching a terminal state. The inject run is NOT cancelled —
+	// the Worker keeps processing it.
+	ErrCallbackWaitTimeout = httperr.New(http.StatusGatewayTimeout, "callback_wait_timeout", "inject run did not complete within the wait timeout")
 )
 
 // Status constants mirror the runs.status CHECK constraint (migration 0005):

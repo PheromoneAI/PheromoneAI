@@ -12,11 +12,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/agentmesh/agentmesh/internal/agent/callback"
 	"github.com/agentmesh/agentmesh/internal/agent/credentials"
 	"github.com/agentmesh/agentmesh/internal/agent/externalapi/handler"
 	"github.com/agentmesh/agentmesh/internal/agent/run"
 	"github.com/agentmesh/agentmesh/internal/bootstrap"
 	"github.com/agentmesh/agentmesh/internal/config"
+	"github.com/agentmesh/agentmesh/internal/crypto"
 	"github.com/agentmesh/agentmesh/internal/httpserver"
 	"github.com/agentmesh/agentmesh/internal/store/pg"
 	"github.com/agentmesh/agentmesh/internal/streambridge"
@@ -68,12 +70,25 @@ func main() {
 	// the Publisher carries the cancel signal. CancelStore is the RunStore
 	// (it implements both run.Store and run.CancelStore).
 	runStore := pg.NewRunStore(stores.PG.Pool)
-	externalAPIHandler := handler.NewHandler(runStore, run.NewCreator(runStore), handler.HandlerConfig{
-		Subscriber:   subscriber,
-		CancelStore:  runStore,
-		Publisher:    publisher,
-		WaitTimeout:  time.Duration(res.Cfg.Gateway.SSE.WaitTimeoutSeconds) * time.Second,
-		HeartbeatGap: time.Duration(res.Cfg.Gateway.SSE.HeartbeatIntervalSeconds) * time.Second,
+	// refTokenSigner verifies async-MCP-callback ref_tokens. The callback route
+	// is NOT behind the Authenticator (external MCP servers hold no AK/SK); the
+	// ref_token is the sole credential. Built from the same JWT secret/iss/aud
+	// the access-token Signer uses (single JWT_SECRET shared by admin/gateway/
+	// worker), so a token the Worker signs verifies here.
+	refTokenSigner := callback.NewRefTokenSigner(crypto.SignerConfig{
+		Secret:   []byte(res.Cfg.JWT.Secret),
+		Issuer:   res.Cfg.JWT.Issuer,
+		Audience: res.Cfg.JWT.Audience,
+	})
+	externalAPIHandler := handler.NewHandler(runStore, run.NewCreator(runStore, run.WithCallbackStore(runStore)), handler.HandlerConfig{
+		Subscriber:          subscriber,
+		CancelStore:         runStore,
+		Publisher:           publisher,
+		CallbackStore:       runStore,
+		RefTokenSigner:      refTokenSigner,
+		CallbackWaitTimeout: 60 * time.Second,
+		WaitTimeout:         time.Duration(res.Cfg.Gateway.SSE.WaitTimeoutSeconds) * time.Second,
+		HeartbeatGap:        time.Duration(res.Cfg.Gateway.SSE.HeartbeatIntervalSeconds) * time.Second,
 	})
 
 	ctx, stop := bootstrap.SignalContext()
@@ -81,10 +96,14 @@ func main() {
 
 	deps := httpserver.Deps{PG: stores.PG, Redis: stores.Redis}
 	mount := func(srv *httpserver.Server, g *gin.RouterGroup) {
-		// Register the cancel metrics on the server's registry (the registry is
-		// owned by the server, constructed after the handler).
+		// Register the cancel + callback metrics on the server's registry (the
+		// registry is owned by the server, constructed after the handler).
 		externalAPIHandler.SetCancelRegistry(srv.Registry())
+		externalAPIHandler.SetCallbackRegistry(srv.Registry())
 		externalAPIHandler.Register(g, authenticator.AuthMiddleware())
+		// The callback route is NOT behind the Authenticator (external MCP
+		// servers hold no AK/SK); ref_token verification is the sole credential.
+		externalAPIHandler.RegisterCallback(g)
 	}
 	srv := httpserver.New(httpserver.Gateway, res.Cfg.HTTP.Gateway, res.Cfg.App.Env, deps, mount)
 

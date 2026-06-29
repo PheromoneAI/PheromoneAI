@@ -73,6 +73,7 @@ var envBoundKeys = []string{
 	"worker.heartbeat_interval_seconds",
 	"worker.shutdown_timeout_seconds",
 	"worker.fetch_idle_sleep_ms",
+	"worker.callback_base_url",
 	"logging.level",
 	"logging.format",
 	"logging.output",

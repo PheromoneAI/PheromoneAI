@@ -105,3 +105,61 @@ type CancelStore interface {
 	// ErrRunNotFound otherwise (no enumeration leak — same as a missing run).
 	CheckRunOwner(ctx context.Context, runID, agentID string) error
 }
+
+// CallbackRunRef is the (run_id, status) pair returned by FindRunByToolCallID —
+// enough for the callback handler to decide 409 inflight vs 200 already
+// processed without loading the full row.
+type CallbackRunRef struct {
+	RunID  string
+	Status string
+}
+
+// InjectRunInput is the callback handler's request to insert an inject run.
+// The Creator fills RunID; the rest is resolved by the handler. ThreadID is the
+// ORIGINAL run's thread (reused so eino Resume lands on the prior checkpoint).
+// AgentID is the original run's agent (resolved via GetRunAgentID). Priority is
+// 10 so the Worker's priority-DESC queue scan claims the inject run before
+// ordinary (priority=0) runs. InputJSON is the external_event SystemMessage;
+// MetadataJSON carries source="external_event" + the binding fields.
+type InjectRunInput struct {
+	RunID        string // resolved by Creator (do not set from the handler)
+	ThreadID     string
+	AgentID      string
+	InputJSON    []byte
+	MetadataJSON []byte
+	Priority     int32
+}
+
+// InjectRunStatus is the bare status + output/error read for the wait=true poll.
+// Output is the raw JSONB (nil unless status=success); ErrorMessage is empty
+// unless the run failed.
+type InjectRunStatus struct {
+	Status       string
+	Output       json.RawMessage
+	ErrorMessage string
+}
+
+// CallbackStore is the async-MCP-callback persistence surface, defined here at
+// the consumer and implemented by internal/store/pg.RunStore (which also
+// satisfies Store and CancelStore). It is separate from Store so the read-only
+// external API surface is not polluted by inject-run writes — same rationale as
+// CancelStore. FindRunByToolCallID backs dedup (statuses=[pending,running] →
+// 409) and already-processed idempotency (statuses=[success] → 200);
+// InsertInjectRun writes the priority=10 pending row (translating a concurrent
+// unique-index violation to ErrCallbackAlreadyInflight); GetInjectRunStatus
+// backs the wait=true poll.
+type CallbackStore interface {
+	// FindRunByToolCallID looks up a run by (thread_id, tool_call_id) within the
+	// given statuses. Returns the run_id + status on a hit; ErrRunNotFound when
+	// no row matches (the caller treats "not found" as "no inflight/processed
+	// run for this tool_call" — proceed to insert).
+	FindRunByToolCallID(ctx context.Context, threadID, toolCallID string, statuses []string) (CallbackRunRef, error)
+	// InsertInjectRun inserts a pending inject run at elevated priority. The
+	// caller has already generated run_id + JSONB payloads. On a concurrent
+	// insert for the same (thread_id, tool_call_id) it returns
+	// ErrCallbackAlreadyInflight (unique-index 23505).
+	InsertInjectRun(ctx context.Context, in InjectRunInput) (RunResult, error)
+	// GetInjectRunStatus reads the bare status (+ output/error) for the wait
+	// poll. ErrRunNotFound when the run is gone.
+	GetInjectRunStatus(ctx context.Context, runID string) (InjectRunStatus, error)
+}

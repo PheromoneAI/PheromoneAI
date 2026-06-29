@@ -18,6 +18,7 @@ import (
 	redis "github.com/redis/go-redis/v9"
 
 	"github.com/agentmesh/agentmesh/internal/agent"
+	"github.com/agentmesh/agentmesh/internal/agent/callback"
 	"github.com/agentmesh/agentmesh/internal/agent/credentials"
 	exthandler "github.com/agentmesh/agentmesh/internal/agent/externalapi/handler"
 	agenthandler "github.com/agentmesh/agentmesh/internal/agent/handler"
@@ -40,15 +41,16 @@ func init() { gin.SetMode(gin.TestMode) }
 // sub is a real Redis Subscriber (the same one cmd/gateway wires); tests push
 // events through rdb to drive the stream/wait loops.
 type extEnv struct {
-	pool        *pgxpool.Pool
-	agentH      *agenthandler.Handler
-	auth        *credentials.Authenticator
-	extH        *exthandler.Handler
-	sub         streambridge.Subscriber
-	rdb         *redisstore.Client
-	engine      *gin.Engine // admin (JWT-shim) engine for create/publish
-	agentID     string
-	bearerToken string
+	pool          *pgxpool.Pool
+	agentH        *agenthandler.Handler
+	auth          *credentials.Authenticator
+	extH          *exthandler.Handler
+	sub           streambridge.Subscriber
+	rdb           *redisstore.Client
+	engine        *gin.Engine // admin (JWT-shim) engine for create/publish
+	agentID       string
+	bearerToken   string
+	refTokenSigner *callback.RefTokenSigner
 }
 
 func newExtEnv(t *testing.T) *extEnv {
@@ -114,13 +116,23 @@ func newExtEnv(t *testing.T) *extEnv {
 		t.Fatalf("new publisher: %v", err)
 	}
 	t.Cleanup(func() { _ = pub.Close() })
-	extH := exthandler.NewHandler(runStore, run.NewCreator(runStore), exthandler.HandlerConfig{
-		Subscriber:   sub,
-		CancelStore:  runStore,
-		Publisher:    pub,
-		RBACStore:    rbacStore,
-		WaitTimeout:  2 * time.Second,
-		HeartbeatGap: 100 * time.Millisecond,
+	// refTokenSigner for async-MCP-callback: same secret/iss/aud the worker
+	// would sign with (the gateway verifies). Fixed test secret (>= 32 chars).
+	refTokenSigner := callback.NewRefTokenSigner(crypto.SignerConfig{
+		Secret:   []byte("0123456789abcdef0123456789abcdef"),
+		Issuer:   "agentmesh",
+		Audience: "agentmesh-web",
+	})
+	extH := exthandler.NewHandler(runStore, run.NewCreator(runStore, run.WithCallbackStore(runStore)), exthandler.HandlerConfig{
+		Subscriber:          sub,
+		CancelStore:         runStore,
+		Publisher:           pub,
+		CallbackStore:       runStore,
+		RefTokenSigner:      refTokenSigner,
+		CallbackWaitTimeout: 2 * time.Second,
+		RBACStore:           rbacStore,
+		WaitTimeout:         2 * time.Second,
+		HeartbeatGap:        100 * time.Millisecond,
 	})
 
 	// Admin engine (JWT-shim) for create/publish.
@@ -133,7 +145,7 @@ func newExtEnv(t *testing.T) *extEnv {
 	})
 	agentH.Register(ag)
 
-	return &extEnv{pool: c.Pool, agentH: agentH, auth: auth, extH: extH, sub: sub, rdb: rdb, engine: adminEngine}
+	return &extEnv{pool: c.Pool, agentH: agentH, auth: auth, extH: extH, sub: sub, rdb: rdb, engine: adminEngine, refTokenSigner: refTokenSigner}
 }
 
 // publishEnd simulates the Worker emitting the end event for a run, by pushing
@@ -158,11 +170,14 @@ func (e *extEnv) publishEnd(t *testing.T, runID string, endData []byte) {
 }
 
 // extRouter mounts the external-API handler behind the real Authenticator
-// middleware (the production wiring from cmd/gateway/main.go).
+// middleware (the production wiring from cmd/gateway/main.go), plus the
+// callback route on the bare group (no Authenticator — ref_token is the sole
+// credential, mirroring RegisterCallback).
 func (e *extEnv) extRouter() *gin.Engine {
 	r := gin.New()
 	g := r.Group("")
 	e.extH.Register(g, e.auth.AuthMiddleware())
+	e.extH.RegisterCallback(g)
 	return r
 }
 

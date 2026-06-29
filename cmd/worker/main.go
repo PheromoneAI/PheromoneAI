@@ -13,8 +13,10 @@ import (
 	"os"
 	"time"
 
+	"github.com/agentmesh/agentmesh/internal/agent/callback"
 	"github.com/agentmesh/agentmesh/internal/bootstrap"
 	"github.com/agentmesh/agentmesh/internal/config"
+	"github.com/agentmesh/agentmesh/internal/crypto"
 	"github.com/agentmesh/agentmesh/internal/health"
 	"github.com/agentmesh/agentmesh/internal/model"
 	"github.com/agentmesh/agentmesh/internal/model/providers"
@@ -106,6 +108,27 @@ func main() {
 		metrics, worker.DefaultRunnerConfig(),
 	)
 	runner.SetRegistry(registry)
+
+	// Async-MCP-callback: the Worker signs ref_tokens (with the shared JWT
+	// secret, even though the worker is not in the JWT domain — ref_token is a
+	// separate token type) and hands callback-enabled MCP tools a callback URL
+	// built from worker.callback_base_url. Today buildTools only exposes builtin
+	// ToolGroup tools (the eino MCP client lands with a later proposal), so the
+	// signer/base URL are dormant; an empty base URL is WARN, not fatal — the
+	// run fails only if it actually hits a callback_enabled tool (spec scenario).
+	if res.Cfg.JWT.Secret != "" {
+		runner.SetCallbackConfig(
+			callback.NewRefTokenSigner(crypto.SignerConfig{
+				Secret:   []byte(res.Cfg.JWT.Secret),
+				Issuer:   res.Cfg.JWT.Issuer,
+				Audience: res.Cfg.JWT.Audience,
+			}),
+			res.Cfg.Worker.CallbackBaseURL,
+		)
+	}
+	if res.Cfg.Worker.CallbackBaseURL == "" {
+		slog.Warn("worker.callback_base_url is empty; async-MCP-callback injection will fail if a callback_enabled tool is invoked")
+	}
 
 	workerID := worker.WorkerID()
 	pool := worker.NewPool(worker.PoolConfig{
