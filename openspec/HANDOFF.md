@@ -365,7 +365,11 @@ A: OpenSpec archive 自动按 capability 拆分 delta 合入对应主 spec。无
 
 ## 上次会话遗留
 
-无未完成 proposal 工作。33 个 change 全部通过 `openspec validate --all --strict`。
+**Phase 6 全部完成（M4 MVP 达成）。** 下一步 **Phase 7（跨进程协调，2 个并行）**：
+- `add-run-cancel-mechanism` — cancel 双通道（Stream 主 + 心跳兜底）+ interrupt/rollback 状态机
+- `add-async-mcp-callback` — ref_token JWT + inject run + 重复回调去重 + wait 同步
+
+两者无依赖，可并行 apply。剩余 33 个 change 全部通过 `openspec validate --all --strict`。
 
 ## Apply 进度
 
@@ -393,6 +397,8 @@ A: OpenSpec archive 自动按 capability 拆分 delta 合入对应主 spec。无
 | 6 | add-streambridge-redis | ✅ 已 archive + commit |
 | 6 | add-worker-with-eino | ✅ 已 archive + commit |
 | 6 | add-gateway-sse-and-sandbox | ✅ 已 archive + commit |
+| 7 | add-run-cancel-mechanism | ⬜ 待 apply（与 add-async-mcp-callback 并行） |
+| 7 | add-async-mcp-callback | ⬜ 待 apply（与 add-run-cancel-mechanism 并行） |
 
 **Phase 3（认证与 RBAC）进度 3/3 ✅ 完成。** `add-rbac-middleware` 落地 Team/Agent 双层 RBAC：`internal/rbac`（`RequireTeamRole`/`RequireAgentRole`/`RequirePlatformAdmin`，决策树 平台Admin短路→Team Owner短路→role∈allowlist；agent name 解析 id vs name / team-scoped vs ambiguous；LRU 1024+30s TTL + `Invalidate{Team,Agent,All}`；403 仅返回错误码不泄露角色），`internal/store/pg` sqlc 生成 RBAC 查询 + `RBACStore`，admin main 实例化并暴露给后续业务 handler。无 migration（用 0002/0004 表）。单测全覆盖矩阵（admin/owner 短路、role 匹配/不匹配、非成员、缺 team_id、name 歧义、缓存命中、invalidate 刷新）+ testcontainers 集成（含端到端中间件矩阵跑真 PG）。lint 0，openspec 41/41。
 
