@@ -9,7 +9,11 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/agentmesh/agentmesh/internal/agent/credentials"
+	"github.com/agentmesh/agentmesh/internal/agent/externalapi/handler"
+	"github.com/agentmesh/agentmesh/internal/agent/run"
 	"github.com/agentmesh/agentmesh/internal/bootstrap"
 	"github.com/agentmesh/agentmesh/internal/config"
 	"github.com/agentmesh/agentmesh/internal/httpserver"
@@ -28,20 +32,26 @@ func main() {
 
 	// External-auth Authenticator (Bearer/HMAC) for /api/v1/* routes. Built here
 	// so the shared cipher is exercised at startup; the AuthMiddleware is mounted
-	// onto the v1 routes by add-agent-external-api. Close flushes pending
+	// onto the v1 routes by the externalAPIHandler below. Close flushes pending
 	// last_used_at updates on graceful shutdown.
 	credStore := pg.NewCredentialStore(stores.PG.Pool, cryptoDeps.Cipher)
 	authenticator := credentials.NewAuthenticator(credStore, stores.Redis.Client, cryptoDeps.Cipher)
 	defer authenticator.Close()
-	_ = authenticator // mounted by add-agent-external-api
+
+	// External run API (/api/v1/agents/:id/runs/*). The Authenticator middleware
+	// guards the routes; the handler writes pending run rows and serves the v0.1
+	// stream/wait/get placeholders (Phase 6 swaps in real SSE + Worker).
+	runStore := pg.NewRunStore(stores.PG.Pool)
+	externalAPIHandler := handler.NewHandler(runStore, run.NewCreator(runStore), handler.HandlerConfig{})
 
 	ctx, stop := bootstrap.SignalContext()
 	defer stop()
 
 	deps := httpserver.Deps{PG: stores.PG, Redis: stores.Redis}
-	// Business routes (MountFunc) are injected by later proposals
-	// (add-agent-external-api, add-a2a-protocol, ...). nil = common probes only.
-	srv := httpserver.New(httpserver.Gateway, res.Cfg.HTTP.Gateway, res.Cfg.App.Env, deps, nil)
+	mount := func(_ *httpserver.Server, g *gin.RouterGroup) {
+		externalAPIHandler.Register(g, authenticator.AuthMiddleware())
+	}
+	srv := httpserver.New(httpserver.Gateway, res.Cfg.HTTP.Gateway, res.Cfg.App.Env, deps, mount)
 
 	if err := srv.Run(ctx); err != nil {
 		slog.Error("gateway http server exited with error", "error", err)

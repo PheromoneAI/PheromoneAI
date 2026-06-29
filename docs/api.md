@@ -146,3 +146,96 @@ Team 下 Agent 列表。Phase 5（`add-agent-crud-lifecycle`）接管真实查�
 | `team_has_agents` | 409 | 删除 Team 时仍有未软删 Agent |
 | `member_exists` | 409 | 目标已是 Team 成员 |
 | `last_owner` | 409 | 降级/移除最后一个 Owner |
+
+## 外部 API（gateway，Bearer / HMAC 域）
+
+> 实现于 `add-agent-external-api`。外部客户端通过 Bearer Token 或 AK/SK HMAC 调用已发布 Agent，发起 run 并取结果。挂在 gateway（端口 8081）的 `/api/v1` 路由组，中间件链 `Authenticator (Bearer/HMAC) → handler`（限流中间件由 `add-rate-limit-quota` Phase 8 接入）。Agent 状态校验在 Authenticator 内完成（`status==published` 且未软删，否则 `agent_disabled` 403）。
+
+> ⚠ **v0.1-alpha 占位行为**：`stream` 端点当前只发 `pending` 事件后保持连接约 30 秒，再发 `timeout` 事件关闭；`wait` 端点轮询 `runs.status` 每 1 秒，5 分钟超时返回 504。真实 SSE 事件转发与 Worker 执行由 Phase 6（`add-gateway-sse-and-sandbox` / `add-worker-with-eino`）替换；URL、状态码、错误码、响应字段结构在升级后保持不变，客户端无需修改。
+
+### 鉴权
+
+- **Bearer**：`Authorization: Bearer <token>`（token 形如 `agt-...`，首次发布 Agent 时返回一次）。
+- **HMAC（AK/SK）**：携带 `X-Agent-Id: <AK>`、`X-Timestamp`（Unix 秒，±5min 容差）、`X-Nonce`（一次性）、`X-Signature`（HMAC-SHA256，base64，签名串 = `body || timestamp || nonce`，无换行）。
+- 双凭证：Bearer 命中则不再校验 HMAC；Bearer 失败但有 HMAC 头则回落 HMAC。
+- URL 中的 `:id`（agent_id）必须与凭证所属 Agent 一致，否则 `agent_mismatch` 403。
+
+### `POST /api/v1/agents/:id/runs/stream`
+
+流式执行（SSE）。写一行 `runs`（status=pending），升级为 SSE，发 `pending` 事件，随后占位等待 30 秒发 `timeout` 事件关闭。
+
+- 鉴权：Bearer 或 HMAC
+- Body：`{ "input": [{"role":"user","content":"..."}], "thread_id"?: string }`（`input` 必填非空；`thread_id` 1-128 字符，缺省自动生成 `external-{agent_id}-{rand}`）
+- 响应头：`Content-Type: text/event-stream`、`Cache-Control: no-cache`、`Connection: keep-alive`、`X-Accel-Buffering: no`
+- 事件：
+  - `event: pending` → `data: {"run_id":"run-..."}`
+  - `event: timeout`（占位）→ `data: {"message":"worker_not_implemented"}`
+- 客户端断连立即返回；已写入的 pending 行保留（Worker 仍可执行，可用 GET 查询）。
+
+### `POST /api/v1/agents/:id/runs/wait`
+
+同步等待执行。写 `runs` 行后轮询 `runs.status`（每 1 秒），命中终态返回 200，5 分钟超时返回 504。
+
+- 鉴权：Bearer 或 HMAC
+- Body：同 stream
+- 响应 `200`：`RunResult`（见下）
+- 响应 `504`：`run_timeout`（runs 行保留，Worker 仍可继续执行）
+
+### `GET /api/v1/agents/:id/runs/:run_id`
+
+查询 run 状态。按 `(run_id, agent_id)` 范围查询，跨 Agent 或不存在均返回 404（防枚举）。
+
+- 鉴权：Bearer 或 HMAC
+- 响应 `200`：`RunResult`
+- 响应 `404`：`run_not_found`
+
+### RunResult
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `run_id` | string | `run-{base62}` |
+| `agent_id` | string | |
+| `thread_id` | string | |
+| `status` | string | `pending`/`running`/`success`/`failed`/`cancelled`/`timeout`/`interrupted` |
+| `started_at` | RFC3339? | Worker 起跑时间，可能为 null |
+| `completed_at` | RFC3339? | 可能为 null |
+| `output` | any? | status=success 时为 Agent 输出 |
+| `input_tokens` / `output_tokens` / `total_tokens` | int | |
+| `error_message` | string? | status=failed 时 |
+
+### 外部 API 错误码汇总
+
+| code | HTTP | 触发 |
+|------|:----:|------|
+| `empty_input` | 400 | body.input 缺失或空数组 |
+| `invalid_thread_id` | 400 | thread_id >128 字符或含控制字符 |
+| `agent_mismatch` | 403 | URL agent_id 与凭证所属 Agent 不一致 |
+| `agent_disabled` | 403 | Agent 未发布（draft/disabled/archived）或已软删 |
+| `run_not_found` | 404 | run 不存在或跨 Agent 查询 |
+| `run_timeout` | 504 | wait 端点 5 分钟未达终态 |
+| `unauthorized` / `signature_invalid` / `nonce_reused` / `timestamp_drift` | 401 | 透传 `add-agent-credentials` 认证错误 |
+
+### 调用示例
+
+Bearer：
+
+```bash
+curl -N -X POST https://api.agentmesh.example.com/api/v1/agents/agent-abc/runs/stream \
+  -H "Authorization: Bearer agt-xxxxxxxx" \
+  -H "Content-Type: application/json" \
+  -d '{"input":[{"role":"user","content":"你好"}]}'
+```
+
+HMAC（AK/SK）：
+
+```bash
+BODY='{"input":[{"role":"user","content":"你好"}]}'
+TS=$(date +%s); NONCE=$(uuidgen)
+SIG=$(printf '%s%s%s' "$BODY" "$TS" "$NONCE" | openssl dgst -sha256 -hmac "<SK>" -binary | base64)
+curl -N -X POST https://api.agentmesh.example.com/api/v1/agents/agent-abc/runs/wait \
+  -H "X-Agent-Id: AK-xxxxxxxxxxxxxxxx" \
+  -H "X-Timestamp: $TS" -H "X-Nonce: $NONCE" -H "X-Signature: $SIG" \
+  -H "Content-Type: application/json" \
+  -d "$BODY"
+```
+

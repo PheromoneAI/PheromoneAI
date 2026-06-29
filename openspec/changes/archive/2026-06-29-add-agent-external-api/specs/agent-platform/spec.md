@@ -181,7 +181,7 @@
 - **WHEN** body 超过全局 `MaxBodySize`（默认 10MB）
 - **THEN** Gin 返回 413 `request_entity_too_large`（由 `bootstrap-http-server` 中间件处理）
 
-### Requirement: 错误码集合
+### Requirement: 外部 API 错误码集合
 
 系统 SHALL 在外部 API 子域使用统一错误码：
 
