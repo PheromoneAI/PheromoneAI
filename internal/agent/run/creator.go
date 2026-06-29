@@ -99,6 +99,12 @@ func (c *Creator) CreateRun(ctx context.Context, in CreateRunInput) (RunResult, 
 			meta.Source = SourceSandbox
 		}
 	}
+	// Quota pre-allocation (gateway QuotaMiddleware). Left zero/nil when the
+	// route bypassed QuotaMiddleware (sandbox/join) or the middleware fail-open'd.
+	meta.TokenPreallocated = in.TokenPreallocated
+	meta.QuotaWindow = in.QuotaWindow
+	meta.QuotaCaller = in.QuotaCaller
+	meta.QuotaWarnDimensions = in.QuotaWarnDimensions
 	metaJSON, err := json.Marshal(meta)
 	if err != nil {
 		return RunResult{}, fmt.Errorf("marshal metadata: %w", err)

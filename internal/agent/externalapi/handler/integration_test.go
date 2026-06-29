@@ -41,15 +41,15 @@ func init() { gin.SetMode(gin.TestMode) }
 // sub is a real Redis Subscriber (the same one cmd/gateway wires); tests push
 // events through rdb to drive the stream/wait loops.
 type extEnv struct {
-	pool          *pgxpool.Pool
-	agentH        *agenthandler.Handler
-	auth          *credentials.Authenticator
-	extH          *exthandler.Handler
-	sub           streambridge.Subscriber
-	rdb           *redisstore.Client
-	engine        *gin.Engine // admin (JWT-shim) engine for create/publish
-	agentID       string
-	bearerToken   string
+	pool           *pgxpool.Pool
+	agentH         *agenthandler.Handler
+	auth           *credentials.Authenticator
+	extH           *exthandler.Handler
+	sub            streambridge.Subscriber
+	rdb            *redisstore.Client
+	engine         *gin.Engine // admin (JWT-shim) engine for create/publish
+	agentID        string
+	bearerToken    string
 	refTokenSigner *callback.RefTokenSigner
 }
 
@@ -176,8 +176,8 @@ func (e *extEnv) publishEnd(t *testing.T, runID string, endData []byte) {
 func (e *extEnv) extRouter() *gin.Engine {
 	r := gin.New()
 	g := r.Group("")
-	e.extH.Register(g, e.auth.AuthMiddleware())
-	e.extH.RegisterCallback(g)
+	e.extH.Register(g, e.auth.AuthMiddleware(), nil)
+	e.extH.RegisterCallback(g, nil)
 	return r
 }
 

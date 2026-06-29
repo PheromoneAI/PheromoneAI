@@ -36,10 +36,31 @@ type CreateRunInput struct {
 	Sandbox        bool
 	OperatorUserID string
 
+	// Quota pre-allocation, set by the gateway QuotaMiddleware (read from the gin
+	// context). Nil/empty when the route did not pass through QuotaMiddleware
+	// (sandbox/join) or the middleware fail-open'd. The Creator copies these into
+	// metadata_json so the Worker reconciler can correct the pre-allocation.
+	TokenPreallocated   *int64
+	QuotaWindow         string
+	QuotaCaller         string
+	QuotaWarnDimensions []string
+
 	// Resolved by Creator (do not set from the handler):
 	RunID        string
 	InputJSON    []byte
 	MetadataJSON []byte
+}
+
+// WithQuota sets the quota pre-allocation fields (from the gateway
+// QuotaMiddleware's context) and returns the receiver for chaining. Zero values
+// are written through (nil token / empty strings / nil warn) — the Creator's
+// metadata marshaling omits them.
+func (in CreateRunInput) WithQuota(tokenPre *int64, window, caller string, warn []string) CreateRunInput {
+	in.TokenPreallocated = tokenPre
+	in.QuotaWindow = window
+	in.QuotaCaller = caller
+	in.QuotaWarnDimensions = warn
+	return in
 }
 
 // RunResult is the run row projected for GET /runs/:rid and the wait terminal
@@ -71,6 +92,14 @@ type metadataJSON struct {
 	ClientIP       string `json:"client_ip"`
 	ClientUA       string `json:"client_ua"`
 	AuthMethod     string `json:"auth_method,omitempty"`
+	// Quota fields are set by the gateway QuotaMiddleware (server-generated from
+	// the gin context, never from the client body). The Worker reconciler reads
+	// token_preallocated + quota_window to correct the pre-allocation; sandbox /
+	// eval runs leave them unset (those routes bypass QuotaMiddleware).
+	TokenPreallocated   *int64   `json:"token_preallocated,omitempty"`
+	QuotaWindow         string   `json:"quota_window,omitempty"`
+	QuotaCaller         string   `json:"caller_id,omitempty"`
+	QuotaWarnDimensions []string `json:"quota_warn_dimensions,omitempty"`
 }
 
 // Store is the persistence interface for the run subdomain, defined here at

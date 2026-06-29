@@ -34,7 +34,7 @@ func (h *Handler) RunWait(c *gin.Context) {
 		ClientIP:   c.ClientIP(),
 		ClientUA:   c.Request.UserAgent(),
 		AuthMethod: authMethod(c),
-	})
+	}.WithQuota(quotaFields(c)))
 	if err != nil {
 		httperr.Respond(c, err)
 		return

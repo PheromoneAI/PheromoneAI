@@ -23,6 +23,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/agent/callback"
 	"github.com/agentmesh/agentmesh/internal/agent/credentials"
 	"github.com/agentmesh/agentmesh/internal/agent/run"
+	"github.com/agentmesh/agentmesh/internal/ratelimit"
 	"github.com/agentmesh/agentmesh/internal/rbac"
 	"github.com/agentmesh/agentmesh/internal/streambridge"
 	"github.com/agentmesh/agentmesh/pkg/httperr"
@@ -161,12 +162,16 @@ func NewHandler(store run.Store, creator *run.Creator, cfg HandlerConfig) *Handl
 // Register mounts the external run routes onto g behind the Authenticator
 // middleware. The /api/v1 group + agents/:id/runs path matches ARCHITECTURE §2;
 // the :id param is what the Authenticator reads for its agent_mismatch check.
-// The rate-limit middleware slot is intentionally empty (v0.1 passthrough);
-// add-rate-limit-quota (Phase 8) will insert rateLimit.Middleware() here.
-func (h *Handler) Register(g *gin.RouterGroup, auth gin.HandlerFunc) {
+// quotaMW is the rate-limit QuotaMiddleware (nil = passthrough, for tests / a
+// gateway that has not wired rate-limiting). When non-nil it runs AFTER the
+// Authenticator (agent_id is resolved + caller ctx keys are set first).
+func (h *Handler) Register(g *gin.RouterGroup, auth gin.HandlerFunc, quotaMW gin.HandlerFunc) {
 	v1 := g.Group("/api/v1")
 	runs := v1.Group("/agents/:id/runs")
 	runs.Use(auth)
+	if quotaMW != nil {
+		runs.Use(quotaMW)
+	}
 	runs.POST("/stream", h.RunStream)
 	runs.POST("/wait", h.RunWait)
 	runs.GET("/:run_id", h.GetRun)
@@ -188,6 +193,28 @@ func authMethod(c *gin.Context) string {
 	v, _ := c.Get(credentials.CtxAuthMethod)
 	m, _ := v.(string)
 	return m
+}
+
+// quotaFields reads the QuotaMiddleware's pre-allocation context values (set
+// only when the route passed through QuotaMiddleware with a committed token
+// pre-allocation) and projects them into the run.Creator input. Returns zero
+// values when the middleware did not set them (sandbox/join, or fail-open).
+func quotaFields(c *gin.Context) (tokenPre *int64, window, caller string, warn []string) {
+	if v, ok := c.Get(ratelimit.CtxTokenPreallocated); ok {
+		if n, _ := v.(int64); ok {
+			tokenPre = &n
+		}
+	}
+	if v, ok := c.Get(ratelimit.CtxQuotaWindow); ok {
+		window, _ = v.(string)
+	}
+	if v, ok := c.Get(ratelimit.CtxQuotaCaller); ok {
+		caller, _ = v.(string)
+	}
+	if v, ok := c.Get(ratelimit.CtxQuotaWarnDimensions); ok {
+		warn, _ = v.([]string)
+	}
+	return tokenPre, window, caller, warn
 }
 
 // respond writes a JSON success body. Mirrors the credentials handler helper.

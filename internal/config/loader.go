@@ -413,6 +413,19 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("gateway.sse.heartbeat_interval_seconds", 15)
 	v.SetDefault("gateway.sse.wait_timeout_seconds", 300)
 
+	// Gateway rate-limit / quota (add-rate-limit-quota). Enabled defaults true
+	// so the QuotaMiddleware mounts; agents without an agent_quotas row are
+	// unlimited (the middleware short-circuits). Token pre-allocation estimates
+	// follow design §"Token 预占算法" (flat 1000, clamp 500-10000). The quota
+	// cache TTL is 30s (design §"跨 Gateway 实例的缓存失效"). The callback IP
+	// limit is the spec's 60 req/min/IP default.
+	v.SetDefault("gateway.ratelimit.enabled", true)
+	v.SetDefault("gateway.ratelimit.default_input_token_estimate", 1000)
+	v.SetDefault("gateway.ratelimit.min_estimate", 500)
+	v.SetDefault("gateway.ratelimit.max_estimate", 10000)
+	v.SetDefault("gateway.ratelimit.quota_cache_ttl_seconds", 30)
+	v.SetDefault("gateway.ratelimit.callback_ip_rpm_limit", 60)
+
 	// Eval subsystem (add-eval-system). parallel_test_cases_default=1 = serial
 	// (deterministic, easy to reason about); share_default_ttl_days=30 matches
 	// the spec's default share link TTL; comparison_cache_ttl_minutes=10 bounds

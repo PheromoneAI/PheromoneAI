@@ -29,6 +29,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/model/providers"
 	"github.com/agentmesh/agentmesh/internal/plugin"
 	pluginbuiltin "github.com/agentmesh/agentmesh/internal/plugin/builtin"
+	"github.com/agentmesh/agentmesh/internal/ratelimit"
 	"github.com/agentmesh/agentmesh/internal/store/pg"
 	"github.com/agentmesh/agentmesh/internal/streambridge"
 	"github.com/agentmesh/agentmesh/internal/worker"
@@ -195,6 +196,15 @@ func main() {
 	// embedder/queue/metrics/retriever/middleware/extractor are built inside
 	// wireMemory; all no-op when memory.enabled=false.
 	wireMemory(ctx, res.Cfg, stores, probe.Registry(), modelLoader, runner)
+
+	// Token-quota reconciler (add-rate-limit-quota). Corrects the gateway's
+	// pre-allocation against real run usage after each run. The RedisCounter
+	// shares the gateway's Redis keyspace (quota:{agent}:tokens:{window}); the
+	// metrics register on the worker probe registry. Best-effort: Redis errors
+	// are logged + metric'd inside Reconcile and never block the run.
+	quotaCounter := ratelimit.NewRedisCounter(stores.Redis.Client)
+	quotaMetrics := ratelimit.NewPromMetrics(probe.Registry())
+	runner.SetReconciler(ratelimit.NewReconciler(quotaCounter, quotaMetrics, slog.Default()))
 
 	workerID := worker.WorkerID()
 	pool := worker.NewPool(worker.PoolConfig{

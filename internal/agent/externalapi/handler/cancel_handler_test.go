@@ -50,7 +50,7 @@ func cancelExternalRouter(h *Handler, agentID string) *gin.Engine {
 		c.Set(credentials.CtxAuthMethod, "bearer")
 		c.Next()
 	})
-	h.Register(g, func(c *gin.Context) { c.Next() })
+	h.Register(g, func(c *gin.Context) { c.Next() }, nil)
 	return r
 }
 

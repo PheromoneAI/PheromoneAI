@@ -173,3 +173,21 @@ ratelimit:
 
 - [ ] 17.1 docs/quota-design.md：4 维度详解 + 预占核账原理 + 软限使用场景
 - [ ] 17.2 docs/api/quota.md：API 示例
+
+## 18. 落地偏差（apply 时以现有代码/schema 为准）
+
+1. **ctx key 名对齐现有代码**：tasks 1.2 写 `api_token_id`/`user_id`/`caller_agent_id`，实际现有常量是 `credentials.CtxAPITokenID="auth_api_token_id"` / `httpserver.CtxUserID="user_id"` / `a2ahandler.CtxA2ACallerAgentID="a2a_caller_agent_id"`。ResolveCaller 按真实常量读。
+2. **Authenticator 加写 CtxAPITokenID**：design §103 要求 per-token 隔离（caller=`token:<id>`），但 phase5 Authenticator 只把 agent_id 写进 ctx（token_id 仅用于 last_used_at flush）。本 change 在 AuthMiddleware 加 `c.Set(CtxAPITokenID, auth.tokenID)`（Bearer 有值/HMAC 空串），让 QuotaMiddleware 拿到 token_id。侵入面：phase5 加一个 ctx key + 常量。
+3. **handler 落 `internal/ratelimit/handler`**（非 proposal 写的 `internal/gateway/handler`——该目录不存在，同 phase4/5/6/8 internal/{domain}/handler 惯例）。Reconciler 落 `internal/ratelimit`（Worker 侧调用，不落 internal/worker 避 worker↔ratelimit 循环 import）。
+4. **agent_quotas 4 维度都是列非 JSONB**（0004 schema 确认：total_tokens_limit BIGINT / total_tokens_window day|week|month / per_user_daily_limit INTEGER / per_user_hourly_limit INTEGER / rpm_limit INTEGER / soft_limit BOOLEAN / enabled BOOLEAN / updated_by VARCHAR）。QuotaConfig 用 int64 统一所有 limit（INTEGER 列 int32↔int64 转换在 pg store）。
+5. **QuotaStore + HistoryStore 接口在 ratelimit 包定义**（消费侧，避 worker↔ratelimit 循环；pg.QuotaStore 实现，同 run.CancelStore 模式）。
+6. **RedisCounter 用 RedisCmds 接口**（导出接口，单测 fake，集成 testcontainers 真 Redis；key 构造 + TTL/EXPIREAT 窗口边界逻辑是核心，单测覆盖）。
+7. **ResolveCaller 接 *gin.Context 非 c.Request.Context()**：gin.Set 值存 gin.Context 内部 map，不出现在 c.Request.Context()（stdlib ctx）。middleware 传 `c`（gin.Context 实现 context.Context，且 ctxKey 走 ginCtx.Get 分支）。
+8. **无新 migration**（schema 全在 0004 agent_quotas + 0005 runs.metadata_json）。
+9. **token_preallocated 经 CreateRunInput.WithQuota 注入 runs.metadata**：run.CreateRunInput 加 4 字段（TokenPreallocated/QuotaWindow/QuotaCaller/QuotaWarnDimensions）+ WithQuota 链式方法 + metadataJSON 加 4 JSON 字段。externalapi handler RunStream/RunWait 调 quotaFields(c) 从 gin ctx 读 QuotaMiddleware 设的值。sandbox/join 不经过 QuotaMiddleware，留空（Creator 的 omitempty 不写）。
+10. **软限 run_event payload 只放 dimensions**：spec §9.2 说 payload 含 `{dimensions, limit, observed}`，但 QuotaMiddleware 只把 dimensions 写进 metadata（limit/observed 未存）。Worker appendQuotaWarnEvent 只放 dimensions + reason。
+11. **gocyclo 拆 quotaCheck**：QuotaMiddleware 主函数调 checkRPM/checkUserDaily/checkUserHourly/checkTokens 4 helper（各返回 handled bool），降复杂度 <15。
+12. **gosec G101**：CtxAPITokenID/CtxTokenPreallocated 字符串常量被误判为凭证，加 `//nolint:gosec` 注释（ctx key 名非凭证）。
+13. **callback IP 限流落 `internal/ratelimit/CallbackIPMiddleware`**（独立中间件，key=`callback:rpm:{ip}:{yyyymmddhhmm}`，INCR+EXPIRE 65s，>limit→429；fail-open）。RegisterCallback 加 ipMW 参数。
+14. **PromMetrics.NewPromMetrics 拆 Register**：gateway 在 mount 闭包外构造（quotaMW 闭包捕获），mount 内 `quotaMetrics.Register(srv.Registry())`（registry 随 srv 构造，同 eval/a2a SetMetrics 模式）。
+15. **Register/RegisterCallback 签名加 middleware 参数**：externalapi handler.Register(g, auth, quotaMW) + RegisterCallback(g, ipMW)，nil=passthrough（测试/未启用）。

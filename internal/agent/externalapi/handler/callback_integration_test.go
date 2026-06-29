@@ -48,9 +48,9 @@ func insertOriginalRun(t *testing.T, e *extEnv, runID, threadID, agentID, status
 func injectRunMeta(t *testing.T, e *extEnv, runID string) (priority int32, meta map[string]any, input []byte) {
 	t.Helper()
 	var (
-		pri  int32
-		mb   []byte
-		ib   []byte
+		pri int32
+		mb  []byte
+		ib  []byte
 	)
 	if err := e.pool.QueryRow(context.Background(),
 		`SELECT priority, metadata_json, input FROM runs WHERE run_id=$1`, runID).Scan(&pri, &mb, &ib); err != nil {

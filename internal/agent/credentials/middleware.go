@@ -24,6 +24,10 @@ const (
 	CtxAgentID    = "auth_agent_id"
 	CtxScopes     = "auth_scopes"
 	CtxAuthMethod = "auth_method" // "bearer" | "hmac"
+	// CtxAPITokenID is the bearer token id (agent_api_tokens row) set on a Bearer
+	// hit. Empty for HMAC (no per-token id). The rate-limit QuotaMiddleware reads
+	// it to do per-token quota isolation (design §103: caller = "token:<id>").
+	CtxAPITokenID = "auth_api_token_id" //nolint:gosec // G101: ctx key name, not a credential
 )
 
 // nonceTTL is the replay-protection window for HMAC nonces (spec: 5 分钟).
@@ -153,6 +157,7 @@ func (a *Authenticator) AuthMiddleware() gin.HandlerFunc {
 		c.Set(CtxAgentID, auth.agentID)
 		c.Set(CtxScopes, auth.scopes)
 		c.Set(CtxAuthMethod, auth.method)
+		c.Set(CtxAPITokenID, auth.tokenID) // bearer token id; "" for HMAC
 		// async last_used_at (bearer only; aksk has no per-request last_used).
 		if auth.method == "bearer" && auth.tokenID != "" {
 			a.flusher.record(auth.tokenID)
