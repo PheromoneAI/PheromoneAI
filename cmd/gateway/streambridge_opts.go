@@ -19,6 +19,22 @@ func subscriberOptions(cfg *config.Config) streambridge.SubscriberOptions {
 	}
 }
 
+// publisherOptions maps config.StreamBridgeConfig to PublisherOptions. The
+// gateway uses the Publisher solely for PublishCancel (XADD the cancel signal to
+// run:{rid}:cancel) — the event stream is published by the Worker, not the
+// gateway. The batch tuning is therefore idle but required by the constructor.
+func publisherOptions(cfg *config.Config) streambridge.PublisherOptions {
+	sb := cfg.StreamBridge
+	return streambridge.PublisherOptions{
+		Backend:   backendOrDefault(sb.Backend),
+		Window:    time.Duration(sb.Batch.WindowMS) * time.Millisecond,
+		MaxBuffer: sb.Batch.MaxBuffer,
+		MaxLen:    int64(sb.Stream.MaxLen),
+		TTL:       time.Duration(sb.Stream.TTLSeconds) * time.Second,
+		Reconnect: reconnectOptions(sb),
+	}
+}
+
 func reconnectOptions(sb config.StreamBridgeConfig) streambridge.ReconnectOptions {
 	return streambridge.ReconnectOptions{
 		MaxAttempts: sb.Reconnect.MaxAttempts,

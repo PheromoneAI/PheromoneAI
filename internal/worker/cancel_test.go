@@ -20,7 +20,7 @@ func (f *fakeCancelSub) SubscribeCancel(_ context.Context, _ string) (<-chan str
 func TestCancelMonitor_SignalCancelsCtx(t *testing.T) {
 	ch := make(chan struct{}, 1)
 	sub := &fakeCancelSub{ch: ch}
-	m := NewCancelMonitor(sub, "run-1")
+	m := NewCancelMonitor(sub, "run-1", nil)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -40,7 +40,7 @@ func TestCancelMonitor_SignalCancelsCtx(t *testing.T) {
 // Scenario: run 正常结束（ctx 取消）→ 不触发 cancel，Watch 退出。
 func TestCancelMonitor_RunEndsNoSignal(t *testing.T) {
 	sub := &fakeCancelSub{ch: make(chan struct{}, 1)}
-	m := NewCancelMonitor(sub, "run-2")
+	m := NewCancelMonitor(sub, "run-2", nil)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	fired := make(chan struct{})
@@ -60,7 +60,7 @@ func TestCancelMonitor_RunEndsNoSignal(t *testing.T) {
 // 不阻塞 run。
 func TestCancelMonitor_SubscribeErrorGraceful(t *testing.T) {
 	sub := &fakeCancelSub{err: context.DeadlineExceeded}
-	m := NewCancelMonitor(sub, "run-3")
+	m := NewCancelMonitor(sub, "run-3", nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan struct{})

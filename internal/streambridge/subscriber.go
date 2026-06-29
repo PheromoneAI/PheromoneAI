@@ -116,9 +116,11 @@ func (s *RedisSubscriber) checkNotExpired(ctx context.Context, runID string) err
 	return nil
 }
 
-// SubscribeCancel returns a channel that fires once when a cancel message
-// arrives on run:{runID}:cancel, then closes. Worker uses this to interrupt a
-// running agent. ctx cancel also closes the channel (no signal).
+// SubscribeCancel returns a channel that fires once when a cancel entry arrives
+// on the run:{runID}:cancel Stream, then closes. Worker uses this to interrupt a
+// running agent. ctx cancel also closes the channel (no signal). The internal
+// XREAD starts from "0" so a cancel issued before the call is still delivered
+// (the Stream is durable).
 func (s *RedisSubscriber) SubscribeCancel(ctx context.Context, runID string) (<-chan struct{}, error) {
 	out := make(chan struct{}, 1)
 	go s.runCancel(ctx, runID, out)
@@ -333,24 +335,58 @@ func (s *RedisSubscriber) backoff(attempt int) time.Duration {
 	return d
 }
 
-// runCancel is the SubscribeCancel loop. It fires once on the first cancel
-// message, then closes the channel.
+// runCancel is the SubscribeCancel loop. It XREADs the cancel Stream
+// (run:{runID}:cancel) starting from "0" (the stream's beginning), blocking up
+// to 1s per call. Starting at "0" — not "$" — is deliberate: a cancel issued
+// BEFORE the Worker's first XREAD (e.g. the cancel endpoint fired while the
+// goroutine was still starting) is still delivered, since the Stream is durable.
+// This is the core reliability gain over the old Pub/Sub fire-and-forget, which
+// dropped a cancel sent before the SUBSCRIBE landed. Idempotency is preserved
+// upstream: the Worker Unregisters the run after handling the first cancel, so a
+// replayed/stale entry finds no cancel fn and is a no-op.
+//
+// On the first entry it fires the out channel once, then closes it and returns.
+// ctx cancel also closes the channel (no signal).
 func (s *RedisSubscriber) runCancel(ctx context.Context, runID string, out chan<- struct{}) {
 	defer close(out)
-	pubsub := s.rdb.Subscribe(ctx, cancelChannel(runID))
-	defer func() { _ = pubsub.Close() }()
-	ch := pubsub.Channel()
-	select {
-	case <-ctx.Done():
-		return
-	case _, ok := <-ch:
-		if !ok {
+	key := cancelChannel(runID)
+	for {
+		if ctx.Err() != nil {
 			return
+		}
+		res, err := s.rdb.XRead(ctx, &redislib.XReadArgs{
+			Streams: []string{key, "0"},
+			Count:   1,
+			// Block 1s so the loop re-checks ctx cancellation promptly without
+			// busy-spinning; redislib.Nil (timeout, no entry) is expected.
+			Block: time.Second,
+		}).Result()
+		if err != nil {
+			if errors.Is(err, redislib.Nil) {
+				continue // blocked 1s with no entry; re-check ctx
+			}
+			if ctx.Err() != nil {
+				return
+			}
+			s.logger.Warn("streambridge_cancel_xread_failed", "run_id", runID, "error", err)
+			// Back off briefly before retrying to avoid a tight error loop on a
+			// sustained Redis outage.
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(500 * time.Millisecond):
+			}
+			continue
+		}
+		if len(res) == 0 || len(res[0].Messages) == 0 {
+			continue
 		}
 		select {
 		case <-ctx.Done():
+			return
 		case out <- struct{}{}:
 		}
+		return
 	}
 }
 

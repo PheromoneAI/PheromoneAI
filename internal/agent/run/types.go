@@ -84,3 +84,24 @@ type Store interface {
 	GetRunStatus(ctx context.Context, agentID, runID string) (string, error)
 	GetRunAgentID(ctx context.Context, runID string) (string, error)
 }
+
+// CancelStore is the cancel-path persistence surface, defined here at the
+// consumer and implemented by internal/store/pg.RunStore (which also satisfies
+// Store). It is separate from Store so the read-only external API surface is not
+// polluted by cancel writes. MarkRunInterrupted flips a pending/running run to
+// 'interrupted'; GetRunStatusByID disambiguates a 0-row mark (interrupted vs
+// terminal); CheckRunOwner verifies the run belongs to the calling agent for the
+// external cancel endpoint.
+type CancelStore interface {
+	// MarkRunInterrupted moves a pending/running run to 'interrupted' and stamps
+	// abort_action into metadata_json. Returns the run on a hit; ErrRunNotFound
+	// when the run does not exist OR was already interrupted/terminal (the caller
+	// then reads GetRunStatusByID to tell idempotent-interrupted from terminal).
+	MarkRunInterrupted(ctx context.Context, runID, action string) (RunResult, error)
+	// GetRunStatusByID reads the bare status by run_id (unscoped; the cancel path
+	// has already verified ownership). ErrRunNotFound when the run is gone.
+	GetRunStatusByID(ctx context.Context, runID string) (string, error)
+	// CheckRunOwner confirms run_id belongs to agentID. Returns nil on a match,
+	// ErrRunNotFound otherwise (no enumeration leak — same as a missing run).
+	CheckRunOwner(ctx context.Context, runID, agentID string) error
+}

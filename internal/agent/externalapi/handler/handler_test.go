@@ -22,7 +22,8 @@ func init() { gin.SetMode(gin.TestMode) }
 
 // testStore is an in-memory run.Store with injectable behavior for unit tests.
 // statuss/runs are mutated by tests to simulate the worker writing a terminal
-// state (or to leave the run pending for the timeout path).
+// state (or to leave the run pending for the timeout path). It also satisfies
+// run.CancelStore for the cancel-path unit tests.
 type testStore struct {
 	mu            sync.Mutex
 	createdInputs []run.CreateRunInput
@@ -31,6 +32,11 @@ type testStore struct {
 	createErr     error
 	getErr        error
 	statusErr     error
+	// cancelErr injects an error from MarkRunInterrupted (other than the
+	// not-found/terminal disambiguation, which the statuss map drives).
+	cancelErr error
+	// abortAction records the last action passed to MarkRunInterrupted.
+	abortAction string
 }
 
 func newTestStore() *testStore {
@@ -88,11 +94,86 @@ func (s *testStore) GetRunAgentID(_ context.Context, runID string) (string, erro
 	return "", run.ErrRunNotFound
 }
 
+// MarkRunInterrupted simulates the SQL: a pending/running run flips to
+// 'interrupted' (statuss map updated); any other status (or missing) returns
+// ErrRunNotFound so the caller reads GetRunStatusByID to disambiguate.
+func (s *testStore) MarkRunInterrupted(_ context.Context, runID, action string) (run.RunResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cancelErr != nil {
+		return run.RunResult{}, s.cancelErr
+	}
+	st, ok := s.statuss[runID]
+	if !ok {
+		return run.RunResult{}, run.ErrRunNotFound
+	}
+	if st != run.StatusPending && st != run.StatusRunning {
+		return run.RunResult{}, run.ErrRunNotFound
+	}
+	s.statuss[runID] = run.StatusInterrupted
+	s.abortAction = action
+	r := s.runs[runID]
+	r.Status = run.StatusInterrupted
+	s.runs[runID] = r
+	return r, nil
+}
+
+// GetRunStatusByID reads the bare status (unscoped) for the cancel-path
+// disambiguation after a 0-row mark.
+func (s *testStore) GetRunStatusByID(_ context.Context, runID string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.statusErr != nil {
+		return "", s.statusErr
+	}
+	if st, ok := s.statuss[runID]; ok {
+		return st, nil
+	}
+	return "", run.ErrRunNotFound
+}
+
+// CheckRunOwner confirms the run belongs to agentID. testStore keys runs by
+// runID with AgentID populated.
+func (s *testStore) CheckRunOwner(_ context.Context, runID, agentID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.runs[runID]
+	if !ok || r.AgentID != agentID {
+		return run.ErrRunNotFound
+	}
+	return nil
+}
+
 // newTestHandler builds a Handler with a fake store + deterministic ID gen +
 // a memory-backend Subscriber (so stream/wait forward real events) + short
 // timeouts so tests do not wait 30s/5m.
 func newTestHandler(s *testStore) *Handler {
 	return newTestHandlerWithSub(s, streambridge.NewMemoryBackend())
+}
+
+// fakePublisher records PublishCancel calls and optionally injects an error.
+// cancel unit tests assert the cancel signal was published (or that a publish
+// failure does not break the 202 response — publish is best-effort).
+type fakePublisher struct {
+	mu      sync.Mutex
+	cancels []string
+	pubErr  error
+}
+
+func (p *fakePublisher) Publish(_ context.Context, _, _ string, _ []byte) error { return nil }
+func (p *fakePublisher) PublishEnd(_ context.Context, _ string, _ []byte) error { return nil }
+func (p *fakePublisher) PublishCancel(_ context.Context, runID string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.cancels = append(p.cancels, runID)
+	return p.pubErr
+}
+func (p *fakePublisher) Close() error { return nil }
+
+func (p *fakePublisher) cancelCount() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.cancels)
 }
 
 // newTestHandlerWithSub lets a test pass its own Subscriber (it can publish to
@@ -101,6 +182,8 @@ func newTestHandlerWithSub(s *testStore, sub streambridge.Subscriber) *Handler {
 	creator := run.NewCreator(s, run.WithIDGen(func() (string, error) { return "test", nil }))
 	return NewHandler(s, creator, HandlerConfig{
 		Subscriber:   sub,
+		CancelStore:  s,
+		Publisher:    &fakePublisher{},
 		WaitTimeout:  500 * time.Millisecond,
 		HeartbeatGap: 50 * time.Millisecond,
 	})

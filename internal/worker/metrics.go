@@ -17,7 +17,13 @@ type Metrics struct {
 	llmTokens        *prometheus.CounterVec
 	llmDuration      *prometheus.HistogramVec
 	llmErrors        *prometheus.CounterVec
-	registry         *prometheus.Registry
+	// cancelViaStream counts cancels delivered by the main XREAD channel.
+	cancelViaStream prometheus.Counter
+	// cancelViaHeartbeat counts cancels delivered by the heartbeat fallback
+	// channel (the main channel missed the signal). A high ratio signals a
+	// Stream-channel problem — see add-monitoring-and-helm alert rules.
+	cancelViaHeartbeat prometheus.Counter
+	registry           *prometheus.Registry
 }
 
 // NewMetrics builds and registers the worker metrics on reg. Pass the worker's
@@ -55,11 +61,20 @@ func NewMetrics(reg *prometheus.Registry) *Metrics {
 			Name: "llm_errors_total",
 			Help: "LLM errors, by provider and error class.",
 		}, []string{"model_provider", "error_class"}),
+		cancelViaStream: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "cancel_via_stream_total",
+			Help: "Run cancels delivered by the main Redis Stream (XREAD) channel.",
+		}),
+		cancelViaHeartbeat: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "cancel_via_heartbeat_total",
+			Help: "Run cancels delivered by the heartbeat fallback channel (Stream signal missed).",
+		}),
 	}
 	if reg != nil {
 		reg.MustRegister(
 			m.tasksCompleted, m.taskDuration, m.concurrencyInUse, m.heartbeatTs,
 			m.llmTokens, m.llmDuration, m.llmErrors,
+			m.cancelViaStream, m.cancelViaHeartbeat,
 		)
 	}
 	return m
@@ -110,4 +125,21 @@ func (m *Metrics) LLMError(provider, class string) {
 		return
 	}
 	m.llmErrors.WithLabelValues(provider, class).Inc()
+}
+
+// CancelViaStream records a cancel delivered by the main XREAD channel.
+func (m *Metrics) CancelViaStream() {
+	if m == nil || m.registry == nil {
+		return
+	}
+	m.cancelViaStream.Inc()
+}
+
+// CancelViaHeartbeat records a cancel delivered by the heartbeat fallback
+// channel (the main channel missed the Stream entry).
+func (m *Metrics) CancelViaHeartbeat() {
+	if m == nil || m.registry == nil {
+		return
+	}
+	m.cancelViaHeartbeat.Inc()
 }

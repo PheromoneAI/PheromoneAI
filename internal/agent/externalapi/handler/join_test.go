@@ -39,6 +39,8 @@ func joinRouter(h *Handler, userID string, isAdmin bool) *gin.Engine {
 func newJoinHandler(store *testStore, sub streambridge.Subscriber, rbacStore rbac.Store) *Handler {
 	return NewHandler(store, nil, HandlerConfig{
 		Subscriber:   sub,
+		CancelStore:  store,
+		Publisher:    &fakePublisher{},
 		RBACStore:    rbacStore,
 		HeartbeatGap: 50 * time.Millisecond,
 	})

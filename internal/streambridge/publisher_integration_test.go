@@ -58,7 +58,7 @@ func TestRedisPublisher_BatchAndEnd(t *testing.T) {
 	require.Greater(t, int64(ttl), int64(0))
 }
 
-func TestRedisPublisher_CancelDoesNotTouchStream(t *testing.T) {
+func TestRedisPublisher_CancelWritesCancelStreamOnly(t *testing.T) {
 	ctx := context.Background()
 	rdb := newRedisClient(t)
 
@@ -71,25 +71,26 @@ func TestRedisPublisher_CancelDoesNotTouchStream(t *testing.T) {
 	const runID = "run-pub-cancel"
 	require.NoError(t, pub.PublishCancel(ctx, runID))
 
-	// Cancel MUST NOT XADD to the stream.
+	// Cancel writes the cancel Stream (run:{rid}:cancel) with action=interrupt.
+	cancelLen, err := rdb.XLen(ctx, "run:"+runID+":cancel").Result()
+	require.NoError(t, err)
+	require.Equal(t, int64(1), cancelLen, "cancel must XADD one entry to the cancel stream")
+	msgs, err := rdb.XRange(ctx, "run:"+runID+":cancel", "-", "+").Result()
+	require.NoError(t, err)
+	require.Len(t, msgs, 1)
+	require.Equal(t, "interrupt", msgs[0].Values["action"], "cancel entry action must be interrupt")
+	// The cancel Stream carries a TTL (1h) so it self-cleans after the run.
+	cancelTTL, err := rdb.TTL(ctx, "run:"+runID+":cancel").Result()
+	require.NoError(t, err)
+	require.Greater(t, int64(cancelTTL), int64(0), "cancel stream must have a TTL")
+
+	// Cancel MUST NOT XADD to the event stream (run:{rid}:stream).
 	n, err := rdb.XLen(ctx, "run:"+runID+":stream").Result()
 	require.NoError(t, err)
-	require.Equal(t, int64(0), n, "cancel must not write to the stream")
+	require.Equal(t, int64(0), n, "cancel must not write to the event stream")
 
 	// Cancel MUST NOT write the status key.
 	exists, err := rdb.Exists(ctx, "run:"+runID+":status").Result()
 	require.NoError(t, err)
 	require.Equal(t, int64(0), exists, "cancel must not write the status key")
-
-	// A subscriber on the cancel channel receives the signal.
-	ps := rdb.Subscribe(ctx, "run:"+runID+":cancel")
-	defer func() { _ = ps.Close() }()
-	// Re-subscribe-then-publish to avoid the race where PUBLISH beats SUBSCRIBE.
-	require.NoError(t, pub.PublishCancel(ctx, runID))
-	select {
-	case msg := <-ps.Channel():
-		require.Equal(t, "cancel", msg.Payload)
-	case <-time.After(time.Second):
-		t.Fatal("cancel channel did not deliver within 1s")
-	}
 }

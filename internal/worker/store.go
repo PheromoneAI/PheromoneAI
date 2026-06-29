@@ -98,6 +98,15 @@ type WorkerStore interface {
 	// rows if already terminal). The cancel-path fallback after the eino
 	// runner exits on ctx.Done().
 	CancelRunningRun(ctx context.Context, runID string) error
+	// ListInterruptedRunsByWorker returns every run this worker owns that is
+	// currently 'interrupted' (cancel requested, not yet acknowledged). The
+	// heartbeat goroutine polls this each tick as the cancel fallback channel.
+	ListInterruptedRunsByWorker(ctx context.Context, workerID string) ([]string, error)
+	// MarkRunFinalState moves an 'interrupted' run to its cancel terminal state
+	// (cancelled for interrupt, failed for rollback). The status='interrupted'
+	// guard means a row that raced to another terminal status is a 0-row no-op.
+	// Returns rows affected (0 = already moved).
+	MarkRunFinalState(ctx context.Context, runID, status string, errorMessage *string) (int64, error)
 	// BatchInsertRunEvents flushes the run's event stream to run_events for
 	// audit/replay. Single transaction.
 	BatchInsertRunEvents(ctx context.Context, runID, threadID string, events []RunEventRecord) error

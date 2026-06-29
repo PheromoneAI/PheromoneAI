@@ -67,6 +67,8 @@ func newSandboxHandler(store *testStore, sub streambridge.Subscriber, rbacStore 
 	creator := run.NewCreator(store, run.WithIDGen(func() (string, error) { return "sb", nil }))
 	return NewHandler(store, creator, HandlerConfig{
 		Subscriber:   sub,
+		CancelStore:  store,
+		Publisher:    &fakePublisher{},
 		RBACStore:    rbacStore,
 		HeartbeatGap: 50 * time.Millisecond,
 	})

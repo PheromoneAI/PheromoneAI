@@ -24,6 +24,25 @@ func subscriberOptions(cfg *config.Config) streambridge.SubscriberOptions {
 	}
 }
 
+// publisherOptions maps config.StreamBridgeConfig to PublisherOptions. admin uses
+// the Publisher solely for PublishCancel (the internal cancel endpoint XADDs the
+// cancel signal to run:{rid}:cancel). Mirrors cmd/gateway/streambridge_opts.go.
+func publisherOptions(cfg *config.Config) streambridge.PublisherOptions {
+	sb := cfg.StreamBridge
+	return streambridge.PublisherOptions{
+		Backend:   backendOrDefault(sb.Backend),
+		Window:    time.Duration(sb.Batch.WindowMS) * time.Millisecond,
+		MaxBuffer: sb.Batch.MaxBuffer,
+		MaxLen:    int64(sb.Stream.MaxLen),
+		TTL:       time.Duration(sb.Stream.TTLSeconds) * time.Second,
+		Reconnect: streambridge.ReconnectOptions{
+			MaxAttempts: sb.Reconnect.MaxAttempts,
+			BaseDelay:   time.Duration(sb.Reconnect.BaseDelayMS) * time.Millisecond,
+			MaxDelay:    time.Duration(sb.Reconnect.MaxDelayMS) * time.Millisecond,
+		},
+	}
+}
+
 func backendOrDefault(b string) string {
 	if b == "" {
 		return streambridge.BackendRedis

@@ -72,17 +72,18 @@ func DefaultRunnerConfig() RunnerConfig {
 // streambridge Publisher, persisting the terminal state + run_events audit. It
 // implements Pool's Runner interface.
 type Runner struct {
-	agents  AgentStore
-	models  ModelLoader
-	plugins PluginLoader
-	pub     Publisher
-	sub     CancelSubscriber
-	cpStore adk.CheckPointStore
-	store   WorkerStore
-	metrics *Metrics
-	cfg     RunnerConfig
-	logger  *slog.Logger
-	now     func() time.Time
+	agents   AgentStore
+	models   ModelLoader
+	plugins  PluginLoader
+	pub      Publisher
+	sub      CancelSubscriber
+	cpStore  adk.CheckPointStore
+	store    WorkerStore
+	registry *CancelRegistry // nil → cancel fallback disabled (main channel only)
+	metrics  *Metrics
+	cfg      RunnerConfig
+	logger   *slog.Logger
+	now      func() time.Time
 	// agentBuilder is overridable in tests to skip the real eino agent build
 	// (which needs a live LLM). Production leaves it nil → buildEinoAgent.
 	agentBuilder func(ctx context.Context, ag agent.AgentRow, cm model.EinoChatModel, tools []tool.BaseTool) (adkAgent, error)
@@ -185,8 +186,14 @@ func (r *Runner) Execute(ctx context.Context, task Run) error {
 		return nil
 	}
 
-	// 6. Cancel subscription: cancel runCtx on signal.
-	monitor := NewCancelMonitor(r.sub, task.RunID)
+	// 6. Cancel subscription: cancel runCtx on signal. Register the run's cancel
+	// fn with the registry so the heartbeat fallback channel can cancel it by
+	// run_id if the main XREAD channel misses the signal.
+	if r.registry != nil {
+		r.registry.Register(task.RunID, cancel)
+		defer r.registry.Unregister(task.RunID)
+	}
+	monitor := NewCancelMonitor(r.sub, task.RunID, r.metrics)
 	go monitor.Watch(runCtx, cancel)
 
 	// 7. Build eino runner (with checkpoint store for Resume) and Run/Resume.
@@ -262,8 +269,14 @@ func (r *Runner) failRun(ctx context.Context, task Run, start time.Time, conv *e
 }
 
 // finishRun writes the terminal run row, emits the end event, flushes run_events,
-// and records metrics. status='running' guard means a cancel/timeout that
-// already moved the row is a 0-row no-op (not an error).
+// and records metrics. The write path depends on HOW the run ended:
+//   - A user-initiated cancel (abort_action set in metadata, status already
+//     'interrupted' on the row) uses MarkRunFinalState (WHERE status='interrupted')
+//     to move to cancelled (interrupt) or failed (rollback). The eino rollback
+//     API does not exist yet, so rollback is a placeholder: failed + a reason.
+//   - Any other end (success / model error / ctx cancel without abort_action,
+//     e.g. pool shutdown) uses UpdateRunStatus (WHERE status='running'); a
+//     cancelled run still gets CancelRunningRun as the 0-row fallback.
 func (r *Runner) finishRun(
 	ctx context.Context, task Run, _ time.Time, _ *eventConverter,
 	collected []RunEventRecord, output string, u usage, runErr error, durationMs int64, cancelled bool,
@@ -285,22 +298,40 @@ func (r *Runner) finishRun(
 		outputBytes, _ = json.Marshal(map[string]any{"content": output})
 	}
 
-	rows, _ := r.store.UpdateRunStatus(ctx, UpdateRunStatusParams{
-		RunID:        task.RunID,
-		Status:       status,
-		Output:       outputBytes,
-		ErrorMessage: errMsg,
-		InputTokens:  u.input,
-		OutputTokens: u.output,
-		TotalTokens:  u.total,
-		DurationMs:   durationMs,
-	})
-	_ = rows
-
-	// Cancel fallback: if the run was cancelled, ensure the row is cancelled
-	// even if UpdateRunStatus raced (0 rows because a cancel already landed).
-	if status == StatusCancelled {
-		_ = r.store.CancelRunningRun(ctx, task.RunID)
+	// A user-initiated cancel carries abort_action in metadata (the gateway's
+	// MarkRunInterrupted wrote it). The row is already 'interrupted', so the
+	// status='running' UpdateRunStatus would hit 0 rows — use MarkRunFinalState
+	// (WHERE status='interrupted') instead. rollback → failed (eino rollback API
+	// not yet available; placeholder), interrupt → cancelled.
+	if abortAction := readAbortAction(task.MetadataJSON); abortAction != "" && (cancelled || errors.Is(runErr, context.Canceled)) {
+		if abortAction == run.ActionRollback {
+			status = StatusFailed
+			msg := rollbackPlaceholderMsg
+			errMsg = &msg
+			r.logger.Warn("rollback_placeholder", "run_id", task.RunID)
+		} else {
+			status = StatusCancelled
+			errMsg = nil
+		}
+		_, _ = r.store.MarkRunFinalState(ctx, task.RunID, string(status), errMsg)
+	} else {
+		rows, _ := r.store.UpdateRunStatus(ctx, UpdateRunStatusParams{
+			RunID:        task.RunID,
+			Status:       status,
+			Output:       outputBytes,
+			ErrorMessage: errMsg,
+			InputTokens:  u.input,
+			OutputTokens: u.output,
+			TotalTokens:  u.total,
+			DurationMs:   durationMs,
+		})
+		_ = rows
+		// Cancel fallback: if the run was cancelled (but NOT via the abort_action
+		// path above), ensure the row is cancelled even if UpdateRunStatus raced
+		// (0 rows because a cancel already landed).
+		if status == StatusCancelled {
+			_ = r.store.CancelRunningRun(ctx, task.RunID)
+		}
 	}
 
 	endData, _ := json.Marshal(map[string]any{
@@ -321,6 +352,28 @@ func (r *Runner) finishRun(
 	}
 
 	r.metrics.TaskCompleted(string(status), durationMs)
+}
+
+// rollbackPlaceholderMsg is the error_message written when a rollback cancel is
+// processed. eino does not yet expose a runner.Rollback API, so the run is
+// marked failed with this reason; once eino adds the API, the checkpoint can be
+// rolled back for real (spec/error codes stay the same).
+const rollbackPlaceholderMsg = "Rolled back by user (rollback API not yet supported)"
+
+// readAbortAction extracts metadata_json.abort_action (written by the gateway's
+// MarkRunInterrupted). Empty when the run was not cancelled via the cancel
+// endpoint (e.g. a pool-shutdown ctx cancel). A malformed metadata_json yields
+// empty — the run is treated as a non-cancel end.
+func readAbortAction(metadataJSON []byte) string {
+	if len(metadataJSON) == 0 {
+		return ""
+	}
+	var meta map[string]any
+	if err := json.Unmarshal(metadataJSON, &meta); err != nil {
+		return ""
+	}
+	v, _ := meta["abort_action"].(string)
+	return v
 }
 
 // usage is the token accounting extracted from the final assistant message's
@@ -385,6 +438,12 @@ func (r *Runner) buildTools(caps *plugin.AgentCapabilities) []tool.BaseTool {
 func (r *Runner) SetAgentBuilder(b func(ctx context.Context, ag agent.AgentRow, cm model.EinoChatModel, tools []tool.BaseTool) (adkAgent, error)) {
 	r.agentBuilder = b
 }
+
+// SetRegistry wires the CancelRegistry so the heartbeat fallback channel can
+// cancel a run by run_id. The cmd main passes the same registry the heartbeat
+// holds. nil disables the fallback (the main XREAD channel is the only path);
+// Execute is nil-safe on Register/Unregister.
+func (r *Runner) SetRegistry(reg *CancelRegistry) { r.registry = reg }
 
 // buildAgent constructs the eino ChatModelAgent (or a test-substituted agent).
 func (r *Runner) buildAgent(ctx context.Context, ag agent.AgentRow, cm model.EinoChatModel, tools []tool.BaseTool) (adkAgent, error) {

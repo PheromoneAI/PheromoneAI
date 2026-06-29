@@ -9,7 +9,7 @@
 //
 //	run:{runID}:stream   — XADD target (capped at MAXLEN, TTL 1h)
 //	run:{runID}:notify   — Pub/Sub wake-up channel (one PUBLISH per flush)
-//	run:{runID}:cancel   — Pub/Sub cancel channel (no Stream entry)
+//	run:{runID}:cancel   — cancel Stream (XADD action=interrupt, TTL 1h)
 //	run:{runID}:status   — SET "ended" EX 3600 on PublishEnd
 //
 // A memory backend is provided for single-process local dev only.
@@ -32,8 +32,8 @@ type StreamEvent struct {
 //
 // Publish batches a normal event (token/thinking/tool_call/...) through the 20ms
 // window. PublishEnd flushes immediately and marks the run ended. PublishCancel
-// sends the cancel signal WITHOUT touching the stream (cancel is control-plane
-// only). Close drains buffers and releases Redis resources.
+// XADDs the cancel signal to run:{runID}:cancel (control-plane only, never the
+// event stream). Close drains buffers and releases Redis resources.
 type Publisher interface {
 	Publish(ctx context.Context, runID, eventType string, data []byte) error
 	PublishEnd(ctx context.Context, runID string, endData []byte) error

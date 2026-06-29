@@ -107,8 +107,17 @@ func newExtEnv(t *testing.T) *extEnv {
 	t.Cleanup(func() { _ = sub.Close() })
 
 	runStore := pg.NewRunStore(c.Pool)
+	pub, err := streambridge.NewRedisPublisher(rdb, streambridge.PublisherConfig{
+		Window: 5 * time.Millisecond, MaxBuffer: 1000, MaxLen: 5000, TTL: time.Hour,
+	}, nil)
+	if err != nil {
+		t.Fatalf("new publisher: %v", err)
+	}
+	t.Cleanup(func() { _ = pub.Close() })
 	extH := exthandler.NewHandler(runStore, run.NewCreator(runStore), exthandler.HandlerConfig{
 		Subscriber:   sub,
+		CancelStore:  runStore,
+		Publisher:    pub,
 		RBACStore:    rbacStore,
 		WaitTimeout:  2 * time.Second,
 		HeartbeatGap: 100 * time.Millisecond,
@@ -422,6 +431,7 @@ func (e *extEnv) sandboxEngine() *gin.Engine {
 	rbacMW := rbac.New(pg.NewRBACStore(e.pool))
 	e.extH.RegisterSandbox(g, rbacMW)
 	e.extH.RegisterJoin(g)
+	e.extH.RegisterCancel(g)
 	return r
 }
 

@@ -27,6 +27,15 @@ var (
 	// ErrAgentDisabled mirrors the credentials middleware's 403 for handler-side
 	// use; the middleware emits it before the handler, so this is reserved.
 	ErrAgentDisabled = httperr.New(http.StatusForbidden, "agent_disabled", "agent is not available")
+
+	// Cancel error codes (add-run-cancel-mechanism).
+	// ErrInvalidCancelAction is 400 when body.action is not interrupt/rollback.
+	ErrInvalidCancelAction = httperr.New(http.StatusBadRequest, "invalid_cancel_action", "action must be 'interrupt' or 'rollback'")
+	// ErrRunAlreadyTerminated is 409 when a cancel targets a run that is already
+	// in a terminal status (success/failed/cancelled/timeout). A run in the
+	// intermediate 'interrupted' status is NOT terminated — a re-cancel is
+	// idempotent (202).
+	ErrRunAlreadyTerminated = httperr.New(http.StatusConflict, "run_already_terminated", "run is already in a terminal status")
 )
 
 // Status constants mirror the runs.status CHECK constraint (migration 0005):
@@ -47,6 +56,39 @@ const (
 func IsTerminal(status string) bool {
 	switch status {
 	case StatusSuccess, StatusFailed, StatusCancelled:
+		return true
+	default:
+		return false
+	}
+}
+
+// IsTerminalForCancel reports whether a status is terminal for the cancel path:
+// a cancel targeting one of these is rejected with 409 run_already_terminated.
+// Unlike IsTerminal (the wait poll), this includes 'timeout' — a timed-out run
+// cannot be cancelled. 'interrupted' is NOT terminal (a re-cancel is idempotent).
+func IsTerminalForCancel(status string) bool {
+	switch status {
+	case StatusSuccess, StatusFailed, StatusCancelled, StatusTimeout:
+		return true
+	default:
+		return false
+	}
+}
+
+// Cancel action values (runs.metadata_json.abort_action). The default is
+// interrupt (stop the run, keep the checkpoint); rollback stops the run AND
+// marks it failed (eino's rollback API is not yet available, so rollback is a
+// placeholder that writes failed + a reason — see add-run-cancel-mechanism).
+const (
+	ActionInterrupt = "interrupt"
+	ActionRollback  = "rollback"
+)
+
+// IsValidCancelAction reports whether action is a recognized cancel action.
+// An empty action is valid (defaults to interrupt at the call site).
+func IsValidCancelAction(action string) bool {
+	switch action {
+	case ActionInterrupt, ActionRollback, "":
 		return true
 	default:
 		return false

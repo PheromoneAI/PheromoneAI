@@ -85,11 +85,21 @@ func (p *RedisPublisher) PublishEnd(ctx context.Context, runID string, endData [
 	return nil
 }
 
-// PublishCancel sends the cancel signal on the run's cancel channel. It does
-// NOT XADD to the stream and does NOT write the status key — cancel is control
-// plane only.
+// PublishCancel sends the cancel signal on the run's cancel Stream. It XADDs
+// one entry (action=interrupt) to run:{runID}:cancel and refreshes its 1h TTL.
+// It does NOT touch the event stream and does NOT write the status key — cancel
+// is control plane only. The Worker's SubscribeCancel XREADs this stream; a
+// durable entry (vs the old Pub/Sub fire-and-forget) means a cancel issued while
+// the Worker was between subscriptions is still delivered on the next XREAD.
 func (p *RedisPublisher) PublishCancel(ctx context.Context, runID string) error {
-	return p.rdb.Publish(ctx, cancelChannel(runID), "cancel").Err()
+	pipe := p.rdb.Pipeline()
+	pipe.XAdd(ctx, &redislib.XAddArgs{
+		Stream: cancelChannel(runID),
+		Values: []any{"action", "interrupt"},
+	})
+	pipe.Expire(ctx, cancelChannel(runID), p.cfg.TTL)
+	_, err := pipe.Exec(ctx)
+	return err
 }
 
 // Close stops the batcher's timers. Buffered events are dropped (the Worker is

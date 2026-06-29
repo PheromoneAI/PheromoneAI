@@ -19,10 +19,18 @@ type fakeStore struct {
 	cancelOf map[string]int64 // CancelRunningRun invocations per runID
 	updates  []UpdateRunStatusParams
 	events   map[string][]RunEventRecord
+	// finalStates records MarkRunFinalState calls (runID → {status, errMsg}).
+	finalStates map[string]finalStateCall
+}
+
+// finalStateCall captures one MarkRunFinalState invocation.
+type finalStateCall struct {
+	status string
+	errMsg *string
 }
 
 func newFakeStore(tasks ...Run) *fakeStore {
-	return &fakeStore{tasks: tasks, claimed: map[string]bool{}, cancelOf: map[string]int64{}, events: map[string][]RunEventRecord{}}
+	return &fakeStore{tasks: tasks, claimed: map[string]bool{}, cancelOf: map[string]int64{}, events: map[string][]RunEventRecord{}, finalStates: map[string]finalStateCall{}}
 }
 
 func (s *fakeStore) FetchAndLock(_ context.Context, _ string) (Run, error) {
@@ -55,6 +63,15 @@ func (s *fakeStore) CancelRunningRun(_ context.Context, runID string) error {
 	defer s.mu.Unlock()
 	s.cancelOf[runID]++
 	return nil
+}
+func (s *fakeStore) ListInterruptedRunsByWorker(_ context.Context, _ string) ([]string, error) {
+	return nil, nil
+}
+func (s *fakeStore) MarkRunFinalState(_ context.Context, runID string, status string, errMsg *string) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.finalStates[runID] = finalStateCall{status: status, errMsg: errMsg}
+	return 1, nil
 }
 func (s *fakeStore) BatchInsertRunEvents(_ context.Context, runID, _ string, events []RunEventRecord) error {
 	s.mu.Lock()

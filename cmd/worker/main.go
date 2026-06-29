@@ -96,11 +96,16 @@ func main() {
 	cpStore := checkpoint.NewPGStore(stores.PG.Pool)
 	workerStore := pg.NewWorkerStore(stores.PG.Pool)
 	agentStore := pg.NewAgentStore(stores.PG.Pool)
+	// CancelRegistry maps run_id → cancel fn so the heartbeat fallback channel
+	// can cancel a run by run_id. Shared between the runner (Register/Unregister
+	// per run) and the heartbeat (Cancel on each interrupted run it scans).
+	registry := worker.NewCancelRegistry()
 	runner := worker.NewRunner(
 		agentStore, modelLoader, pluginLoader,
 		publisher, subscriber, cpStore, workerStore,
 		metrics, worker.DefaultRunnerConfig(),
 	)
+	runner.SetRegistry(registry)
 
 	workerID := worker.WorkerID()
 	pool := worker.NewPool(worker.PoolConfig{
@@ -111,7 +116,7 @@ func main() {
 
 	heartbeat := worker.NewHeartbeat(worker.HeartbeatConfig{
 		Interval: time.Duration(res.Cfg.Worker.HeartbeatIntervalSeconds) * time.Second,
-	}, workerID, workerStore)
+	}, workerID, workerStore).WithCancelFallback(workerStore, registry, metrics)
 
 	// Run probe + heartbeat + pool. The probe runs on the main goroutine; the
 	// heartbeat and pool run alongside. On SIGTERM (ctx cancel) the pool drains

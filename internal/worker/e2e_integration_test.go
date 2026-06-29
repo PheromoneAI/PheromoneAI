@@ -176,9 +176,10 @@ func TestE2E_Cancel(t *testing.T) {
 	go func() { _ = pool.Run(ctx) }()
 
 	<-started
-	// Give the cancel subscription (SUBSCRIBE) a moment to establish before
-	// publishing — Pub/Sub does not buffer, so a cancel sent before the
-	// subscription lands would be lost.
+	// Give the watchCancel goroutine a moment to start its XREAD before
+	// publishing. The cancel Stream is durable and XREAD starts from "0", so a
+	// cancel sent before the read lands is still delivered — the sleep just
+	// keeps the test deterministic rather than racing the goroutine startup.
 	time.Sleep(150 * time.Millisecond)
 	go func() { _ = f.pub.PublishCancel(context.Background(), "r-e2e-2") }()
 	waitForStatus(t, f, "r-e2e-2", "cancelled", 5*time.Second)

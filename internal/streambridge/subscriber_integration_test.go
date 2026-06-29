@@ -134,8 +134,9 @@ func TestSubscriber_SubscribeCancelReceivesSignal(t *testing.T) {
 	cancelCh, err := sub.SubscribeCancel(ctx, runID)
 	require.NoError(t, err)
 
-	// Subscribe-then-publish to avoid the race.
-	time.Sleep(100 * time.Millisecond)
+	// SubscribeCancel XREADs from "0" (the stream's start), so a cancel issued
+	// before or after the call is delivered — the Stream is durable. Ordering
+	// still requires publish after subscribe so the goroutine is running.
 	require.NoError(t, pub.PublishCancel(ctx, runID))
 
 	select {

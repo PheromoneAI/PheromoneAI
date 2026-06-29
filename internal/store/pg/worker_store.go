@@ -74,6 +74,28 @@ func (s *WorkerStore) CancelRunningRun(ctx context.Context, runID string) error 
 	return err
 }
 
+// ListInterruptedRunsByWorker returns the run_ids this worker owns that are
+// currently 'interrupted' (cancel requested, not yet acknowledged). The
+// heartbeat goroutine polls this each tick as the cancel fallback channel: any
+// run here has its local ctx cancelled via the CancelRegistry. The sqlc query
+// takes worker_id as *string (nullable column).
+func (s *WorkerStore) ListInterruptedRunsByWorker(ctx context.Context, workerID string) ([]string, error) {
+	wid := workerID
+	return s.q.ListInterruptedRunsByWorker(ctx, &wid)
+}
+
+// MarkRunFinalState moves an 'interrupted' run to its cancel terminal state
+// (cancelled for interrupt, failed for rollback). The status='interrupted' guard
+// means a row that raced to another terminal status is a 0-row no-op. Returns
+// rows affected.
+func (s *WorkerStore) MarkRunFinalState(ctx context.Context, runID, status string, errorMessage *string) (int64, error) {
+	return s.q.MarkRunFinalState(ctx, gen.MarkRunFinalStateParams{
+		RunID:        runID,
+		Status:       status,
+		ErrorMessage: errorMessage,
+	})
+}
+
 // BatchInsertRunEvents flushes a run's event stream to run_events via pgx
 // CopyFrom (one binary COPY, fastest path for bulk insert). Each row carries
 // run_id/thread_id/event_type/payload; seq is a separate column for the

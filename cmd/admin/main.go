@@ -124,16 +124,29 @@ func main() {
 		os.Exit(1)
 	}
 	defer func() { _ = subscriber.Close() }()
+	// Publisher for the internal cancel endpoint (PublishCancel XADDs the cancel
+	// signal to run:{rid}:cancel). The event stream is published by the Worker.
+	publisher, err := streambridge.NewPublisher(stores.Redis, publisherOptions(res.Cfg))
+	if err != nil {
+		slog.Error("open streambridge publisher", "error", err)
+		os.Exit(1)
+	}
+	defer func() { _ = publisher.Close() }()
 	runStore := pg.NewRunStore(stores.PG.Pool)
 	sandboxHandler := extapi.NewHandler(runStore, run.NewCreator(runStore), extapi.HandlerConfig{
 		Subscriber:   subscriber,
+		CancelStore:  runStore,
+		Publisher:    publisher,
 		RBACStore:    rbacStore,
 		WaitTimeout:  time.Duration(res.Cfg.Gateway.SSE.WaitTimeoutSeconds) * time.Second,
 		HeartbeatGap: time.Duration(res.Cfg.Gateway.SSE.HeartbeatIntervalSeconds) * time.Second,
 	})
 
 	deps := httpserver.Deps{PG: stores.PG, Redis: stores.Redis}
-	mount := func(_ *httpserver.Server, g *gin.RouterGroup) {
+	mount := func(srv *httpserver.Server, g *gin.RouterGroup) {
+		// Register the cancel metrics on the server's registry (owned by the
+		// server, constructed after the handler).
+		sandboxHandler.SetCancelRegistry(srv.Registry())
 		// Public auth endpoints (login entry points + logout). These MUST NOT
 		// sit behind the JWT middleware — they are the authentication entry.
 		authHandler.Routes(g)
@@ -148,9 +161,10 @@ func main() {
 		agentHandler.Register(protected)
 		credHandler.Register(protected)
 		// Sandbox + join mount on the JWT group; sandbox is guarded by
-		// RequireAgentRole(admin,write), join does its own inline RBAC.
+		// RequireAgentRole(admin,write), join + cancel do their own inline RBAC.
 		sandboxHandler.RegisterSandbox(protected, rbacMW)
 		sandboxHandler.RegisterJoin(protected)
+		sandboxHandler.RegisterCancel(protected)
 	}
 
 	srv := httpserver.New(httpserver.Admin, res.Cfg.HTTP.Admin, res.Cfg.App.Env, deps, mount)

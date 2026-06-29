@@ -51,13 +51,27 @@ func main() {
 	}
 	defer func() { _ = subscriber.Close() }()
 
+	// StreamBridge Publisher: the gateway uses it solely for PublishCancel —
+	// XADDing the cancel signal to run:{rid}:cancel so the Worker's watchCancel
+	// (XREAD) picks it up. The event stream itself is published by the Worker.
+	publisher, err := streambridge.NewPublisher(stores.Redis, publisherOptions(res.Cfg))
+	if err != nil {
+		slog.Error("open streambridge publisher", "error", err)
+		os.Exit(1)
+	}
+	defer func() { _ = publisher.Close() }()
+
 	// External run API (/api/v1/agents/:id/runs/*). The Authenticator middleware
 	// guards the routes; the handler writes pending run rows and forwards the
 	// Worker's execution events over SSE (stream) or returns on the end event
-	// (wait). The Subscriber drains the Redis Stream the Worker publishes to.
+	// (wait). The Subscriber drains the Redis Stream the Worker publishes to;
+	// the Publisher carries the cancel signal. CancelStore is the RunStore
+	// (it implements both run.Store and run.CancelStore).
 	runStore := pg.NewRunStore(stores.PG.Pool)
 	externalAPIHandler := handler.NewHandler(runStore, run.NewCreator(runStore), handler.HandlerConfig{
 		Subscriber:   subscriber,
+		CancelStore:  runStore,
+		Publisher:    publisher,
 		WaitTimeout:  time.Duration(res.Cfg.Gateway.SSE.WaitTimeoutSeconds) * time.Second,
 		HeartbeatGap: time.Duration(res.Cfg.Gateway.SSE.HeartbeatIntervalSeconds) * time.Second,
 	})
@@ -66,7 +80,10 @@ func main() {
 	defer stop()
 
 	deps := httpserver.Deps{PG: stores.PG, Redis: stores.Redis}
-	mount := func(_ *httpserver.Server, g *gin.RouterGroup) {
+	mount := func(srv *httpserver.Server, g *gin.RouterGroup) {
+		// Register the cancel metrics on the server's registry (the registry is
+		// owned by the server, constructed after the handler).
+		externalAPIHandler.SetCancelRegistry(srv.Registry())
 		externalAPIHandler.Register(g, authenticator.AuthMiddleware())
 	}
 	srv := httpserver.New(httpserver.Gateway, res.Cfg.HTTP.Gateway, res.Cfg.App.Env, deps, mount)

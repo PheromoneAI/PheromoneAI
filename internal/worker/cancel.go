@@ -17,20 +17,23 @@ type CancelSubscriber interface {
 // builds one per Execute call, runs Watch in a goroutine, and calls Stop when
 // the run ends (normal or otherwise) to release the subscription goroutine.
 type CancelMonitor struct {
-	sub    CancelSubscriber
-	runID  string
-	logger *slog.Logger
+	sub     CancelSubscriber
+	runID   string
+	metrics *Metrics
+	logger  *slog.Logger
 }
 
-// NewCancelMonitor builds a CancelMonitor for one run.
-func NewCancelMonitor(sub CancelSubscriber, runID string) *CancelMonitor {
-	return &CancelMonitor{sub: sub, runID: runID, logger: slog.Default()}
+// NewCancelMonitor builds a CancelMonitor for one run. metrics may be nil.
+func NewCancelMonitor(sub CancelSubscriber, runID string, metrics *Metrics) *CancelMonitor {
+	return &CancelMonitor{sub: sub, runID: runID, metrics: metrics, logger: slog.Default()}
 }
 
 // Watch subscribes to the cancel channel and, on signal, invokes cancel to stop
-// the local context (which the eino runner observes). It returns when ctx is
-// cancelled (run ended) OR a cancel signal arrives (after calling cancel). The
-// caller runs this in a goroutine and defers cancel + a Wait/Stop.
+// the local context (which the eino runner observes) and records the
+// cancel_via_stream metric (the main XREAD channel delivered the signal). It
+// returns when ctx is cancelled (run ended) OR a cancel signal arrives (after
+// calling cancel). The caller runs this in a goroutine and defers cancel + a
+// Wait/Stop.
 //
 // SubscribeCancel is best-effort: if it errors (Redis down), the monitor gives
 // up gracefully — the run still executes, it just cannot be cancelled mid-flight
@@ -48,6 +51,7 @@ func (m *CancelMonitor) Watch(ctx context.Context, cancel context.CancelFunc) {
 		// Run ended (success/fail/timeout) — nothing to cancel.
 	case <-ch:
 		m.logger.Info("cancel_received", "run_id", m.runID)
+		m.metrics.CancelViaStream()
 		cancel()
 	}
 }

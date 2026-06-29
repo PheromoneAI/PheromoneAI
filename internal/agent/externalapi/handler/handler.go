@@ -49,9 +49,20 @@ type Handler struct {
 	creator    *run.Creator
 	store      run.Store
 	subscriber streambridge.Subscriber
-	// rbacStore resolves agent :name → id for the sandbox/join endpoints (admin
-	// JWT domain) and backs the join RBAC check. nil on the gateway (external
-	// routes use :id from the Authenticator, never :name).
+	// cancelStore writes the interrupted status + ownership check for the cancel
+	// endpoints (run.CancelStore; RunStore implements both Store and CancelStore).
+	cancelStore run.CancelStore
+	// publisher XADDs the cancel signal to run:{rid}:cancel so the Worker's
+	// watchCancel goroutine (XREAD) picks it up. The gateway/admin are otherwise
+	// subscribers; this Publisher is used solely for PublishCancel.
+	publisher streambridge.Publisher
+	// cancelMetrics records cancel_received_total{source}; nil until the cmd
+	// main injects it via SetCancelMetrics (the registry is owned by the server,
+	// which is constructed after the handler).
+	cancelMetrics *cancelMetrics
+	// rbacStore resolves agent :name → id for the sandbox/join/cancel endpoints
+	// (admin JWT domain) and backs the join/cancel inline RBAC check. nil on the
+	// gateway (external routes use :id from the Authenticator, never :name).
 	rbacStore    rbac.Store
 	waitTimeout  time.Duration
 	heartbeatGap time.Duration
@@ -64,8 +75,16 @@ type HandlerConfig struct {
 	// real events; when nil the handler still creates runs but stream/wait cannot
 	// serve live events (gateway main always wires one).
 	Subscriber streambridge.Subscriber
+	// CancelStore writes the interrupted status + ownership check for the cancel
+	// endpoints. Required for cancel to function; nil disables cancel (the
+	// gateway/admin mains always wire the RunStore, which implements CancelStore).
+	CancelStore run.CancelStore
+	// Publisher XADDs the cancel signal to the cancel Stream. Required for the
+	// cancel endpoints; the gateway/admin mains wire a streambridge Publisher
+	// (used solely for PublishCancel).
+	Publisher streambridge.Publisher
 	// RBACStore resolves agent :name for the sandbox endpoint + backs the join
-	// RBAC check (admin only). nil on the gateway.
+	// / cancel inline RBAC check (admin only). nil on the gateway.
 	RBACStore rbac.Store
 	// WaitTimeout defaults to DefaultWaitTimeout (5m).
 	WaitTimeout time.Duration
@@ -83,6 +102,8 @@ func NewHandler(store run.Store, creator *run.Creator, cfg HandlerConfig) *Handl
 		creator:      creator,
 		store:        store,
 		subscriber:   cfg.Subscriber,
+		cancelStore:  cfg.CancelStore,
+		publisher:    cfg.Publisher,
 		rbacStore:    cfg.RBACStore,
 		waitTimeout:  cfg.WaitTimeout,
 		heartbeatGap: cfg.HeartbeatGap,
@@ -112,6 +133,7 @@ func (h *Handler) Register(g *gin.RouterGroup, auth gin.HandlerFunc) {
 	runs.POST("/stream", h.RunStream)
 	runs.POST("/wait", h.RunWait)
 	runs.GET("/:run_id", h.GetRun)
+	runs.POST("/:run_id/cancel", h.CancelExternal)
 }
 
 // --- helpers -------------------------------------------------------------

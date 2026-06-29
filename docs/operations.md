@@ -575,6 +575,25 @@ FetchAndLock 抢到 run
 
 **无 `agent_id`/`run_id` 标签**（高基数会爆 Prometheus）。
 
+### Cancel 通道指标与告警
+
+cancel 采用双通道（Redis Stream 主 + 心跳兜底），健康度靠以下指标诊断：
+
+| 指标 | 类型 | 含义 |
+|------|------|------|
+| `cancel_received_total{source}` | Counter | 收到的 cancel 请求总数（source ∈ `web`/`api`），gateway/admin 各自暴露 |
+| `cancel_via_stream_total` | Counter | 主通道（XREAD）触发的 cancel 数，worker 暴露 |
+| `cancel_via_heartbeat_total` | Counter | 兜底通道（心跳扫描 `interrupted` runs）触发的 cancel 数，worker 暴露 |
+
+**告警阈值**（规则由 `add-monitoring-and-helm` 落地）：
+
+| 条件 | 持续 | 级别 | 含义 |
+|------|------|------|------|
+| `cancel_via_heartbeat_total / cancel_received_total > 0.10` | 5min | P2 | Stream 主通道异常（Redis 抖动 / watchCancel 未及时启动），过多 cancel 落到兜底 |
+| `cancel_via_heartbeat_total / cancel_received_total > 0.30` | 5min | P1 | Redis 严重异常，主通道基本失效 |
+
+正常情况下兜底比例应 < 5%（兜底只在主通道漏信号时触发，幂等不重复 cancel）。
+
 ### 故障排查
 
 | 现象 | 排查 |
@@ -582,5 +601,5 @@ FetchAndLock 抢到 run
 | run 卡 running 不终态 | 查 `runs.worker_id`/`last_heartbeat_time`；心跳超时被 cronjob 重置（Phase 10）；`/metrics` 看 `worker_concurrency_in_use` 是否打满 |
 | run 一直 failed `model_unavailable` | model API key 解密失败 → 查 `AGENTMESH_CRYPTO_ENCRYPTION_KEY` 一致性；provider 未注册 → 查 `RegisterAllBuiltinEinoProviders` |
 | 事件不到 SSE 客户端 | 查 Redis Stream `XLEN run:{id}:stream`；`run:{id}:status` 是否 "ended"；Gateway Subscriber 重连日志 |
-| cancel 不生效 | 查 `run:{id}:cancel` channel 是否有订阅者（Pub/Sub 不缓冲，订阅未建立时发出会丢） |
+| cancel 不生效 | 查 `run:{id}:cancel` Stream（`XLEN run:{id}:cancel`，应有 1 条 `action=interrupt`）；Worker watchCancel XREAD 日志 `cancel_received`；兜底通道查 `cancel_via_heartbeat_total` 是否在涨（涨说明主通道漏了）；run 是否已 `interrupted` 但 Worker 未消费（Worker 崩溃 → cronjob 重置） |
 | Worker 退出码非 0 | `pg.Open`/`streambridge.NewPublisher` 启动校验失败 → exit 1；pool 致命错误 → stop() 触发 shutdown |

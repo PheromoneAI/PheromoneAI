@@ -12,6 +12,7 @@ import (
 	"github.com/cloudwego/eino/schema"
 
 	"github.com/agentmesh/agentmesh/internal/agent"
+	"github.com/agentmesh/agentmesh/internal/agent/run"
 	"github.com/agentmesh/agentmesh/internal/model"
 	"github.com/agentmesh/agentmesh/internal/plugin"
 )
@@ -227,6 +228,86 @@ func TestRunner_Cancel(t *testing.T) {
 	}
 	if store.cancelOf["r5"] == 0 {
 		t.Fatal("CancelRunningRun not called on cancel")
+	}
+}
+
+// mustMetadata builds a runs.metadata_json payload with the given abort_action.
+func mustMetadata(action string) []byte {
+	b, _ := json.Marshal(map[string]string{"abort_action": action})
+	return b
+}
+
+// Scenario: a cancel with abort_action=interrupt (the gateway's
+// MarkRunInterrupted wrote it) ends as 'cancelled' via MarkRunFinalState — NOT
+// the status='running' UpdateRunStatus path (the row is already 'interrupted').
+func TestRunner_CancelWithAbortActionInterrupt(t *testing.T) {
+	ag := agent.AgentRow{AgentID: "a6", Status: agent.StatusPublished, ModelName: "tm-1"}
+	ags := &fakeAgentStore{agents: map[string]agent.AgentRow{"a6": ag}}
+	pub := &fakePublisher{}
+	store := newFakeStore()
+	sub := &fakeCancelSub{ch: make(chan struct{}, 1)}
+	r := NewRunner(ags, &fakeModelLoader{provider: "openai"}, &fakePluginLoader{}, pub, sub, nil, store, nil, DefaultRunnerConfig())
+	started := make(chan struct{})
+	r.agentBuilder = func(_ context.Context, _ agent.AgentRow, _ model.EinoChatModel, _ []tool.BaseTool) (adkAgent, error) {
+		return &cancelBlockAgent{started: started}, nil
+	}
+	go func() {
+		<-started
+		sub.ch <- struct{}{}
+	}()
+	_ = r.Execute(context.Background(), Run{
+		RunID: "r6", ThreadID: "t6", AgentID: "a6",
+		Input: mustInput("hi"), MetadataJSON: mustMetadata(run.ActionInterrupt),
+	})
+
+	// MarkRunFinalState(cancelled) called; UpdateRunStatus NOT called (the row is
+	// already 'interrupted', not 'running').
+	fs, ok := store.finalStates["r6"]
+	if !ok {
+		t.Fatal("MarkRunFinalState not called for interrupt cancel")
+	}
+	if fs.status != string(StatusCancelled) {
+		t.Errorf("finalState.status = %q, want cancelled", fs.status)
+	}
+	if fs.errMsg != nil {
+		t.Errorf("finalState.errMsg = %v, want nil (interrupt has no error)", *fs.errMsg)
+	}
+	if len(store.updates) != 0 {
+		t.Errorf("UpdateRunStatus called %d times for interrupt cancel, want 0 (use MarkRunFinalState)", len(store.updates))
+	}
+}
+
+// Scenario: a cancel with abort_action=rollback ends as 'failed' with the
+// rollback placeholder message (eino rollback API not yet available).
+func TestRunner_CancelWithAbortActionRollback(t *testing.T) {
+	ag := agent.AgentRow{AgentID: "a7", Status: agent.StatusPublished, ModelName: "tm-1"}
+	ags := &fakeAgentStore{agents: map[string]agent.AgentRow{"a7": ag}}
+	pub := &fakePublisher{}
+	store := newFakeStore()
+	sub := &fakeCancelSub{ch: make(chan struct{}, 1)}
+	r := NewRunner(ags, &fakeModelLoader{provider: "openai"}, &fakePluginLoader{}, pub, sub, nil, store, nil, DefaultRunnerConfig())
+	started := make(chan struct{})
+	r.agentBuilder = func(_ context.Context, _ agent.AgentRow, _ model.EinoChatModel, _ []tool.BaseTool) (adkAgent, error) {
+		return &cancelBlockAgent{started: started}, nil
+	}
+	go func() {
+		<-started
+		sub.ch <- struct{}{}
+	}()
+	_ = r.Execute(context.Background(), Run{
+		RunID: "r7", ThreadID: "t7", AgentID: "a7",
+		Input: mustInput("hi"), MetadataJSON: mustMetadata(run.ActionRollback),
+	})
+
+	fs, ok := store.finalStates["r7"]
+	if !ok {
+		t.Fatal("MarkRunFinalState not called for rollback cancel")
+	}
+	if fs.status != string(StatusFailed) {
+		t.Errorf("finalState.status = %q, want failed", fs.status)
+	}
+	if fs.errMsg == nil || *fs.errMsg != rollbackPlaceholderMsg {
+		t.Errorf("finalState.errMsg = %v, want %q", fs.errMsg, rollbackPlaceholderMsg)
 	}
 }
 
