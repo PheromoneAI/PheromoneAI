@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 // testEncryptionKey is base64(32 zero bytes) — a valid-format AES-256 key used
@@ -33,6 +34,17 @@ func validBase() *Config {
 		Redis:  RedisConfig{URL: "redis://localhost:6379/0"},
 		Crypto: CryptoConfig{EncryptionKey: testEncryptionKey},
 		JWT:    JWTConfig{Secret: testJWTSecret, Issuer: "agentmesh", Audience: "agentmesh-web"},
+		Auth: AuthConfig{
+			OIDC: OIDCConfig{
+				Provider:     "github",
+				ClientID:     "test-client-id",
+				ClientSecret: "test-client-secret",
+				RedirectURL:  "http://localhost:8080/api/auth/callback",
+			},
+			StateCookieName:      "_oidc_state",
+			StateTTL:             5 * time.Minute,
+			PostLoginRedirectURL: "/auth/success",
+		},
 	}
 }
 
@@ -433,5 +445,60 @@ func TestValidate_DevAllowsPlaceholderSecrets(t *testing.T) {
 
 	if err := Validate(cfg, ComponentAdmin); err != nil {
 		t.Fatalf("dev should allow placeholder jwt.secret, got: %v", err)
+	}
+}
+
+// Scenario: admin 缺 OIDC client_id → oidc_not_configured。
+func TestValidate_AdminRequiresOIDC(t *testing.T) {
+	cases := []struct {
+		name  string
+		field string
+		mut   func(*Config)
+	}{
+		{"client_id", "auth.oidc.client_id", func(c *Config) { c.Auth.OIDC.ClientID = "" }},
+		{"client_secret", "auth.oidc.client_secret", func(c *Config) { c.Auth.OIDC.ClientSecret = "" }},
+		{"redirect_url", "auth.oidc.redirect_url", func(c *Config) { c.Auth.OIDC.RedirectURL = "" }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := validBase()
+			tc.mut(cfg)
+			err := Validate(cfg, ComponentAdmin)
+			if err == nil {
+				t.Fatalf("expected oidc_not_configured for missing %s, got nil", tc.field)
+			}
+			if !errors.Is(err, ErrOIDCNotConfigured) {
+				t.Errorf("error should wrap ErrOIDCNotConfigured, got: %v", err)
+			}
+			if !strings.Contains(err.Error(), tc.field) {
+				t.Errorf("error %q should mention %s", err.Error(), tc.field)
+			}
+		})
+	}
+}
+
+// Scenario: 非 admin 组件不强制 OIDC（gateway/worker/cronjobs 无 OIDC 也能过）。
+func TestValidate_NonAdminDoesNotRequireOIDC(t *testing.T) {
+	for _, c := range []Component{ComponentGateway, ComponentWorker, ComponentCronjobs} {
+		cfg := validBase()
+		cfg.Auth.OIDC = OIDCConfig{} // 完全清空
+		if err := Validate(cfg, c); err != nil {
+			t.Errorf("component %s should not require OIDC, got: %v", c, err)
+		}
+	}
+}
+
+// Scenario: OIDC 半配置（client_id 有但 secret/redirect 缺）→ 失败。
+func TestValidate_HalfConfiguredOIDCFails(t *testing.T) {
+	cfg := validBase()
+	cfg.Auth.OIDC.ClientSecret = "" // client_id 还在，secret 缺
+
+	// 即使是非 admin 组件，半配置也应被拒（防 typo）
+	err := Validate(cfg, ComponentGateway)
+	if err == nil {
+		t.Fatal("half-configured OIDC should fail even for non-admin, got nil")
+	}
+	if !strings.Contains(err.Error(), "client_secret") {
+		t.Errorf("error %q should mention client_secret", err.Error())
 	}
 }

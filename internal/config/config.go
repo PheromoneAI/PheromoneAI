@@ -26,7 +26,7 @@ const (
 
 // Config is the root configuration structure. Sub-structs gain fields as the
 // proposals that own them land (HTTP → bootstrap-http-server, Database/Redis →
-// bootstrap-postgres-and-redis, Crypto/JWT → crypto-jwt).
+// bootstrap-postgres-and-redis, Crypto/JWT → crypto-jwt, Auth → oidc-github-login).
 type Config struct {
 	App      AppConfig      `mapstructure:"app"`
 	HTTP     HTTPConfig     `mapstructure:"http"`
@@ -36,6 +36,29 @@ type Config struct {
 	Logging  LoggingConfig  `mapstructure:"logging"`
 	Crypto   CryptoConfig   `mapstructure:"crypto"`
 	JWT      JWTConfig      `mapstructure:"jwt"`
+	Auth     AuthConfig     `mapstructure:"auth"`
+}
+
+// AuthConfig drives GitHub OIDC login. OIDC secrets (ClientSecret) are env-only;
+// the rest has safe defaults. BootstrapAdminSubject is the deployer's GitHub
+// user id (as a string) that, on first login, binds onto the seeded u_admin.
+type AuthConfig struct {
+	OIDC                  OIDCConfig    `mapstructure:"oidc"`
+	StateCookieName       string        `mapstructure:"state_cookie_name"`       // "_oidc_state"
+	StateTTL              time.Duration `mapstructure:"state_ttl"`               // 5m
+	PostLoginRedirectURL  string        `mapstructure:"post_login_redirect_url"` // /auth/success
+	BootstrapAdminSubject string        `mapstructure:"bootstrap_admin_github_subject"`
+}
+
+// OIDCConfig holds the GitHub OAuth2 client parameters. ClientSecret MUST be
+// injected via env vars; the redirect_url must match the GitHub OAuth App config
+// exactly (see design.md "redirect_url 白名单").
+type OIDCConfig struct {
+	Provider     string   `mapstructure:"provider"` // "github"
+	ClientID     string   `mapstructure:"client_id"`
+	ClientSecret string   `mapstructure:"client_secret"` // secret: env-only
+	RedirectURL  string   `mapstructure:"redirect_url"`
+	Scopes       []string `mapstructure:"scopes"` // ["read:user","user:email"]
 }
 
 // CryptoConfig holds the AES-256-GCM master key for encrypting business secrets

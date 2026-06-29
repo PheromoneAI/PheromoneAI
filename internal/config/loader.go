@@ -78,6 +78,12 @@ var envBoundKeys = []string{
 	"jwt.issuer",
 	"jwt.audience",
 	"jwt.access_ttl",
+	"auth.oidc.provider",
+	"auth.oidc.client_id",
+	"auth.oidc.client_secret",
+	"auth.oidc.redirect_url",
+	"auth.post_login_redirect_url",
+	"auth.bootstrap_admin_github_subject",
 }
 
 // ErrSecretMissing signals that a secret field required by the active component
@@ -331,6 +337,16 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("jwt.issuer", "agentmesh")
 	v.SetDefault("jwt.audience", "agentmesh-web")
 	v.SetDefault("jwt.access_ttl", 24*time.Hour)
+
+	// Auth (GitHub OIDC) defaults. ClientID/ClientSecret/RedirectURL are NOT
+	// defaulted: they come from env vars (admin-only) and Validate enforces
+	// presence for component=admin. State cookie + post-login redirect have
+	// safe defaults; BootstrapAdminSubject is optional (only the deployer sets it).
+	v.SetDefault("auth.oidc.provider", "github")
+	v.SetDefault("auth.oidc.scopes", []string{"read:user", "user:email"})
+	v.SetDefault("auth.state_cookie_name", "_oidc_state")
+	v.SetDefault("auth.state_ttl", 5*time.Minute)
+	v.SetDefault("auth.post_login_redirect_url", "/auth/success")
 }
 
 // setHTTPInstanceDefaults applies the shared timeout/size defaults to one HTTP
@@ -370,6 +386,9 @@ func Validate(cfg *Config, component Component) error {
 		return err
 	}
 	if err := validateCrypto(cfg); err != nil {
+		return err
+	}
+	if err := validateAuth(cfg, component); err != nil {
 		return err
 	}
 
@@ -429,7 +448,8 @@ func validateComponent(cfg *Config, component Component) error {
 		if cfg.HTTP.Admin.Addr == "" {
 			return errors.New("http.admin.addr must be set for component=admin")
 		}
-		// admin signs JWTs (OIDC login) AND encrypts business secrets.
+		// admin signs JWTs (OIDC login) AND encrypts business secrets. OIDC
+		// presence is enforced by validateAuth (admin is the only OIDC consumer).
 		if err := requireCryptoSecrets(cfg, requireJWT|requireEncryption); err != nil {
 			return err
 		}
@@ -533,6 +553,55 @@ const (
 	jwtSecretMinLen = 32
 	aesKeyLen       = 32 // AES-256 key length in bytes
 )
+
+// ErrOIDCNotConfigured signals that admin started without GitHub OIDC config.
+var ErrOIDCNotConfigured = errors.New("oidc_not_configured")
+
+// requireOIDC enforces that admin has the GitHub OAuth2 client parameters. Only
+// admin consumes OIDC (it is the login entry point); other components skip this.
+func requireOIDC(cfg *Config) error {
+	missing := []string{}
+	if cfg.Auth.OIDC.ClientID == "" {
+		missing = append(missing, "auth.oidc.client_id")
+	}
+	if cfg.Auth.OIDC.ClientSecret == "" {
+		missing = append(missing, "auth.oidc.client_secret")
+	}
+	if cfg.Auth.OIDC.RedirectURL == "" {
+		missing = append(missing, "auth.oidc.redirect_url")
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("%w: missing %s for component=admin", ErrOIDCNotConfigured, strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+// validateAuth checks OIDC config coherence for any component that provides it.
+// Presence is enforced per-component by requireOIDC (admin only); here we only
+// reject a half-configured OIDC block (client_id set but secret/redirect empty)
+// on non-admin components so a typo fails fast. Admin skips this check so that
+// a missing field surfaces as ErrOIDCNotConfigured (via requireOIDC) rather than
+// a generic coherence error.
+func validateAuth(cfg *Config, component Component) error {
+	if component == ComponentAdmin {
+		return requireOIDC(cfg)
+	}
+	oidc := cfg.Auth.OIDC
+	hasClientID := oidc.ClientID != ""
+	hasSecret := oidc.ClientSecret != ""
+	hasRedirect := oidc.RedirectURL != ""
+	if hasClientID && (!hasSecret || !hasRedirect) {
+		var missing []string
+		if !hasSecret {
+			missing = append(missing, "auth.oidc.client_secret")
+		}
+		if !hasRedirect {
+			missing = append(missing, "auth.oidc.redirect_url")
+		}
+		return fmt.Errorf("auth.oidc.client_id set but %s missing", strings.Join(missing, ", "))
+	}
+	return nil
+}
 
 // validSSLModes is the set of accepted database.sslmode values. The empty
 // string is allowed (pgx defaults to prefer); only an explicit unknown value is

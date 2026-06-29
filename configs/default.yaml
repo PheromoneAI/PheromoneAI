@@ -87,3 +87,15 @@ crypto:
   # encryption_key: env-only (AGENTMESH_CRYPTO_ENCRYPTION_KEY)
   # base64(32 bytes) AES-256-GCM master key for model API keys / agent SK /
   # share-link passwords. Generate with: openssl rand -base64 32
+
+auth:
+  oidc:
+    provider: github
+    scopes: [read:user, user:email]
+    # client_id / client_secret / redirect_url: env-only (AGENTMESH_AUTH_OIDC_*)
+    # required for component=admin. redirect_url must match the GitHub OAuth App.
+  state_cookie_name: _oidc_state
+  state_ttl: 5m
+  post_login_redirect_url: /auth/success
+  # bootstrap_admin_github_subject: env-only — deployer's GitHub user id (string)
+  # that binds onto the seeded u_admin on first login.

@@ -139,6 +139,22 @@ export AGENTMESH_CRYPTO_ENCRYPTION_KEY="$(openssl rand -base64 32)" # base64(32 
 
 `AGENTMESH_CRYPTO_ENCRYPTION_KEY` 必须 base64 解码后恰好 32 字节，否则启动报 `bad_encryption_key`；`AGENTMESH_JWT_SECRET` 少于 32 字符报 `weak_jwt_secret`。dev 环境允许占位符，生产环境（`app.env=production`）禁止占位符（`weak_crypto_secret`）。
 
+#### 配置 GitHub OAuth App（本地开发）
+
+admin 启动还需要 GitHub OAuth 凭证（admin 是唯一 OIDC consumer）：
+
+1. GitHub → `Settings → Developer settings → OAuth Apps → New OAuth App`。
+2. **Authorization callback URL** 填 `http://localhost:8080/api/auth/callback`（GitHub 允许 localhost 具体端口，不支持通配）。
+3. 拿到 Client ID / Client Secret，export：
+   ```bash
+   export AGENTMESH_AUTH_OIDC_CLIENT_ID="<client id>"
+   export AGENTMESH_AUTH_OIDC_CLIENT_SECRET="<client secret>"
+   export AGENTMESH_AUTH_OIDC_REDIRECT_URL="http://localhost:8080/api/auth/callback"
+   ```
+4. （可选）首次部署绑 Admin：`export AGENTMESH_AUTH_BOOTSTRAP_ADMIN_GITHUB_SUBJECT="<你的 GitHub 数字 id>"`，首次登录会绑到 seed 的 `u_admin`。
+
+如果需要公网回调地址调试，用 `ngrok http 8080` 把本地映射到公网域名，再把回调 URL 改为 ngrok 域名。
+
 ### 本地起 PG / Redis
 
 仓库根提供 `docker-compose.yml`，一键起 PostgreSQL 16（含 pgvector）+ Redis 7：

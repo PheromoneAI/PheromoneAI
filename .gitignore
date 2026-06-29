@@ -1,6 +1,10 @@
 # Binaries
 bin/
 dist/
+/admin
+/gateway
+/worker
+/cronjobs
 
 # Test / coverage
 coverage.out

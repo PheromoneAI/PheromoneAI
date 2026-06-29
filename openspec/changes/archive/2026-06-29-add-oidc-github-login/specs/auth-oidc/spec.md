@@ -82,34 +82,6 @@
 - **AND** INSERT users (user_id, display_name=github.name 或 github.login, avatar_url=github.avatar_url, is_platform_admin=false)
 - **AND** INSERT user_identities (user_id, provider='github', subject=github_id_str, display_name=github.login)
 
-### Requirement: JWT 鉴权中间件
-
-系统 SHALL 提供 `AuthMiddleware`，从 `Authorization: Bearer` 头解析 JWT，校验通过后注入 user_id 和 is_platform_admin 到 gin context。
-
-#### Scenario: 合法 token 放行
-
-- **WHEN** 请求带 `Authorization: Bearer <valid-jwt>`
-- **THEN** 中间件 Parse 成功
-- **AND** `c.Set("user_id", claims.UserID)`
-- **AND** 查 users.is_platform_admin（带 60s 内存 cache）并 `c.Set("is_platform_admin", flag)`
-- **AND** 调 `c.Next()`
-
-#### Scenario: 缺失 Authorization 头
-
-- **WHEN** 请求未带 `Authorization`
-- **THEN** 中间件返回 401 `unauthorized`
-- **AND** 调 `c.Abort()`
-
-#### Scenario: 过期 token
-
-- **WHEN** JWT exp 已过
-- **THEN** 返回 401 `token_expired`
-
-#### Scenario: 签名错误
-
-- **WHEN** JWT 签名无法用 `cfg.Crypto.JWTSecret` 校验
-- **THEN** 返回 401 `token_invalid`
-
 ### Requirement: 当前用户端点
 
 系统 SHALL 提供 `GET /api/auth/me` 返回当前登录用户信息（不含敏感字段）。
@@ -159,3 +131,33 @@
 - **WHEN** OIDC 启用但 ClientID/Secret/RedirectURL 任一为空
 - **THEN** Validate 返回 error
 - **AND** 进程 exit(2)
+
+## MODIFIED Requirements
+
+### Requirement: JWT 鉴权中间件
+
+系统 SHALL 提供 `AuthMiddleware`，从 `Authorization: Bearer` 头解析 JWT，校验通过后注入 user_id 和 is_platform_admin 到 gin context。
+
+#### Scenario: 合法 token 放行
+
+- **WHEN** 请求带 `Authorization: Bearer <valid-jwt>`
+- **THEN** 中间件 Parse 成功
+- **AND** `c.Set("user_id", claims.UserID)`
+- **AND** 查 users.is_platform_admin（带 60s 内存 cache）并 `c.Set("is_platform_admin", flag)`
+- **AND** 调 `c.Next()`
+
+#### Scenario: 缺失 Authorization 头
+
+- **WHEN** 请求未带 `Authorization`
+- **THEN** 中间件返回 401 `unauthorized`
+- **AND** 调 `c.Abort()`
+
+#### Scenario: 过期 token
+
+- **WHEN** JWT exp 已过
+- **THEN** 返回 401 `token_invalid`
+
+#### Scenario: 签名错误
+
+- **WHEN** JWT 签名无法用 `cfg.Crypto.JWTSecret` 校验
+- **THEN** 返回 401 `token_invalid`

@@ -113,7 +113,7 @@ func TestOpen_PgvectorMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open (pre-drop): %v", err)
 	}
-	_, err = c.Pool.Exec(ctx, `DROP EXTENSION IF EXISTS vector`)
+	_, err = c.Pool.Exec(ctx, `DROP EXTENSION IF EXISTS vector CASCADE`)
 	c.Close()
 	if err != nil {
 		t.Fatalf("drop extension: %v", err)

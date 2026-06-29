@@ -62,11 +62,44 @@ K8s 部署通过 `valueFrom.secretKeyRef` 从 Secret 注入。两套密钥刻意
 | `AGENTMESH_CRYPTO_ENCRYPTION_KEY` | `openssl rand -base64 32` | base64 解码后必须 = 32 字节，否则 `bad_encryption_key` |
 | `AGENTMESH_JWT_SECRET` | `openssl rand -base64 48` | 长度 >= 32 字符，否则 `weak_jwt_secret` |
 
+### GitHub OAuth App 配置
+
+agentmesh B 端登录用 GitHub OAuth2（admin 是唯一 OIDC consumer）。配置步骤：
+
+1. 在 GitHub 创建 OAuth App：`Settings → Developer settings → OAuth Apps → New OAuth App`。
+2. **Authorization callback URL** 必须与 `AGENTMESH_AUTH_OIDC_REDIRECT_URL` 完全一致：
+   - 生产：`https://agentmesh.example.com/api/auth/callback`
+   - 开发：`http://localhost:8080/api/auth/callback`（GitHub 允许 localhost 具体端口，不支持通配）
+3. 拿到 Client ID / Client Secret，通过 env 注入 admin：
+   ```
+   AGENTMESH_AUTH_OIDC_CLIENT_ID=<github client id>
+   AGENTMESH_AUTH_OIDC_CLIENT_SECRET=<github client secret>
+   AGENTMESH_AUTH_OIDC_REDIRECT_URL=http://localhost:8080/api/auth/callback
+   ```
+4. （可选）平台 Admin 首次绑定：把部署者自己的 GitHub user id（数字，可通过 `curl -H "Authorization: token <pat>" https://api.github.com/user` 获取 `.id`）填入：
+   ```
+   AGENTMESH_AUTH_BOOTSTRAP_ADMIN_GITHUB_SUBJECT=<your github numeric id>
+   ```
+   首次以此账号登录会绑定到 seed 的 `u_admin`（`is_platform_admin=true`）。一旦 `u_admin` 已绑定任何 identity，后续同 subject 登录按普通新用户处理（不重绑），防止 Admin 配置被滥用。
+
+### 登录流程
+
+`GET /api/auth/github/start` → 生成 state 写 `_oidc_state` cookie（HttpOnly/Secure/SameSite=Lax/5min）→ 302 到 GitHub 授权页 → 用户授权 → `GET /api/auth/callback?code=&state=` → 校验 state cookie == query state → 换 token → 调 `/user` → 绑定/创建用户 → 签 JWT（HS256，24h）→ 302 到 `post_login_redirect_url?token=<jwt>`。
+
+| 错误码 | HTTP | 触发条件 |
+|--------|:----:|---------|
+| `oidc_not_configured` | 500 | admin 启动期缺 OIDC 配置（实际启动期即 exit 2，不会到运行时） |
+| `state_mismatch` | 400 | cookie state 与 query state 不一致 |
+| `state_expired` | 400 | state cookie 缺失/过期 |
+| `oauth_exchange_failed` | 401 | GitHub 拒绝 code 交换 / `/user` 调用失败 |
+
+`GET /api/auth/me`（JWT 保护）返回当前用户 + 已绑 identity 列表；`POST /api/auth/logout` 返回 204（无状态 JWT，前端清 localStorage）。
+
 ### 各进程启动期必填项
 
 | 进程 | 缺则 exit 2 |
 |------|------------|
-| admin | `app.name` / `app.env` / `logging.level` / `logging.format` / `http.port` / `database.host` / `database.name` / `database.user` / `redis.url` / `jwt.secret` / `crypto.encryption_key` |
+| admin | `app.name` / `app.env` / `logging.level` / `logging.format` / `http.port` / `database.host` / `database.name` / `database.user` / `redis.url` / `jwt.secret` / `crypto.encryption_key` / `auth.oidc.client_id` / `auth.oidc.client_secret` / `auth.oidc.redirect_url` |
 | gateway | 同 admin（`jwt.secret` + `crypto.encryption_key`） |
 | worker | `app.name` / `app.env` / `logging.*` / `worker.concurrency` / `database.*` / `redis.url` / `crypto.encryption_key`（无需 `jwt.secret`，不在 JWT 域） |
 | cronjobs | `app.name` / `app.env` / `logging.*` / `database.*` / `redis.url`（无需 crypto 密钥） |
