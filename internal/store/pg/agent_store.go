@@ -288,6 +288,29 @@ func (s *AgentStore) UpdateStatus(ctx context.Context, agentID, status string) e
 	return s.q.UpdateAgentStatus(ctx, gen.UpdateAgentStatusParams{AgentID: agentID, Status: status})
 }
 
+// UpdateStatusTx is the transaction-scoped variant of UpdateStatus. It binds a
+// fresh *gen.Queries to tx so the status move commits/rolls back with the
+// caller's other writes (publish + first-publish credentials).
+func (s *AgentStore) UpdateStatusTx(ctx context.Context, tx pgx.Tx, agentID, status string) error {
+	return s.q.WithTx(tx).UpdateAgentStatus(ctx, gen.UpdateAgentStatusParams{AgentID: agentID, Status: status})
+}
+
+// RunInTx runs fn inside a single PostgreSQL transaction. The tx is handed to
+// fn so it can run multiple operations atomically; a non-nil return (or panic)
+// rolls back. Used by the publish handler to bind the status move with the
+// first-publish credential mint (spec: OnFirstPublish 事务集成).
+func (s *AgentStore) RunInTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 // SoftDelete tombstones the agent.
 func (s *AgentStore) SoftDelete(ctx context.Context, agentID string) error {
 	return s.q.SoftDeleteAgent(ctx, agentID)

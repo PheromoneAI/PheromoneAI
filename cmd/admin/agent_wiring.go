@@ -3,8 +3,9 @@ package main
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/agentmesh/agentmesh/internal/agent"
+	"github.com/agentmesh/agentmesh/internal/agent/credentials"
 	agenthandler "github.com/agentmesh/agentmesh/internal/agent/handler"
+	"github.com/agentmesh/agentmesh/internal/crypto"
 	"github.com/agentmesh/agentmesh/internal/plugin"
 	"github.com/agentmesh/agentmesh/internal/rbac"
 	"github.com/agentmesh/agentmesh/internal/store/pg"
@@ -28,11 +29,13 @@ func (pluginGroupLister) ListGroupNames() []string {
 // newAgentHandler wires the Agent handler: pg.AgentStore + shared rbac + the
 // plugin group lister (for PATCH tool_groups validation). The invalidator is
 // nil on admin (the worker owns the loader); the agent handler still publishes
-// cross-process invalidation via Redis so worker caches drop. creds is nil →
-// NoopCredentialsHook until add-agent-credentials lands.
-func newAgentHandler(pool *pgxpool.Pool, rbacMW *rbac.RBAC, rbacStore rbac.Store, rdb *redisstore.Client) *agenthandler.Handler {
+// cross-process invalidation via Redis so worker caches drop. creds is the real
+// credentials.Hook (mints AK/SK + default bearer inside the publish tx).
+func newAgentHandler(pool *pgxpool.Pool, rbacMW *rbac.RBAC, rbacStore rbac.Store, rdb *redisstore.Client, cipher *crypto.Cipher) *agenthandler.Handler {
 	agentStore := pg.NewAgentStore(pool)
-	return agenthandler.NewHandler(agentStore, rbacMW, rbacStore, nil, rdb, agent.NoopCredentialsHook, agenthandler.HandlerConfig{
+	credStore := pg.NewCredentialStore(pool, cipher)
+	credsHook := credentials.NewHook(credStore, cipher)
+	return agenthandler.NewHandler(agentStore, rbacMW, rbacStore, nil, rdb, credsHook, agenthandler.HandlerConfig{
 		Groups: pluginGroupLister{},
 	})
 }

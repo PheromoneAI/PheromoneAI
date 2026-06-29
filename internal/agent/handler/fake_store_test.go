@@ -5,6 +5,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/agentmesh/agentmesh/internal/agent"
 	"github.com/agentmesh/agentmesh/internal/rbac"
 )
@@ -180,6 +182,18 @@ func (s *fakeAgentStore) UpdateStatus(ctx context.Context, agentID, status strin
 	row.UpdatedAt = time.Now()
 	s.agents[agentID] = row
 	return nil
+}
+
+// UpdateStatusTx mirrors UpdateStatus; the fake has no real tx isolation, so
+// the tx arg is ignored (the in-memory map is the single source of truth).
+func (s *fakeAgentStore) UpdateStatusTx(ctx context.Context, _ pgx.Tx, agentID, status string) error {
+	return s.UpdateStatus(ctx, agentID, status)
+}
+
+// RunInTx runs fn immediately; the fake has no real transaction, so fn receives
+// a nil tx (the hook's noop ignores it). A non-nil error propagates.
+func (s *fakeAgentStore) RunInTx(_ context.Context, fn func(tx pgx.Tx) error) error {
+	return fn(nil)
 }
 
 func (s *fakeAgentStore) SoftDelete(ctx context.Context, agentID string) error {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/agentmesh/agentmesh/internal/agent"
 	agenthandler "github.com/agentmesh/agentmesh/internal/agent/handler"
@@ -248,7 +249,7 @@ type recordingCreds struct {
 	called []string
 }
 
-func (r *recordingCreds) OnFirstPublish(ctx context.Context, agentID string) (string, string, error) {
+func (r *recordingCreds) OnFirstPublish(ctx context.Context, tx pgx.Tx, agentID string) (string, string, error) {
 	r.called = append(r.called, agentID)
 	return "sk-test", "bearer-test", nil
 }

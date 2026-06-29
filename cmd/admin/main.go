@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	credhandler "github.com/agentmesh/agentmesh/internal/agent/credentials/handler"
 	"github.com/agentmesh/agentmesh/internal/auth"
 	"github.com/agentmesh/agentmesh/internal/bootstrap"
 	"github.com/agentmesh/agentmesh/internal/config"
@@ -97,7 +98,15 @@ func main() {
 	// list shell (GET /api/teams/:tid/agents) is owned here and replaces the
 	// add-team-management placeholder. Groups are validated against the plugin
 	// registry; capability invalidation is published to the worker via Redis.
-	agentHandler := newAgentHandler(stores.PG.Pool, rbacMW, rbacStore, stores.Redis)
+	// The real credentials.Hook is wired so first publish mints AK/SK + default
+	// bearer inside the publish transaction.
+	agentHandler := newAgentHandler(stores.PG.Pool, rbacMW, rbacStore, stores.Redis, cryptoDeps.Cipher)
+
+	// Credential management subdomain: Bearer Token CRUD + AK/SK view/reveal/
+	// reset + /api/auth/verification-token second factor. Routes mount on the
+	// JWT group (admin JWT domain, never external Bearer/HMAC).
+	credStore := pg.NewCredentialStore(stores.PG.Pool, cryptoDeps.Cipher)
+	credHandler := credhandler.NewHandler(credStore, rbacMW, rbacStore, stores.Redis, cryptoDeps.Cipher, credhandler.HandlerConfig{})
 
 	deps := httpserver.Deps{PG: stores.PG, Redis: stores.Redis}
 	mount := func(_ *httpserver.Server, g *gin.RouterGroup) {
@@ -113,6 +122,7 @@ func main() {
 		modelHandler.Register(protected)
 		pluginHandler.Register(protected)
 		agentHandler.Register(protected)
+		credHandler.Register(protected)
 	}
 
 	srv := httpserver.New(httpserver.Admin, res.Cfg.HTTP.Admin, res.Cfg.App.Env, deps, mount)

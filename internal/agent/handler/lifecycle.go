@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/agentmesh/agentmesh/internal/agent"
 	"github.com/agentmesh/agentmesh/pkg/httperr"
@@ -15,6 +16,10 @@ import (
 // moves the agent to published. On first publish the credentials hook generates
 // the AK/SK + default Bearer Token; the response carries them with
 // display_once=true (spec: publish 前置校验 / Agent 状态机非法转移).
+//
+// The status move and the first-publish credential mint run in ONE transaction
+// so a credential failure rolls back the status move (no published-but-no-creds
+// intermediate state). The hook receives the tx (spec: OnFirstPublish 事务集成).
 func (h *Handler) publishAgent(c *gin.Context) {
 	h.runLifecycle(c, agent.ActionPublish, func(row agent.AgentRow) (agent.AgentResponse, error) {
 		// publish precondition: soul must be set.
@@ -31,18 +36,23 @@ func (h *Handler) publishAgent(c *gin.Context) {
 				return agent.AgentResponse{}, agent.ErrModelNotAvailable.WithDetail("model_name", row.ModelName)
 			}
 		}
-		if err := h.store.UpdateStatus(c.Request.Context(), row.AgentID, agent.StatusPublished); err != nil {
+		// First-publish credentials minted inside the same tx as the status
+		// move. The hook is a noop until add-agent-credentials lands; a noop
+		// returns empty values and the response omits the secret fields.
+		var sk, bearer string
+		err := h.store.RunInTx(c.Request.Context(), func(tx pgx.Tx) error {
+			if err := h.store.UpdateStatusTx(c.Request.Context(), tx, row.AgentID, agent.StatusPublished); err != nil {
+				return err
+			}
+			var hookErr error
+			sk, bearer, hookErr = h.creds.OnFirstPublish(c.Request.Context(), tx, row.AgentID)
+			return hookErr
+		})
+		if err != nil {
 			return agent.AgentResponse{}, err
 		}
 		resp := toAgentResponse(row)
 		resp.Status = agent.StatusPublished
-		// First-publish credentials. The hook is a noop until
-		// add-agent-credentials lands; a noop returns empty values and the
-		// response omits the secret fields.
-		sk, bearer, err := h.creds.OnFirstPublish(c.Request.Context(), row.AgentID)
-		if err != nil {
-			return agent.AgentResponse{}, err
-		}
 		if sk != "" {
 			resp.SecretKey = sk
 			resp.DefaultBearerToken = bearer

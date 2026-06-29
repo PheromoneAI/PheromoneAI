@@ -3,6 +3,8 @@ package agent
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // AgentRow is an agents row with the joined team name and the decoded
@@ -160,6 +162,15 @@ type Store interface {
 	UpdateAgent(ctx context.Context, agentID string, p UpdateAgentParams) (AgentRow, error)
 	// UpdateStatus moves the agent through the lifecycle.
 	UpdateStatus(ctx context.Context, agentID, status string) error
+	// UpdateStatusTx is the transaction-scoped variant of UpdateStatus, for
+	// callers that need the status move to commit atomically with related
+	// writes (e.g. publish + first-publish credentials). The tx is opened by
+	// RunInTx and shared with the credentials hook.
+	UpdateStatusTx(ctx context.Context, tx pgx.Tx, agentID, status string) error
+	// RunInTx runs fn inside a single PostgreSQL transaction; fn receives the
+	// tx so it can run multiple operations atomically (publish status move +
+	// credential mint). A non-nil error from fn (or a panic) rolls back.
+	RunInTx(ctx context.Context, fn func(tx pgx.Tx) error) error
 	// SoftDelete tombstones the agent (deleted_at = NOW()).
 	SoftDelete(ctx context.Context, agentID string) error
 	// Duplicate clones the agent + skill/mcp links in one tx; returns the new row.
@@ -189,24 +200,25 @@ type Store interface {
 // CredentialsHook generates the AK/SK + default Bearer Token on first publish.
 // It is implemented by the add-agent-credentials proposal; this proposal holds
 // the interface so publish compiles against a nil-safe stub (design: hook 调用
-// 顺序). OnFirstPublish runs INSIDE the publish transaction so a failure rolls
-// back the status move; it returns the plaintext secret_key + bearer token for
-// the display_once response.
+// 顺序). OnFirstPublish runs INSIDE the publish transaction (the caller passes
+// the tx) so a failure rolls back the status move; it returns the plaintext
+// secret_key + bearer token for the display_once response.
 type CredentialsHook interface {
 	// OnFirstPublish is invoked when an agent transitions to published for the
-	// first time (access_key is null). It MUST persist credentials against the
-	// agent and return the plaintext values to show once. A nil/empty return
-	// (FirstPublish=false path) skips the hook entirely.
-	OnFirstPublish(ctx context.Context, agentID string) (secretKey, bearerToken string, err error)
+	// first time (no aksk row exists yet). It MUST persist credentials against
+	// the agent using tx (so they commit/rollback with the status move) and
+	// return the plaintext values to show once. A noop returns empty values,
+	// leaving the response without secret fields.
+	OnFirstPublish(ctx context.Context, tx pgx.Tx, agentID string) (secretKey, bearerToken string, err error)
 }
 
 // noopCredentialsHook is the zero implementation used until
 // add-agent-credentials lands. It returns empty values so the publish response
 // carries no secret fields (the agent still publishes; credentials are added
-// later by the credentials proposal's migration of the hook).
+// later by the credentials proposal's real hook).
 type noopCredentialsHook struct{}
 
-func (noopCredentialsHook) OnFirstPublish(context.Context, string) (string, string, error) {
+func (noopCredentialsHook) OnFirstPublish(context.Context, pgx.Tx, string) (string, string, error) {
 	return "", "", nil
 }
 

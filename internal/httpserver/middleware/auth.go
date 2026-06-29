@@ -129,5 +129,14 @@ func IsPlatformAdmin(c *gin.Context) bool {
 	return b
 }
 
+// ClaimsFromContext returns the verified JWT claims stored by the auth
+// middleware, or nil when no JWT was verified. Used by handlers that need claim
+// fields beyond user_id (e.g. iat freshness for the SK reveal second factor).
+func ClaimsFromContext(c *gin.Context) *crypto.Claims {
+	v, _ := c.Get(CtxTokenClaims)
+	claims, _ := v.(*crypto.Claims)
+	return claims
+}
+
 // ErrNoUserID signals that the request had no authenticated user id.
 var ErrNoUserID = errors.New("no authenticated user id in context")

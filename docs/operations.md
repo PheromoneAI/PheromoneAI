@@ -43,6 +43,8 @@ configs/default.yaml  →  configs/{AGENTMESH_ENV}.yaml  →  AGENTMESH_* 环境
 
 > `AGENTMESH_JWT_SECRET` 与 `AGENTMESH_CRYPTO_ENCRYPTION_KEY` 自 `add-crypto-and-jwt-utilities` 起强制校验：admin / gateway 缺任一即 exit 2；worker 仅需加密密钥（不在 JWT 域）。生产环境（`app.env=production`）额外禁止使用占位符密钥（如 `change-me-in-production`），返回 `weak_crypto_secret`。OIDC 字段由 `add-oidc-github-login` 落地后强制。
 
+> **Agent SK 加密**（`add-agent-credentials`）：v0.1 Agent 的 Secret Key（HMAC 签名密钥）复用同一把 `AGENTMESH_CRYPTO_ENCRYPTION_KEY` 做 AES-256-GCM 加密落库（与模型 API Key 同域，无独立 `AGENT_SK_ENCRYPTION_KEY`）。这意味着旋转 `AGENTMESH_CRYPTO_ENCRYPTION_KEY` 需同时迁移模型 API Key 与 Agent SK 密文。生产环境若需分域隔离（SK 旋转不影响模型 Key），可于 v0.2 引入独立 `AGENT_SK_ENCRYPTION_KEY`——`EncryptSK`/`DecryptSK` 已显式接受 `*crypto.Cipher` 参数，切换为独立密钥只需在 admin/gateway 装配处注入不同 Cipher，无业务代码改动。
+
 ### 加密与 JWT 密钥生成
 
 两个密钥**必须**从环境变量注入，绝不写入 YAML / 镜像 / 日志。生成命令：
