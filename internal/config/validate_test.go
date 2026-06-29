@@ -168,6 +168,83 @@ func TestValidate_OK(t *testing.T) {
 	}
 }
 
+// validMemory returns a MemoryConfig that passes validateMemory.
+func validMemory() MemoryConfig {
+	return MemoryConfig{
+		Enabled:            true,
+		DebounceSeconds:    30,
+		PollIntervalBase:   30.0,
+		PollIntervalJitter: 10.0,
+		ContextTTL:         300,
+		MaxFacts:           100,
+		InjectionEnabled:   true,
+		MaxInjectionTokens: 2000,
+		Retrieval: MemoryRetrievalConfig{
+			Backend:             "vector",
+			TopK:                10,
+			EmbeddingProvider:   "openai",
+			EmbeddingModel:      "text-embedding-3-small",
+			EmbeddingDimensions: 1536,
+			RRFK:                60,
+		},
+		FactRetention: MemoryFactRetention{MaxPerUserAgent: 100, Days: 90},
+	}
+}
+
+// Scenario: context_ttl 必须 > debounce_seconds（spec 启动校验）。
+func TestValidate_MemoryContextTTLMustExceedDebounce(t *testing.T) {
+	cfg := validBase()
+	cfg.Memory = validMemory()
+	cfg.Memory.ContextTTL = 30 // == debounce → invalid
+
+	err := Validate(cfg, ComponentWorker)
+	if err == nil {
+		t.Fatal("expected error for context_ttl <= debounce_seconds, got nil")
+	}
+	if !strings.Contains(err.Error(), "context_ttl") {
+		t.Errorf("error %q should mention context_ttl", err.Error())
+	}
+}
+
+// Scenario: embedding_dimensions 必须匹配 schema VECTOR(1536)。
+func TestValidate_MemoryEmbeddingDimensionsSchemaLocked(t *testing.T) {
+	cfg := validBase()
+	cfg.Memory = validMemory()
+	cfg.Memory.Retrieval.EmbeddingDimensions = 1024
+
+	err := Validate(cfg, ComponentWorker)
+	if err == nil {
+		t.Fatal("expected error for embedding_dimensions != 1536, got nil")
+	}
+	if !strings.Contains(err.Error(), "embedding_dimensions") {
+		t.Errorf("error %q should mention embedding_dimensions", err.Error())
+	}
+}
+
+// Scenario: memory 启用且配置正确 → worker 通过。
+func TestValidate_MemoryOK(t *testing.T) {
+	cfg := validBase()
+	cfg.Memory = validMemory()
+
+	if err := Validate(cfg, ComponentWorker); err != nil {
+		t.Fatalf("valid memory config should pass for worker, got: %v", err)
+	}
+}
+
+// Scenario: memory 禁用 → 跳过校验（admin/gateway/cronjobs 不消费 memory）。
+func TestValidate_MemoryDisabledSkipsValidation(t *testing.T) {
+	cfg := validBase()
+	cfg.Memory = validMemory()
+	cfg.Memory.Enabled = false
+	cfg.Memory.ContextTTL = 1 // would fail if validated
+
+	for _, c := range []Component{ComponentAdmin, ComponentGateway, ComponentWorker, ComponentCronjobs} {
+		if err := Validate(cfg, c); err != nil {
+			t.Errorf("component %s: disabled memory should skip validation, got: %v", c, err)
+		}
+	}
+}
+
 // ErrSecretMissing 机制：IsSecretMissing 识别包装错误。
 func TestIsSecretMissing(t *testing.T) {
 	if !IsSecretMissing(ErrSecretMissing) {

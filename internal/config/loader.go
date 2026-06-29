@@ -105,6 +105,17 @@ var envBoundKeys = []string{
 	"stream_bridge.stream.ttl_seconds",
 	"gateway.sse.heartbeat_interval_seconds",
 	"gateway.sse.wait_timeout_seconds",
+	"memory.enabled",
+	"memory.debounce_seconds",
+	"memory.context_ttl",
+	"memory.max_facts",
+	"memory.retrieval.embedding_provider",
+	"memory.retrieval.embedding_model",
+	"memory.retrieval.embedding_dimensions",
+	"memory.retrieval.embedding_api_key",
+	"memory.retrieval.embedding_base_url",
+	"memory.retrieval.top_k",
+	"memory.retrieval.rrf_k",
 }
 
 // ErrSecretMissing signals that a secret field required by the active component
@@ -401,6 +412,27 @@ func setDefaults(v *viper.Viper) {
 	// endpoint ceiling. Both are integer seconds here; cmd/gateway converts.
 	v.SetDefault("gateway.sse.heartbeat_interval_seconds", 15)
 	v.SetDefault("gateway.sse.wait_timeout_seconds", 300)
+
+	// Memory system (add-memory-system), worker-only. Defaults match the spec:
+	// 30s debounce, 300s context TTL (10x debounce headroom), 30s±10s poll,
+	// 1536-dim OpenAI text-embedding-3-small (schema-locked VECTOR(1536)).
+	// EmbeddingAPIKey is NOT defaulted — it is env-injected.
+	v.SetDefault("memory.enabled", true)
+	v.SetDefault("memory.debounce_seconds", 30)
+	v.SetDefault("memory.poll_interval_base", 30.0)
+	v.SetDefault("memory.poll_interval_jitter", 10.0)
+	v.SetDefault("memory.context_ttl", 300)
+	v.SetDefault("memory.max_facts", 100)
+	v.SetDefault("memory.injection_enabled", true)
+	v.SetDefault("memory.max_injection_tokens", 2000)
+	v.SetDefault("memory.retrieval.backend", "vector")
+	v.SetDefault("memory.retrieval.top_k", 10)
+	v.SetDefault("memory.retrieval.embedding_provider", "openai")
+	v.SetDefault("memory.retrieval.embedding_model", "text-embedding-3-small")
+	v.SetDefault("memory.retrieval.embedding_dimensions", 1536)
+	v.SetDefault("memory.retrieval.rrf_k", 60)
+	v.SetDefault("memory.fact_retention.max_per_user_agent", 100)
+	v.SetDefault("memory.fact_retention.days", 90)
 }
 
 // setHTTPInstanceDefaults applies the shared timeout/size defaults to one HTTP
@@ -449,6 +481,9 @@ func Validate(cfg *Config, component Component) error {
 		return err
 	}
 	if err := validateGateway(cfg); err != nil {
+		return err
+	}
+	if err := validateMemory(cfg, component); err != nil {
 		return err
 	}
 
@@ -792,6 +827,34 @@ func validateGateway(cfg *Config) error {
 	if sse.WaitTimeoutSeconds < waitMin || sse.WaitTimeoutSeconds > waitMax {
 		return fmt.Errorf("gateway.sse.wait_timeout_seconds must be in [%d, %d], got %d",
 			waitMin, waitMax, sse.WaitTimeoutSeconds)
+	}
+	return nil
+}
+
+// schemaEmbeddingDimensions is the vector dimension locked by migration 0004's
+// VECTOR(1536) column. Changing it requires a schema migration; the startup
+// check fails fast so a misconfigured embedding model does not silently write
+// wrong-dimension vectors.
+const schemaEmbeddingDimensions = 1536
+
+// validateMemory enforces the memory-system startup invariants. Memory is
+// worker-only: admin/gateway/cronjobs do not consume it, so a disabled or
+// absent config is always valid for them. When the worker enables memory:
+//   - context_ttl MUST exceed debounce_seconds (else the extractor can claim a
+//     member whose context key already expired);
+//   - embedding_dimensions MUST equal the schema's VECTOR(1536).
+func validateMemory(cfg *Config, component Component) error {
+	if component != ComponentWorker || !cfg.Memory.Enabled {
+		return nil
+	}
+	m := cfg.Memory
+	if m.ContextTTL <= m.DebounceSeconds {
+		return fmt.Errorf("memory.context_ttl must be greater than memory.debounce_seconds, got context_ttl=%d debounce_seconds=%d",
+			m.ContextTTL, m.DebounceSeconds)
+	}
+	if m.Retrieval.EmbeddingDimensions != schemaEmbeddingDimensions {
+		return fmt.Errorf("memory.retrieval.embedding_dimensions must be %d (schema-locked VECTOR), got %d",
+			schemaEmbeddingDimensions, m.Retrieval.EmbeddingDimensions)
 	}
 	return nil
 }

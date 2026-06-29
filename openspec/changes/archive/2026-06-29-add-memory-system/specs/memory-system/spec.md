@@ -117,32 +117,6 @@
   - update_existing 非空 → UPDATE confidence 仅
 - **AND** content_md5 唯一约束自动去重重复 fact
 
-### Requirement: 三层去重防护
-
-系统 SHALL 实现三层去重：LLM 主动 + 向量相似度 + content_md5，覆盖不同失败模式。
-
-#### Scenario: 第一层 LLM 主动
-
-- **WHEN** 调 LLM 提取
-- **THEN** Prompt 中明确含"已有记忆: [id_7] '...'"
-- **AND** LLM 通过 update_existing 标识合并旧 fact
-- **AND** metric `memory_dedup_layer_hits_total{layer="llm"}` +1（命中合并时）
-
-#### Scenario: 第二层向量相似度（cronjob）
-
-- **GIVEN** Phase 10 cronjob 接管
-- **WHEN** cronjob 调 `DeduplicateByVectorSimilarity(threshold=0.95)`
-- **THEN** 扫描每 (uid, agent_id) 所有 fact，两两 cosine 比较
-- **AND** 相似度 > 0.95 的 fact 对保留 confidence 高的，DELETE 低的
-- **AND** metric `memory_dedup_layer_hits_total{layer="vector"}` +1
-
-#### Scenario: 第三层 MD5 精确
-
-- **WHEN** UPSERT fact 时完全相同 content
-- **THEN** content_md5 唯一约束触发 ON CONFLICT DO UPDATE
-- **AND** 不新增行
-- **AND** metric `memory_dedup_layer_hits_total{layer="md5"}` +1
-
 ### Requirement: 检索（混合搜索）
 
 系统 SHALL 在 thread 第一个 run 开始时调 Retrieve 拿到 memories 并注入 Prompt，session 内冻结快照。
@@ -265,3 +239,31 @@
   - `memory_dedup_layer_hits_total{layer}` (Counter，layer ∈ llm/vector/md5)
   - `memory_embedding_calls_total{model}` (Counter)
 - **AND** `agent_id` 高基数需评估（v0.1 < 1000 Agent 可接受）
+
+## MODIFIED Requirements
+
+### Requirement: 三层去重防护
+
+系统 SHALL 实现三层去重：LLM 主动 + 向量相似度 + content_md5，覆盖不同失败模式。第二层（向量相似度）由 Phase 10 cronjob 接管，本 change 提供 `DeduplicateByVectorSimilarity` helper。
+
+#### Scenario: 第一层 LLM 主动
+
+- **WHEN** 调 LLM 提取
+- **THEN** Prompt 中明确含"已有记忆: [id_7] '...'"
+- **AND** LLM 通过 update_existing 标识合并旧 fact
+- **AND** metric `memory_dedup_layer_hits_total{layer="llm"}` +1（命中合并时）
+
+#### Scenario: 第二层向量相似度（cronjob）
+
+- **GIVEN** Phase 10 cronjob 接管
+- **WHEN** cronjob 调 `DeduplicateByVectorSimilarity(threshold=0.95)`
+- **THEN** 扫描每 (uid, agent_id) 所有 fact，两两 cosine 比较
+- **AND** 相似度 > 0.95 的 fact 对保留 confidence 高的，DELETE 低的
+- **AND** metric `memory_dedup_layer_hits_total{layer="vector"}` +1
+
+#### Scenario: 第三层 MD5 精确
+
+- **WHEN** UPSERT fact 时完全相同 content
+- **THEN** content_md5 唯一约束触发 ON CONFLICT DO UPDATE
+- **AND** 不新增行
+- **AND** metric `memory_dedup_layer_hits_total{layer="md5"}` +1

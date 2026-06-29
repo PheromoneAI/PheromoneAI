@@ -18,6 +18,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/config"
 	"github.com/agentmesh/agentmesh/internal/crypto"
 	"github.com/agentmesh/agentmesh/internal/health"
+	"github.com/agentmesh/agentmesh/internal/memory"
 	"github.com/agentmesh/agentmesh/internal/model"
 	"github.com/agentmesh/agentmesh/internal/model/providers"
 	"github.com/agentmesh/agentmesh/internal/plugin"
@@ -128,6 +129,61 @@ func main() {
 	}
 	if res.Cfg.Worker.CallbackBaseURL == "" {
 		slog.Warn("worker.callback_base_url is empty; async-MCP-callback injection will fail if a callback_enabled tool is invoked")
+	}
+
+	// Memory system (add-memory-system): the worker is the sole consumer. Build
+	// the embedder (Redis-cached), the Redis debounce queue, the retriever +
+	// middleware wired into the runner, and the background ExtractorLoop. All
+	// nil when memory.enabled=false (the runner's hooks no-op). The extraction
+	// LLM is loaded from cfg.Memory.ExtractionModel (a team_models.id); an empty
+	// value disables extraction (the queue still enqueues but nothing drains —
+	// configure extraction_model to enable the full loop).
+	var memMetrics *memory.Metrics
+	if res.Cfg.Memory.Enabled {
+		memMetrics = memory.NewMetrics(probe.Registry())
+		embedder, err := memory.NewEmbedder(memory.EmbeddingConfig{
+			Provider:   res.Cfg.Memory.Retrieval.EmbeddingProvider,
+			APIKey:     res.Cfg.Memory.Retrieval.EmbeddingAPIKey,
+			BaseURL:    res.Cfg.Memory.Retrieval.EmbeddingBaseURL,
+			Model:      res.Cfg.Memory.Retrieval.EmbeddingModel,
+			Dimensions: res.Cfg.Memory.Retrieval.EmbeddingDimensions,
+		})
+		if err != nil {
+			slog.Warn("memory embedder disabled", "error", err)
+		} else {
+			embedder = memory.WithCache(embedder, stores.Redis.Client)
+		}
+		memQueue := memory.NewRedisQueue(stores.Redis.Client)
+		memStore := pg.NewMemoryStore(stores.PG.Pool)
+		retriever := memory.NewRetriever(memStore, embedder, memory.RetrieverConfig{
+			TopK:        res.Cfg.Memory.Retrieval.TopK,
+			SearchLimit: 30,
+			RRFK:        res.Cfg.Memory.Retrieval.RRFK,
+		})
+		mw := memory.NewMiddleware(memQueue, stores.Redis.Client, memory.MiddlewareConfig{
+			ContextTTLSeconds: res.Cfg.Memory.ContextTTL,
+			DebounceSeconds:   res.Cfg.Memory.DebounceSeconds,
+		}, slog.Default())
+		runner.SetMemoryDeps(retriever, mw)
+
+		if res.Cfg.Memory.ExtractionModel != "" {
+			extLLM, _, lerr := modelLoader.LoadEinoModel(ctx, res.Cfg.Memory.ExtractionModel)
+			if lerr != nil {
+				slog.Warn("memory extraction disabled: cannot load extraction_model", "model", res.Cfg.Memory.ExtractionModel, "error", lerr)
+			} else {
+				extractor := memory.NewExtractor(
+					memQueue, memStore, embedder, memory.NewEinoExtractorLLM(extLLM), stores.Redis.Client,
+					memory.DefaultExtractorConfig(), memMetrics, slog.Default(),
+				)
+				go func() {
+					if err := extractor.RunLoop(ctx); err != nil {
+						slog.Error("memory extractor loop exited", "error", err)
+					}
+				}()
+			}
+		} else {
+			slog.Warn("memory extraction disabled: memory.extraction_model is empty (enqueue works, extraction does not drain)")
+		}
 	}
 
 	workerID := worker.WorkerID()
