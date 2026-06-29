@@ -40,6 +40,34 @@ type Config struct {
 	ObjectStore  ObjectStoreConfig  `mapstructure:"object_store"`
 	StreamBridge StreamBridgeConfig `mapstructure:"stream_bridge"`
 	Gateway      GatewayConfig      `mapstructure:"gateway"`
+	Eval         EvalConfig         `mapstructure:"eval"`
+}
+
+// EvalConfig tunes the evaluation subsystem (scenarios, eval runs, LLM-judge,
+// sharing). MockMCPServers are reset before each eval run; ParallelTestCases is
+// the per-run test_case concurrency (1 = serial); ShareDefaultTTLDays and
+// ComparisonCacheTTLMinutes drive the share + comparison-cache TTLs; JudgeModelID
+// selects the model used by the LLM-as-Judge (empty → v0.1 noop judge, which
+// auto-passes judge assertions until a real judge model is wired).
+//
+// NOTE: validation (env-bound keys, required-field checks) lands with task 12
+// (config + metrics + docs); this struct + the setDefaults entries are the
+// minimum the Worker needs to construct the eval Engine.
+type EvalConfig struct {
+	MockMCPServers            []EvalMockMCPServer `mapstructure:"mock_mcp_servers"`
+	ParallelTestCasesDefault  int                 `mapstructure:"parallel_test_cases_default"`
+	ShareDefaultTTLDays       int                 `mapstructure:"share_default_ttl_days"`
+	ComparisonCacheTTLMinutes int                 `mapstructure:"comparison_cache_ttl_minutes"`
+	JudgeModelID              string              `mapstructure:"judge_model_id"`
+}
+
+// EvalMockMCPServer is one mock MCP server to /reset before an eval run. It
+// mirrors eval.MockMCPServer but lives in config so the YAML layer can decode it
+// directly; the Worker maps config.EvalMockMCPServer → eval.MockMCPServer at
+// Engine construction.
+type EvalMockMCPServer struct {
+	URL     string            `mapstructure:"url"`
+	Headers map[string]string `mapstructure:"headers,omitempty"`
 }
 
 // GatewayConfig holds gateway-specific tuning. SSE drives the heartbeat cadence

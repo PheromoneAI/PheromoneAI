@@ -59,6 +59,7 @@ func validBase() *Config {
 			Stream:    StreamBridgeStreamCfg{MaxLen: 5000, TTLSeconds: 3600},
 		},
 		Gateway: GatewayConfig{SSE: GatewaySSEConfig{HeartbeatIntervalSeconds: 15, WaitTimeoutSeconds: 300}},
+		Eval:    EvalConfig{ParallelTestCasesDefault: 1, ShareDefaultTTLDays: 30, ComparisonCacheTTLMinutes: 10},
 	}
 }
 

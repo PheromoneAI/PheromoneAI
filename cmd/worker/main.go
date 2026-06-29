@@ -17,6 +17,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/bootstrap"
 	"github.com/agentmesh/agentmesh/internal/config"
 	"github.com/agentmesh/agentmesh/internal/crypto"
+	"github.com/agentmesh/agentmesh/internal/eval"
 	"github.com/agentmesh/agentmesh/internal/health"
 	"github.com/agentmesh/agentmesh/internal/model"
 	"github.com/agentmesh/agentmesh/internal/model/providers"
@@ -130,6 +131,28 @@ func main() {
 		slog.Warn("worker.callback_base_url is empty; async-MCP-callback injection will fail if a callback_enabled tool is invoked")
 	}
 
+	// Eval subsystem (add-eval-system): construct the eval Engine with the
+	// Runner as its StepExecutor (the Runner implements eval.StepExecutor via
+	// ExecuteStep — it reuses the eino agent build + drain but writes no
+	// runs/run_events), a Redis Pub/Sub ProgressPublisher for the eval progress
+	// channel, a v0.1 noop Judge (real LLM-judge wiring lands with a later
+	// change once the judge model selection is decided), and the eval Store +
+	// Metrics. Then inject the Engine back into the Runner via SetEvalEngine —
+	// the Runner↔Engine cycle is broken by this setter. A runs row carrying
+	// metadata_json.eval_run_id dispatches to the Engine instead of the default
+	// eino runner.
+	evalStore := pg.NewEvalStore(stores.PG.Pool)
+	evalMetrics := eval.NewMetrics(probe.Registry())
+	evalPub := worker.NewRedisProgressPublisher(stores.Redis, slog.Default())
+	judgeClient := worker.NewNoopJudgeClient() // TODO(eval-judge): wire a real eino-backed JudgeClient (config.Eval.JudgeModelID).
+	evalEngine := eval.NewEngine(
+		evalStore, runner, evalPub, eval.NewJudge(judgeClient),
+		evalMetrics, slog.Default(),
+		eval.WithMockMCPServers(toEvalMockMCPServers(res.Cfg.Eval.MockMCPServers)),
+		eval.WithParallelTestCases(res.Cfg.Eval.ParallelTestCasesDefault),
+	)
+	runner.SetEvalEngine(evalEngine)
+
 	workerID := worker.WorkerID()
 	pool := worker.NewPool(worker.PoolConfig{
 		Concurrency:     res.Cfg.Worker.Concurrency,
@@ -177,4 +200,19 @@ func subscriberOptions(cfg *config.Config) streambridge.SubscriberOptions {
 		Backend:   backendOrDefault(sb.Backend),
 		Reconnect: reconnectOptions(sb),
 	}
+}
+
+// toEvalMockMCPServers maps the config-layer mock MCP server list to the
+// eval-package type the Engine consumes. config.EvalMockMCPServer and
+// eval.MockMCPServer are structurally identical; this copy keeps the config
+// package free of an eval import.
+func toEvalMockMCPServers(in []config.EvalMockMCPServer) []eval.MockMCPServer {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]eval.MockMCPServer, len(in))
+	for i, s := range in {
+		out[i] = eval.MockMCPServer{URL: s.URL, Headers: s.Headers}
+	}
+	return out
 }

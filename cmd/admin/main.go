@@ -18,6 +18,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/auth"
 	"github.com/agentmesh/agentmesh/internal/bootstrap"
 	"github.com/agentmesh/agentmesh/internal/config"
+	evalhandler "github.com/agentmesh/agentmesh/internal/eval/handler"
 	"github.com/agentmesh/agentmesh/internal/httpserver"
 	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
 	"github.com/agentmesh/agentmesh/internal/model"
@@ -143,6 +144,10 @@ func main() {
 	})
 
 	deps := httpserver.Deps{PG: stores.PG, Redis: stores.Redis}
+	evalStore := pg.NewEvalStore(stores.PG.Pool)
+	evalHandler := evalhandler.NewHandler(evalStore, rbacMW, rbacStore, stores.Redis, evalhandler.HandlerConfig{
+		Launcher: &evalRunLauncher{store: runStore},
+	})
 	mount := func(srv *httpserver.Server, g *gin.RouterGroup) {
 		// Register the cancel metrics on the server's registry (owned by the
 		// server, constructed after the handler).
@@ -150,6 +155,8 @@ func main() {
 		// Public auth endpoints (login entry points + logout). These MUST NOT
 		// sit behind the JWT middleware — they are the authentication entry.
 		authHandler.Routes(g)
+		// Public eval share endpoint (no JWT — token is the credential).
+		evalHandler.RegisterShare(g)
 		// JWT-protected endpoints. Team / model / plugin / agent routes register
 		// here and guard their sub-groups with rbacMW.
 		protected := g.Group("")
@@ -160,6 +167,7 @@ func main() {
 		pluginHandler.Register(protected)
 		agentHandler.Register(protected)
 		credHandler.Register(protected)
+		evalHandler.Register(protected)
 		// Sandbox + join mount on the JWT group; sandbox is guarded by
 		// RequireAgentRole(admin,write), join + cancel do their own inline RBAC.
 		sandboxHandler.RegisterSandbox(protected, rbacMW)

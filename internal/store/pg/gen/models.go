@@ -193,6 +193,8 @@ type EvalRun struct {
 	CompletedAt      pgtype.Timestamptz `json:"completed_at"`
 	CreatedBy        string             `json:"created_by"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	// terminal failure reason; NULL on success/cancel
+	ErrorMessage *string `json:"error_message"`
 }
 
 // one row per test case in an eval run; UNIQUE(eval_run_id, test_index)

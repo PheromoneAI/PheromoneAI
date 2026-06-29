@@ -401,6 +401,16 @@ func setDefaults(v *viper.Viper) {
 	// endpoint ceiling. Both are integer seconds here; cmd/gateway converts.
 	v.SetDefault("gateway.sse.heartbeat_interval_seconds", 15)
 	v.SetDefault("gateway.sse.wait_timeout_seconds", 300)
+
+	// Eval subsystem (add-eval-system). parallel_test_cases_default=1 = serial
+	// (deterministic, easy to reason about); share_default_ttl_days=30 matches
+	// the spec's default share link TTL; comparison_cache_ttl_minutes=10 bounds
+	// the comparison cache. judge_model_id is NOT defaulted: empty → v0.1 noop
+	// judge (auto-pass). mock_mcp_servers is NOT defaulted (empty list). Full
+	// validation lands with task 12.
+	v.SetDefault("eval.parallel_test_cases_default", 1)
+	v.SetDefault("eval.share_default_ttl_days", 30)
+	v.SetDefault("eval.comparison_cache_ttl_minutes", 10)
 }
 
 // setHTTPInstanceDefaults applies the shared timeout/size defaults to one HTTP
@@ -507,6 +517,9 @@ func validateComponent(cfg *Config, component Component) error {
 		// Worker runs LoadCapabilities, which fetches SKILL.md from the object
 		// store, so it needs a configured store too.
 		if err := requireObjectStore(cfg); err != nil {
+			return err
+		}
+		if err := validateEval(cfg); err != nil {
 			return err
 		}
 	case ComponentAdmin:
@@ -792,6 +805,22 @@ func validateGateway(cfg *Config) error {
 	if sse.WaitTimeoutSeconds < waitMin || sse.WaitTimeoutSeconds > waitMax {
 		return fmt.Errorf("gateway.sse.wait_timeout_seconds must be in [%d, %d], got %d",
 			waitMin, waitMax, sse.WaitTimeoutSeconds)
+	}
+	return nil
+}
+
+// validateEval enforces the eval subsystem ranges. The setDefaults values (1/30/10)
+// always pass; this catches out-of-range YAML/env overrides.
+func validateEval(cfg *Config) error {
+	e := cfg.Eval
+	if e.ParallelTestCasesDefault < 1 || e.ParallelTestCasesDefault > 32 {
+		return fmt.Errorf("eval.parallel_test_cases_default must be in [1, 32], got %d", e.ParallelTestCasesDefault)
+	}
+	if e.ShareDefaultTTLDays < 1 || e.ShareDefaultTTLDays > 365 {
+		return fmt.Errorf("eval.share_default_ttl_days must be in [1, 365], got %d", e.ShareDefaultTTLDays)
+	}
+	if e.ComparisonCacheTTLMinutes < 1 || e.ComparisonCacheTTLMinutes > 1440 {
+		return fmt.Errorf("eval.comparison_cache_ttl_minutes must be in [1, 1440], got %d", e.ComparisonCacheTTLMinutes)
 	}
 	return nil
 }
