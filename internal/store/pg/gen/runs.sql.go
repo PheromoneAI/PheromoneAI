@@ -85,6 +85,22 @@ func (q *Queries) CreateRun(ctx context.Context, arg CreateRunParams) (Run, erro
 	return i, err
 }
 
+const getRunAgentID = `-- name: GetRunAgentID :one
+SELECT assistant_id FROM runs
+WHERE run_id = $1
+`
+
+// Resolve a run_id to its agent (assistant_id) WITHOUT scope, for the join
+// endpoint's RBAC check (the run may belong to any agent the user can read).
+// No rows → run_not_found. Not used by the external API (which scopes by the
+// Authenticator-resolved agent_id).
+func (q *Queries) GetRunAgentID(ctx context.Context, runID string) (string, error) {
+	row := q.db.QueryRow(ctx, getRunAgentID, runID)
+	var assistant_id string
+	err := row.Scan(&assistant_id)
+	return assistant_id, err
+}
+
 const getRunByIDAndAgent = `-- name: GetRunByIDAndAgent :one
 SELECT run_id, thread_id, assistant_id, user_id, uid, source, input, output, metadata_json, status, error_message, worker_id, last_heartbeat_time, priority, caller_agent_id, caller_run_id, a2a_session_id, a2a_wait_mode, input_tokens, output_tokens, total_tokens, duration_ms, created_at, updated_at, started_at, completed_at FROM runs
 WHERE run_id = $1 AND assistant_id = $2

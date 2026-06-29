@@ -2,46 +2,24 @@ package handler
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/agentmesh/agentmesh/internal/agent/run"
+	"github.com/agentmesh/agentmesh/internal/gateway/sse"
 	"github.com/agentmesh/agentmesh/pkg/httperr"
 )
 
-// sseHeaders is the set of headers required for a spec-compliant SSE response
-// (Content-Type, no-cache, keep-alive, and X-Accel-Buffering to bypass nginx
-// buffering). Applied once before the first event.
-func sseHeaders(c *gin.Context) {
-	h := c.Writer.Header()
-	h.Set("Content-Type", "text/event-stream")
-	h.Set("Cache-Control", "no-cache")
-	h.Set("Connection", "keep-alive")
-	h.Set("X-Accel-Buffering", "no")
-	c.Writer.WriteHeader(http.StatusOK)
-}
-
-// sseEvent writes one SSE event: "event: <name>\ndata: <json>\n\n". The data
-// payload is JSON-encoded. Flush pushes it to the client immediately.
-func sseEvent(c *gin.Context, name string, data any) {
-	payload, err := json.Marshal(data)
-	if err != nil {
-		return
-	}
-	_, _ = fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", name, payload)
-	c.Writer.Flush()
-}
-
 // RunStream handles POST /api/v1/agents/:id/runs/stream. It writes the pending
-// run row, upgrades to SSE, emits a pending event, then holds the connection
-// for streamTimeout before emitting timeout (v0.1 placeholder: Phase 6
-// add-gateway-sse-and-sandbox replaces the hold with a Redis Stream subscribe
-// that forwards real token/thinking/tool_call events). On client disconnect
-// (ctx done) the handler returns immediately; the pending run row is retained
-// so the worker can still execute it and the client can poll GET /runs/:rid.
+// run row, then forwards the Worker's execution events over SSE: a pending
+// frame first, then real token/thinking/tool_call events until the end event
+// closes the connection. Last-Event-ID resumes a dropped connection.
+//
+// On client disconnect (ctx done) the handler returns immediately; the pending
+// run row is retained so the worker keeps executing and the client can poll
+// GET /runs/:rid. A Last-Event-ID pointing at a TTL-expired Stream surfaces as
+// 410 event_log_expired before the SSE upgrade so the client falls back to REST.
 func (h *Handler) RunStream(c *gin.Context) {
 	agentID := agentID(c)
 	req, ok := validateRunRequest(c)
@@ -63,18 +41,21 @@ func (h *Handler) RunStream(c *gin.Context) {
 		return
 	}
 
-	sseHeaders(c)
-	sseEvent(c, "pending", pendingEvent{RunID: res.RunID})
-
-	// Hold until the placeholder timeout or client disconnect. Phase 6 replaces
-	// this select with a Redis Stream subscriber loop forwarding run events.
-	timer := time.NewTimer(h.streamTimeout)
-	defer timer.Stop()
-	select {
-	case <-c.Request.Context().Done():
-		return
-	case <-timer.C:
-		sseEvent(c, "timeout", timeoutEvent{Message: "worker_not_implemented"})
+	pending, _ := json.Marshal(pendingEvent{RunID: res.RunID})
+	if err := sse.ServeSSE(c, sse.StreamConfig{
+		Subscriber:   h.subscriber,
+		RunID:        res.RunID,
+		LastEventID:  c.GetHeader("Last-Event-ID"),
+		HeartbeatGap: h.heartbeatGap,
+		InitialFrame: appendFrame("pending", pending),
+	}); err != nil {
+		// Subscribe failed before the SSE upgrade (notably ErrEventLogExpired on a
+		// stale Last-Event-ID). The response is still pristine, so emit a JSON 410.
+		if sse.IsEventLogExpired(err) {
+			httperr.Respond(c, httperr.New(http.StatusGone, "event_log_expired", "event log expired; fetch the run via GET /runs/:rid"))
+			return
+		}
+		httperr.Respond(c, httperr.ErrInternal)
 	}
 }
 
@@ -83,7 +64,7 @@ type pendingEvent struct {
 	RunID string `json:"run_id"`
 }
 
-// timeoutEvent is the data payload of the v0.1 placeholder timeout SSE event.
-type timeoutEvent struct {
-	Message string `json:"message"`
+// appendFrame builds one SSE frame for a named event with a JSON data payload.
+func appendFrame(name string, data []byte) []byte {
+	return []byte("event: " + name + "\ndata: " + string(data) + "\n\n")
 }

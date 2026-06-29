@@ -57,3 +57,12 @@ func IsTerminal(status string) bool {
 // constraint allows web/api/feishu/dingtalk/wecom/a2a/eval/sandbox/kafka; the
 // spec's "external_api" maps to "api".
 const SourceAPI = "api"
+
+// SourceSandbox is the runs.source value for Web-sandbox runs (admin JWT
+// domain). The Worker reads metadata.sandbox=true to bypass the published-state
+// check so draft/disabled agents can be tested in the sandbox.
+const SourceSandbox = "sandbox"
+
+// SandboxThreadPrefix is the mandatory thread_id prefix for sandbox runs,
+// isolating them from production threads (memory / billing).
+const SandboxThreadPrefix = "sandbox-"

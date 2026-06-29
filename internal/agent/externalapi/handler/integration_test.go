@@ -15,6 +15,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
+	redis "github.com/redis/go-redis/v9"
 
 	"github.com/agentmesh/agentmesh/internal/agent"
 	"github.com/agentmesh/agentmesh/internal/agent/credentials"
@@ -27,6 +28,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/rbac"
 	"github.com/agentmesh/agentmesh/internal/store/pg"
 	redisstore "github.com/agentmesh/agentmesh/internal/store/redis"
+	"github.com/agentmesh/agentmesh/internal/streambridge"
 	"github.com/agentmesh/agentmesh/test/dbtest"
 )
 
@@ -35,11 +37,15 @@ func init() { gin.SetMode(gin.TestMode) }
 // extEnv wires real PG + Redis behind a real agent handler (with the real
 // credentials.Hook so publish mints AK/SK + bearer) + an Authenticator + the
 // external-API run handler. Seeds a team + admin user + admin agent_member.
+// sub is a real Redis Subscriber (the same one cmd/gateway wires); tests push
+// events through rdb to drive the stream/wait loops.
 type extEnv struct {
 	pool        *pgxpool.Pool
 	agentH      *agenthandler.Handler
 	auth        *credentials.Authenticator
 	extH        *exthandler.Handler
+	sub         streambridge.Subscriber
+	rdb         *redisstore.Client
 	engine      *gin.Engine // admin (JWT-shim) engine for create/publish
 	agentID     string
 	bearerToken string
@@ -89,11 +95,23 @@ func newExtEnv(t *testing.T) *extEnv {
 	auth := credentials.NewAuthenticator(credStore, rdb.Client, cipher)
 	t.Cleanup(auth.Close)
 
+	// Real Redis Subscriber (the production gateway wiring). PG-fallback status
+	// checker is nil here; the tests drive end events explicitly via the Publisher.
+	sub, err := streambridge.NewSubscriber(rdb, streambridge.SubscriberOptions{
+		Backend:         streambridge.BackendRedis,
+		PGFallbackEvery: time.Minute,
+	})
+	if err != nil {
+		t.Fatalf("new subscriber: %v", err)
+	}
+	t.Cleanup(func() { _ = sub.Close() })
+
 	runStore := pg.NewRunStore(c.Pool)
 	extH := exthandler.NewHandler(runStore, run.NewCreator(runStore), exthandler.HandlerConfig{
-		StreamTimeout: 100 * time.Millisecond,
-		WaitTimeout:   2 * time.Second,
-		PollInterval:  50 * time.Millisecond,
+		Subscriber:   sub,
+		RBACStore:    rbacStore,
+		WaitTimeout:  2 * time.Second,
+		HeartbeatGap: 100 * time.Millisecond,
 	})
 
 	// Admin engine (JWT-shim) for create/publish.
@@ -106,7 +124,28 @@ func newExtEnv(t *testing.T) *extEnv {
 	})
 	agentH.Register(ag)
 
-	return &extEnv{pool: c.Pool, agentH: agentH, auth: auth, extH: extH, engine: adminEngine}
+	return &extEnv{pool: c.Pool, agentH: agentH, auth: auth, extH: extH, sub: sub, rdb: rdb, engine: adminEngine}
+}
+
+// publishEnd simulates the Worker emitting the end event for a run, by pushing
+// it onto the Redis Stream + the notify channel the Subscriber drains on.
+func (e *extEnv) publishEnd(t *testing.T, runID string, endData []byte) {
+	t.Helper()
+	ctx := context.Background()
+	key := "run:" + runID + ":stream"
+	if err := e.rdb.XAdd(ctx, &redis.XAddArgs{
+		Stream: key,
+		MaxLen: 5000, Approx: true,
+		Values: map[string]any{"type": "end", "data": string(endData)},
+	}).Err(); err != nil {
+		t.Fatalf("xadd end: %v", err)
+	}
+	if err := e.rdb.Expire(ctx, key, time.Hour).Err(); err != nil {
+		t.Fatalf("expire: %v", err)
+	}
+	if err := e.rdb.Publish(ctx, "run:"+runID+":notify", "").Err(); err != nil {
+		t.Fatalf("publish notify: %v", err)
+	}
 }
 
 // extRouter mounts the external-API handler behind the real Authenticator
@@ -246,11 +285,13 @@ func TestExternalAPI_BearerWritesRunAndWaitTerminal(t *testing.T) {
 		t.Errorf("metadata = %v, want source=api auth_method=bearer", m)
 	}
 
-	// Flip to success so wait returns 200.
-	if _, err := e.pool.Exec(context.Background(),
-		`UPDATE runs SET status='success', completed_at=NOW(), output='"hello back"'::jsonb, total_tokens=7 WHERE run_id=$1`, runID); err != nil {
-		t.Fatalf("flip run: %v", err)
-	}
+	// Emit the end event (Worker role) so the wait loop wakes and returns 200.
+	endData, _ := json.Marshal(map[string]any{
+		"status":       "success",
+		"output":       json.RawMessage(`"hello back"`),
+		"total_tokens": 7,
+	})
+	e.publishEnd(t, runID, endData)
 
 	select {
 	case res := <-resCh:
@@ -271,7 +312,7 @@ func TestExternalAPI_BearerWritesRunAndWaitTerminal(t *testing.T) {
 			t.Errorf("total_tokens = %d, want 7", resp.Total)
 		}
 	case <-time.After(3 * time.Second):
-		t.Fatal("wait did not return after run flipped to success")
+		t.Fatal("wait did not return after end event published")
 	}
 }
 
@@ -282,27 +323,50 @@ func TestExternalAPI_GetRunAfterStream(t *testing.T) {
 	agentID := e.agentID
 
 	r := e.extRouter()
-	// Hit stream: it writes the run + emits pending → timeout.
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/agents/"+agentID+"/runs/stream", strings.NewReader(`{"input":[{"role":"user","content":"hi"}]}`))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+e.bearerToken)
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-	if w.Code != http.StatusOK {
-		t.Fatalf("stream status = %d, want 200; body=%s", w.Code, w.Body.String())
+	// Hit stream in a goroutine: it writes the run + emits pending, then blocks
+	// on Subscribe until the end event arrives.
+	type result struct{ w *httptest.ResponseRecorder }
+	resCh := make(chan result, 1)
+	go func() {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/agents/"+agentID+"/runs/stream", strings.NewReader(`{"input":[{"role":"user","content":"hi"}]}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+e.bearerToken)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		resCh <- result{w: w}
+	}()
+
+	// Poll PG for the pending run row written by stream.
+	var runID string
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		err := e.pool.QueryRow(context.Background(),
+			`SELECT run_id FROM runs WHERE assistant_id=$1 ORDER BY created_at DESC LIMIT 1`, agentID).Scan(&runID)
+		if err == nil && runID != "" {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
-	body := w.Body.String()
-	if !strings.Contains(body, "event: pending") || !strings.Contains(body, "event: timeout") {
-		t.Errorf("stream body missing pending/timeout events:\n%s", body)
+	if runID == "" {
+		t.Fatal("no run row written by stream endpoint")
+	}
+
+	// Emit end so ServeSSE closes the connection (pending + end in the body).
+	e.publishEnd(t, runID, []byte(`{"status":"success"}`))
+	select {
+	case res := <-resCh:
+		if res.w.Code != http.StatusOK {
+			t.Fatalf("stream status = %d, want 200; body=%s", res.w.Code, res.w.Body.String())
+		}
+		body := res.w.Body.String()
+		if !strings.Contains(body, "event: pending") || !strings.Contains(body, "event: end") {
+			t.Errorf("stream body missing pending/end events:\n%s", body)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("stream did not return after end event")
 	}
 
 	// The pending run row should be retrievable via GET.
-	var runID string
-	if err := e.pool.QueryRow(context.Background(),
-		`SELECT run_id FROM runs WHERE assistant_id=$1 ORDER BY created_at DESC LIMIT 1`, agentID).Scan(&runID); err != nil {
-		t.Fatalf("query run: %v", err)
-	}
-
 	getReq := httptest.NewRequest(http.MethodGet, "/api/v1/agents/"+agentID+"/runs/"+runID, nil)
 	getReq.Header.Set("Authorization", "Bearer "+e.bearerToken)
 	gw := httptest.NewRecorder()
@@ -340,6 +404,186 @@ func TestExternalAPI_GetRunCrossAgent404(t *testing.T) {
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("cross-agent get status = %d, want 404; body=%s", w.Code, w.Body.String())
+	}
+}
+
+// sandboxEngine mounts the sandbox + join routes behind the JWT-shim (the
+// admin-domain wiring from cmd/admin/main.go).
+func (e *extEnv) sandboxEngine() *gin.Engine {
+	r := gin.New()
+	g := r.Group("")
+	g.Use(func(c *gin.Context) {
+		c.Set(middleware.CtxUserID, "u_admin")
+		c.Set(middleware.CtxIsAdmin, false)
+		c.Next()
+	})
+	// ResolveAgent by name needs the agent to exist + the caller to be a member.
+	// u_admin is the team owner (seeded), so RequireAgentRole short-circuits.
+	rbacMW := rbac.New(pg.NewRBACStore(e.pool))
+	e.extH.RegisterSandbox(g, rbacMW)
+	e.extH.RegisterJoin(g)
+	return r
+}
+
+// TestSandbox_DraftAgentEndToEnd verifies a draft (unpublished) agent runs in
+// the sandbox: the run row is written with source=sandbox + metadata.sandbox,
+// and the SSE stream forwards the token + end events the "worker" publishes.
+func TestSandbox_DraftAgentEndToEnd(t *testing.T) {
+	dbtest.SkipWithoutDocker(t)
+	e := newExtEnv(t)
+	// Create a DRAFT agent (do NOT publish) — the sandbox must accept it.
+	w := doJSON(e.engine, http.MethodPost, "/api/teams/team-1/agents", `{"name":"sb1","soul":"be helpful"}`)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create draft status = %d; body=%s", w.Code, w.Body.String())
+	}
+	var created agent.AgentResponse
+	_ = json.Unmarshal(w.Body.Bytes(), &created)
+	agentID := created.AgentID
+
+	r := e.sandboxEngine()
+	// Drive the run in a goroutine: publish a token then end after the stream
+	// has subscribed. The run_id is generated, so we capture it from PG.
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		req := httptest.NewRequest(http.MethodPost, "/api/agents/sb1/sandbox/runs/stream",
+			strings.NewReader(`{"input":[{"role":"user","content":"hi"}]}`))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		done <- w
+	}()
+
+	// Wait for the pending run row, then publish token + end.
+	var runID string
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		err := e.pool.QueryRow(context.Background(),
+			`SELECT run_id FROM runs WHERE assistant_id=$1 ORDER BY created_at DESC LIMIT 1`, agentID).Scan(&runID)
+		if err == nil && runID != "" {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if runID == "" {
+		t.Fatal("sandbox did not write a run row")
+	}
+
+	// Verify source=sandbox + metadata.sandbox=true (the Worker's bypass flag).
+	var source, status string
+	var meta []byte
+	if err := e.pool.QueryRow(context.Background(),
+		`SELECT source, status, metadata_json FROM runs WHERE run_id=$1`, runID).Scan(&source, &status, &meta); err != nil {
+		t.Fatalf("query run: %v", err)
+	}
+	if source != "sandbox" {
+		t.Errorf("source = %q, want sandbox", source)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(meta, &m); err != nil {
+		t.Fatalf("unmarshal metadata: %v", err)
+	}
+	if m["sandbox"] != true || m["operator_user_id"] != "u_admin" {
+		t.Errorf("metadata = %v, want sandbox=true operator_user_id=u_admin", m)
+	}
+
+	// Publish a token + end (Worker role) to drive the SSE loop to completion.
+	if err := e.rdb.XAdd(context.Background(), &redis.XAddArgs{
+		Stream: "run:" + runID + ":stream", MaxLen: 5000, Approx: true,
+		Values: map[string]any{"type": "token", "data": `{"delta":"hi"}`},
+	}).Err(); err != nil {
+		t.Fatalf("xadd token: %v", err)
+	}
+	e.publishEnd(t, runID, []byte(`{"status":"success"}`))
+
+	select {
+	case w := <-done:
+		if w.Code != http.StatusOK {
+			t.Fatalf("sandbox stream status = %d; body=%s", w.Code, w.Body.String())
+		}
+		body := w.Body.String()
+		if !strings.Contains(body, "event: pending") || !strings.Contains(body, "event: token") || !strings.Contains(body, "event: end") {
+			t.Errorf("sandbox body missing pending/token/end:\n%s", body)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("sandbox stream did not return after end")
+	}
+}
+
+// TestSandbox_ThreadIDMissingPrefix400 verifies a caller-supplied thread_id
+// without the sandbox- prefix is rejected before any run is written.
+func TestSandbox_ThreadIDMissingPrefix400(t *testing.T) {
+	dbtest.SkipWithoutDocker(t)
+	e := newExtEnv(t)
+	w := doJSON(e.engine, http.MethodPost, "/api/teams/team-1/agents", `{"name":"sb2","soul":"x"}`)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", w.Code, w.Body.String())
+	}
+	r := e.sandboxEngine()
+	w = doJSON(r, http.MethodPost, "/api/agents/sb2/sandbox/runs/stream",
+		`{"input":[{"role":"user","content":"hi"}],"thread_id":"prod-1"}`)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body=%s", w.Code, w.Body.String())
+	}
+	if code := errCodeStr(w.Body.Bytes()); code != "sandbox_thread_id_invalid" {
+		t.Errorf("code = %q, want sandbox_thread_id_invalid", code)
+	}
+}
+
+// TestJoin_ReconnectLastEventID verifies join resumes from Last-Event-ID: after
+// a run ends, joining with the last seen entry id replays nothing new but the
+// end frame is already gone (Stream drained past it). We assert the join path
+// serves the run and a fresh join (empty lastEventID) replays the end.
+func TestJoin_FreshReplaysEnd(t *testing.T) {
+	dbtest.SkipWithoutDocker(t)
+	e := newExtEnv(t)
+	e.createAndPublish(t, "jn1")
+	agentID := e.agentID
+
+	// Insert a terminal run directly + publish its end to Redis (Worker role).
+	runID := "run-join-1"
+	if _, err := e.pool.Exec(context.Background(),
+		`INSERT INTO runs (run_id, thread_id, assistant_id, source, input, metadata_json, status)
+		 VALUES ($1, 'sandbox-t', $2, 'sandbox', '[]'::jsonb, '{}'::jsonb, 'success')`, runID, agentID); err != nil {
+		t.Fatalf("insert run: %v", err)
+	}
+	e.publishEnd(t, runID, []byte(`{"status":"success"}`))
+
+	r := e.sandboxEngine()
+	req := httptest.NewRequest(http.MethodGet, "/api/threads/sandbox-t/runs/"+runID+"/join", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("join status = %d; body=%s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "event: end") {
+		t.Errorf("join body missing end:\n%s", w.Body.String())
+	}
+}
+
+// TestJoin_EventLogExpired410 verifies a join with a Last-Event-ID pointing at
+// a gone Stream (TTL-expired) returns 410 before the SSE upgrade.
+func TestJoin_EventLogExpired410(t *testing.T) {
+	dbtest.SkipWithoutDocker(t)
+	e := newExtEnv(t)
+	e.createAndPublish(t, "jn2")
+	agentID := e.agentID
+	runID := "run-join-2"
+	if _, err := e.pool.Exec(context.Background(),
+		`INSERT INTO runs (run_id, thread_id, assistant_id, source, input, metadata_json, status)
+		 VALUES ($1, 'sandbox-t', $2, 'sandbox', '[]'::jsonb, '{}'::jsonb, 'success')`, runID, agentID); err != nil {
+		t.Fatalf("insert run: %v", err)
+	}
+	// No Redis Stream exists for this run → Last-Event-ID resume is expired.
+	r := e.sandboxEngine()
+	req := httptest.NewRequest(http.MethodGet, "/api/threads/sandbox-t/runs/"+runID+"/join", nil)
+	req.Header.Set("Last-Event-ID", "0-5")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusGone {
+		t.Fatalf("join status = %d, want 410; body=%s", w.Code, w.Body.String())
+	}
+	if code := errCodeStr(w.Body.Bytes()); code != "event_log_expired" {
+		t.Errorf("code = %q, want event_log_expired", code)
 	}
 }
 

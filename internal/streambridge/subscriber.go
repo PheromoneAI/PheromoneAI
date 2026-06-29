@@ -85,10 +85,35 @@ func (s *RedisSubscriber) WithHealthCheck(f func(ctx context.Context) bool) *Red
 func (s *RedisSubscriber) Subscribe(ctx context.Context, runID, lastEventID string) (<-chan StreamEvent, error) {
 	if lastEventID == "" {
 		lastEventID = "0-0"
+	} else if err := s.checkNotExpired(ctx, runID); err != nil {
+		// A non-empty lastEventID is a resume point; if the Stream key is gone
+		// (TTL expired) the resume target no longer exists. Surface this
+		// synchronously so the gateway returns 410 before upgrading to SSE,
+		// rather than hanging on an XREAD that will never deliver.
+		return nil, err
 	}
 	ch := make(chan StreamEvent, 100)
 	go s.run(ctx, runID, lastEventID, ch)
 	return ch, nil
+}
+
+// checkNotExpired returns ErrEventLogExpired when the run's Stream key does not
+// exist (TTL expired or never created). A live key — even one whose newest entry
+// is older than lastEventID — is NOT expired: the Subscriber will simply block
+// on XREAD until new events arrive. Only an absent key means the log is gone.
+func (s *RedisSubscriber) checkNotExpired(ctx context.Context, runID string) error {
+	n, err := s.rdb.Exists(ctx, streamKey(runID)).Result()
+	if err != nil {
+		// A Redis error here is transient; treat it as "not expired" and let the
+		// subscribe loop's reconnect backoff handle the outage. Returning expired
+		// on a transient blip would wrongly 410 a live run.
+		s.logger.Warn("streambridge_exists_probe_error", "run_id", runID, "error", err)
+		return nil
+	}
+	if n == 0 {
+		return ErrEventLogExpired
+	}
+	return nil
 }
 
 // SubscribeCancel returns a channel that fires once when a cancel message

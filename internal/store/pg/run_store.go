@@ -83,6 +83,19 @@ func (s *RunStore) GetRunStatus(ctx context.Context, agentID, runID string) (str
 	return status, nil
 }
 
+// GetRunAgentID resolves a run to its agent (assistant_id) without scope, for
+// the join endpoint's RBAC check. No rows → run.ErrRunNotFound.
+func (s *RunStore) GetRunAgentID(ctx context.Context, runID string) (string, error) {
+	agentID, err := s.q.GetRunAgentID(ctx, runID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", run.ErrRunNotFound
+		}
+		return "", err
+	}
+	return agentID, nil
+}
+
 // runResultFromGen maps a gen.Run row to run.RunResult. Nullable timestamps
 // become *time.Time only when Valid; output ([]byte) is passed through as
 // json.RawMessage (nil when the DB column is NULL).

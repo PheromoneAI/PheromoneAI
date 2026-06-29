@@ -29,6 +29,13 @@ type CreateRunInput struct {
 	ClientUA   string
 	AuthMethod string // "bearer" | "hmac"
 
+	// Sandbox marks a Web-sandbox run. When true the Creator sets source=sandbox
+	// and adds sandbox:true + operator_user_id to metadata_json (the Worker reads
+	// metadata.sandbox to skip the published-state check). OperatorUserID is the
+	// B-side user driving the sandbox (empty when not a sandbox run).
+	Sandbox        bool
+	OperatorUserID string
+
 	// Resolved by Creator (do not set from the handler):
 	RunID        string
 	InputJSON    []byte
@@ -54,20 +61,26 @@ type RunResult struct {
 
 // metadataJSON is the server-generated runs.metadata_json payload. The fields
 // are sourced from the request/context, never from the client body, so a
-// caller cannot spoof source/client_ip.
+// caller cannot spoof source/client_ip. Sandbox + OperatorUserID are set only
+// for sandbox runs (the Worker reads metadata.sandbox to bypass the
+// published-state check).
 type metadataJSON struct {
-	Source     string `json:"source"`
-	ClientIP   string `json:"client_ip"`
-	ClientUA   string `json:"client_ua"`
-	AuthMethod string `json:"auth_method"`
+	Source         string `json:"source"`
+	Sandbox        bool   `json:"sandbox,omitempty"`
+	OperatorUserID string `json:"operator_user_id,omitempty"`
+	ClientIP       string `json:"client_ip"`
+	ClientUA       string `json:"client_ua"`
+	AuthMethod     string `json:"auth_method,omitempty"`
 }
 
 // Store is the persistence interface for the run subdomain, defined here at
 // the consumer and implemented by internal/store/pg. CreateRun inserts a
 // pending row; GetRun returns the scoped full row; GetRunStatus returns the
-// bare status for the wait poll.
+// bare status for the wait poll; GetRunAgentID resolves a run to its agent
+// (unscoped) for the join endpoint's RBAC check.
 type Store interface {
 	CreateRun(ctx context.Context, in CreateRunInput) (RunResult, error)
 	GetRun(ctx context.Context, agentID, runID string) (RunResult, error)
 	GetRunStatus(ctx context.Context, agentID, runID string) (string, error)
+	GetRunAgentID(ctx context.Context, runID string) (string, error)
 }

@@ -8,6 +8,7 @@ package main
 import (
 	"log/slog"
 	"os"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -39,22 +40,27 @@ func main() {
 	authenticator := credentials.NewAuthenticator(credStore, stores.Redis.Client, cryptoDeps.Cipher)
 	defer authenticator.Close()
 
-	// External run API (/api/v1/agents/:id/runs/*). The Authenticator middleware
-	// guards the routes; the handler writes pending run rows and serves the v0.1
-	// stream/wait/get placeholders (Phase 6 swaps in real SSE + Worker).
-	runStore := pg.NewRunStore(stores.PG.Pool)
-	externalAPIHandler := handler.NewHandler(runStore, run.NewCreator(runStore), handler.HandlerConfig{})
-
-	// StreamBridge Subscriber: the gateway drains a run's events from Redis and
-	// (in add-gateway-sse-and-sandbox) forwards them over SSE. Built here so a
-	// bad stream_bridge config fails fast at startup.
+	// StreamBridge Subscriber: the gateway drains each run's events from Redis
+	// and forwards them over SSE. Built here so a bad stream_bridge config fails
+	// fast at startup; Close is a no-op for the Redis subscriber (each Subscribe
+	// owns its goroutine + PubSub).
 	subscriber, err := streambridge.NewSubscriber(stores.Redis, subscriberOptions(res.Cfg))
 	if err != nil {
 		slog.Error("open streambridge subscriber", "error", err)
 		os.Exit(1)
 	}
 	defer func() { _ = subscriber.Close() }()
-	_ = subscriber // wired into the SSE handler by add-gateway-sse-and-sandbox
+
+	// External run API (/api/v1/agents/:id/runs/*). The Authenticator middleware
+	// guards the routes; the handler writes pending run rows and forwards the
+	// Worker's execution events over SSE (stream) or returns on the end event
+	// (wait). The Subscriber drains the Redis Stream the Worker publishes to.
+	runStore := pg.NewRunStore(stores.PG.Pool)
+	externalAPIHandler := handler.NewHandler(runStore, run.NewCreator(runStore), handler.HandlerConfig{
+		Subscriber:   subscriber,
+		WaitTimeout:  time.Duration(res.Cfg.Gateway.SSE.WaitTimeoutSeconds) * time.Second,
+		HeartbeatGap: time.Duration(res.Cfg.Gateway.SSE.HeartbeatIntervalSeconds) * time.Second,
+	})
 
 	ctx, stop := bootstrap.SignalContext()
 	defer stop()

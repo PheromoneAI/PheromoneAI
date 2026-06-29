@@ -67,10 +67,21 @@ func (c *Creator) CreateRun(ctx context.Context, in CreateRunInput) (RunResult, 
 	in.InputJSON = inputJSON
 
 	meta := metadataJSON{
-		Source:     in.Source,
-		ClientIP:   in.ClientIP,
-		ClientUA:   in.ClientUA,
-		AuthMethod: in.AuthMethod,
+		Source:         in.Source,
+		Sandbox:        in.Sandbox,
+		OperatorUserID: in.OperatorUserID,
+		ClientIP:       in.ClientIP,
+		ClientUA:       in.ClientUA,
+		AuthMethod:     in.AuthMethod,
+	}
+	if in.Sandbox {
+		// The Worker keys its published-state bypass on metadata.sandbox; the
+		// source value mirrors it for SQL/Loki bucketing. An explicit source
+		// from the caller wins (only the sandbox handler sets Sandbox=true and
+		// it leaves Source empty).
+		if meta.Source == "" {
+			meta.Source = SourceSandbox
+		}
 	}
 	metaJSON, err := json.Marshal(meta)
 	if err != nil {

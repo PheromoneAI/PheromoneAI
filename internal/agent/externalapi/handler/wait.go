@@ -2,19 +2,23 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/agentmesh/agentmesh/internal/agent/run"
+	"github.com/agentmesh/agentmesh/internal/streambridge"
 	"github.com/agentmesh/agentmesh/pkg/httperr"
 )
 
 // RunWait handles POST /api/v1/agents/:id/runs/wait. It writes the pending run
-// row, then polls runs.status every second until a terminal state or the wait
-// timeout (504 run_timeout). v0.1 placeholder: Phase 6 replaces the poll with
-// a Redis Pub/Sub subscribe on run:{run_id}:complete for instant wake-up.
+// row, then subscribes to the run's event stream and returns as soon as the end
+// event arrives (the Worker emits it on terminal status). The end event's
+// payload carries status / output / token counts. If no end event arrives
+// within waitTimeout, the handler returns 504 run_timeout (the run row is
+// retained so the worker can keep executing).
 func (h *Handler) RunWait(c *gin.Context) {
 	agentID := agentID(c)
 	req, ok := validateRunRequest(c)
@@ -36,61 +40,84 @@ func (h *Handler) RunWait(c *gin.Context) {
 		return
 	}
 
-	final, status := h.waitForTerminal(c.Request.Context(), agentID, res.RunID)
+	final, status := h.waitForEnd(c.Request.Context(), res.RunID)
 	switch status {
 	case waitStatusTerminal:
 		respond(c, http.StatusOK, runResponse{RunResult: final})
 	case waitStatusTimeout:
 		httperr.Respond(c, run.ErrRunTimeout.WithDetail("run_id", res.RunID))
 	case waitStatusCanceled:
-		// Client disconnected; ctx done. No response to write.
-	case waitStatusError:
-		// A poll error (run vanished or infra) is surfaced as 500 so the client
-		// retries rather than caching a transient not-found.
-		httperr.Respond(c, httperr.ErrInternal)
+		// Client disconnected; no response to write.
 	}
 }
 
-// waitStatus is the outcome of waitForTerminal.
+// waitStatus is the outcome of waitForEnd.
 type waitStatus int
 
 const (
-	waitStatusTerminal waitStatus = iota // reached success/failed/cancelled
+	waitStatusTerminal waitStatus = iota // end event received
 	waitStatusTimeout                    // deadline exceeded
 	waitStatusCanceled                   // ctx canceled (client disconnect)
-	waitStatusError                      // store error during poll
 )
 
-// waitForTerminal polls runs.status at waitPollInterval until the run reaches a
-// terminal state, the deadline (waitTimeout) expires, or the context is
-// canceled. On terminal it returns the full RunResult; on error it returns the
-// error-bearing result for the caller to map. The poll is a pure read with no
-// lock — the worker is the writer.
-func (h *Handler) waitForTerminal(ctx context.Context, agentID, runID string) (run.RunResult, waitStatus) {
+// endData is the payload the Worker writes to the end event (runner.go):
+// status / output / duration_ms / input_tokens / output_tokens / total_tokens.
+type endData struct {
+	Status       string          `json:"status"`
+	Output       json.RawMessage `json:"output"`
+	InputTokens  int32           `json:"input_tokens"`
+	OutputTokens int32           `json:"output_tokens"`
+	TotalTokens  int32           `json:"total_tokens"`
+}
+
+// waitForEnd subscribes to the run's event stream and blocks until the end
+// event arrives, the deadline (waitTimeout) expires, or the context is canceled.
+// The end event's payload is parsed into a RunResult. Unlike RunStream, wait
+// does not write SSE; it only drains the channel for the terminal event.
+func (h *Handler) waitForEnd(ctx context.Context, runID string) (run.RunResult, waitStatus) {
+	// A fresh subscribe (empty lastEventID) so we see the end event the Worker
+	// emits. Subscribe may return ErrEventLogExpired only for a non-empty
+	// lastEventID, which we never pass here; treat any other error as a timeout
+	// fallback so the client retries rather than caching a transient failure.
+	ch, err := h.subscriber.Subscribe(ctx, runID, "")
+	if err != nil {
+		return run.RunResult{}, waitStatusTimeout
+	}
+
 	deadline := time.NewTimer(h.waitTimeout)
 	defer deadline.Stop()
-	ticker := time.NewTimer(0) // first poll immediately
-	defer ticker.Stop()
-
 	for {
 		select {
 		case <-ctx.Done():
 			return run.RunResult{}, waitStatusCanceled
 		case <-deadline.C:
 			return run.RunResult{}, waitStatusTimeout
-		case <-ticker.C:
-			status, err := h.store.GetRunStatus(ctx, agentID, runID)
-			if err != nil {
-				return run.RunResult{}, waitStatusError
+		case ev, ok := <-ch:
+			if !ok {
+				// Channel closed without an end event we recognized (e.g. reconnect
+				// exhausted). Treat as timeout so the client re-issues the request;
+				// the run row still exists for a later GET.
+				return run.RunResult{}, waitStatusTimeout
 			}
-			if run.IsTerminal(status) {
-				final, err := h.store.GetRun(ctx, agentID, runID)
-				if err != nil {
-					return run.RunResult{}, waitStatusError
-				}
-				return final, waitStatusTerminal
+			if ev.EventType == streambridge.EventTypeEnd {
+				return endToResult(runID, ev.Data), waitStatusTerminal
 			}
-			ticker.Reset(h.pollInterval)
 		}
 	}
+}
+
+// endToResult maps the end event payload to a RunResult. The Worker is the
+// source of truth for status/output/tokens; missing fields default to zero.
+func endToResult(runID string, data []byte) run.RunResult {
+	r := run.RunResult{RunID: runID}
+	var ed endData
+	if err := json.Unmarshal(data, &ed); err != nil {
+		return r
+	}
+	r.Status = ed.Status
+	r.Output = ed.Output
+	r.InputTokens = ed.InputTokens
+	r.OutputTokens = ed.OutputTokens
+	r.TotalTokens = ed.TotalTokens
+	return r
 }

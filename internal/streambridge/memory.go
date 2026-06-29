@@ -106,7 +106,19 @@ func (b *MemoryBackend) PublishCancel(_ context.Context, runID string) error {
 // Subscribe replays events after lastEventID, registers for live events, and
 // returns the receive channel. An empty lastEventID starts from "0". The
 // channel closes when PublishEnd fires (or ctx cancels, via a watcher goroutine).
+//
+// A non-empty lastEventID against a run that was never published returns
+// ErrEventLogExpired (mirrors the Redis backend's TTL-expiry check), so the
+// gateway can 410 a reconnect to a log that no longer exists.
 func (b *MemoryBackend) Subscribe(ctx context.Context, runID, lastEventID string) (<-chan StreamEvent, error) {
+	if lastEventID != "" {
+		b.mu.Lock()
+		_, exists := b.runs[runID]
+		b.mu.Unlock()
+		if !exists {
+			return nil, ErrEventLogExpired
+		}
+	}
 	rs := b.getRun(runID)
 	ch := make(chan StreamEvent, 100)
 

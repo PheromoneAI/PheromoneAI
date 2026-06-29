@@ -58,6 +58,7 @@ func validBase() *Config {
 			Batch:     StreamBridgeBatchCfg{WindowMS: 20, MaxBuffer: 1000},
 			Stream:    StreamBridgeStreamCfg{MaxLen: 5000, TTLSeconds: 3600},
 		},
+		Gateway: GatewayConfig{SSE: GatewaySSEConfig{HeartbeatIntervalSeconds: 15, WaitTimeoutSeconds: 300}},
 	}
 }
 
@@ -625,6 +626,35 @@ func TestValidate_StreamBridgeMaxBufferRange(t *testing.T) {
 		cfg.StreamBridge.Batch.MaxBuffer = n
 		if err := Validate(cfg, ComponentWorker); err != nil {
 			t.Errorf("max_buffer=%d should pass, got: %v", n, err)
+		}
+	}
+}
+
+// Scenario: gateway.sse.heartbeat_interval_seconds 越界（<1 或 >300）→ 拒绝。
+func TestValidate_GatewaySSEHeartbeatRange(t *testing.T) {
+	for _, n := range []int{0, 301} {
+		cfg := validBase()
+		cfg.Gateway.SSE.HeartbeatIntervalSeconds = n
+		if err := Validate(cfg, ComponentGateway); err == nil {
+			t.Errorf("heartbeat=%d should be rejected, got nil", n)
+		}
+	}
+	for _, n := range []int{1, 300} {
+		cfg := validBase()
+		cfg.Gateway.SSE.HeartbeatIntervalSeconds = n
+		if err := Validate(cfg, ComponentGateway); err != nil {
+			t.Errorf("heartbeat=%d should pass, got: %v", n, err)
+		}
+	}
+}
+
+// Scenario: gateway.sse.wait_timeout_seconds 越界 → 拒绝。
+func TestValidate_GatewaySSEWaitTimeoutRange(t *testing.T) {
+	for _, n := range []int{0, 3601} {
+		cfg := validBase()
+		cfg.Gateway.SSE.WaitTimeoutSeconds = n
+		if err := Validate(cfg, ComponentGateway); err == nil {
+			t.Errorf("wait_timeout=%d should be rejected, got nil", n)
 		}
 	}
 }

@@ -53,6 +53,13 @@ func (s *fakeStore) GetRunStatus(_ context.Context, _, runID string) (string, er
 	return "", ErrRunNotFound
 }
 
+func (s *fakeStore) GetRunAgentID(_ context.Context, runID string) (string, error) {
+	if r, ok := s.runs[runID]; ok {
+		return r.AgentID, nil
+	}
+	return "", ErrRunNotFound
+}
+
 func TestCreateRun_GeneratesThreadIDWhenEmpty(t *testing.T) {
 	store := newFakeStore()
 	svc := NewCreator(store, WithIDGen(func() (string, error) { return "abc123", nil }))

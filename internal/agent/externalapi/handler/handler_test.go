@@ -15,6 +15,7 @@ import (
 
 	"github.com/agentmesh/agentmesh/internal/agent/credentials"
 	"github.com/agentmesh/agentmesh/internal/agent/run"
+	"github.com/agentmesh/agentmesh/internal/streambridge"
 )
 
 func init() { gin.SetMode(gin.TestMode) }
@@ -34,17 +35,6 @@ type testStore struct {
 
 func newTestStore() *testStore {
 	return &testStore{runs: map[string]run.RunResult{}, statuss: map[string]string{}}
-}
-
-// setRunStatus flips a run's status + result under the lock (used by tests to
-// simulate the worker writing a terminal state from a goroutine).
-func (s *testStore) setRunStatus(runID, status string, r run.RunResult) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	r.RunID = runID
-	r.Status = status
-	s.runs[runID] = r
-	s.statuss[runID] = status
 }
 
 func (s *testStore) CreateRun(_ context.Context, in run.CreateRunInput) (run.RunResult, error) {
@@ -87,14 +77,32 @@ func (s *testStore) GetRunStatus(_ context.Context, _, runID string) (string, er
 	return "", run.ErrRunNotFound
 }
 
+// GetRunAgentID resolves a run to its agent (unscoped). testStore stores runs
+// keyed by runID with the AgentID populated, so this is a plain lookup.
+func (s *testStore) GetRunAgentID(_ context.Context, runID string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r, ok := s.runs[runID]; ok {
+		return r.AgentID, nil
+	}
+	return "", run.ErrRunNotFound
+}
+
 // newTestHandler builds a Handler with a fake store + deterministic ID gen +
-// short timeouts so tests do not wait 30s/5m.
+// a memory-backend Subscriber (so stream/wait forward real events) + short
+// timeouts so tests do not wait 30s/5m.
 func newTestHandler(s *testStore) *Handler {
+	return newTestHandlerWithSub(s, streambridge.NewMemoryBackend())
+}
+
+// newTestHandlerWithSub lets a test pass its own Subscriber (it can publish to
+// it to drive the stream/wait loops).
+func newTestHandlerWithSub(s *testStore, sub streambridge.Subscriber) *Handler {
 	creator := run.NewCreator(s, run.WithIDGen(func() (string, error) { return "test", nil }))
 	return NewHandler(s, creator, HandlerConfig{
-		StreamTimeout: 50 * time.Millisecond,
-		WaitTimeout:   500 * time.Millisecond,
-		PollInterval:  10 * time.Millisecond,
+		Subscriber:   sub,
+		WaitTimeout:  500 * time.Millisecond,
+		HeartbeatGap: 50 * time.Millisecond,
 	})
 }
 
@@ -164,14 +172,23 @@ func TestRunStream_InvalidThreadID(t *testing.T) {
 	}
 }
 
-func TestRunStream_PendingThenTimeout(t *testing.T) {
+func TestRunStream_PendingThenEventsAndEnd(t *testing.T) {
 	store := newTestStore()
-	h := newTestHandler(store)
+	mb := streambridge.NewMemoryBackend()
+	t.Cleanup(func() { _ = mb.Close() })
+	// Drive the run: publish a token then end (in a goroutine so ServeSSE's
+	// Subscribe is registered first; the memory backend buffers either way).
+	go func() {
+		ctx := context.Background()
+		_ = mb.Publish(ctx, "run-test", streambridge.EventTypeToken, []byte(`{"delta":"hi"}`))
+		_ = mb.PublishEnd(ctx, "run-test", []byte(`{"status":"success"}`))
+	}()
+	h := newTestHandlerWithSub(store, mb)
 	r := authedRouter(h, "agent-1")
 
 	w := doJSON(t, r, http.MethodPost, "/api/v1/agents/agent-1/runs/stream", `{"input":[{"role":"user","content":"hi"}]}`)
 	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", w.Code)
+		t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
 	}
 	body := w.Body.String()
 	if !strings.Contains(body, "event: pending") {
@@ -180,11 +197,14 @@ func TestRunStream_PendingThenTimeout(t *testing.T) {
 	if !strings.Contains(body, `"run_id"`) {
 		t.Errorf("body missing run_id in pending event:\n%s", body)
 	}
-	if !strings.Contains(body, "event: timeout") {
-		t.Errorf("body missing timeout event:\n%s", body)
+	if !strings.Contains(body, "event: token") {
+		t.Errorf("body missing forwarded token event:\n%s", body)
 	}
-	if !strings.Contains(body, "worker_not_implemented") {
-		t.Errorf("body missing worker_not_implemented message:\n%s", body)
+	if !strings.Contains(body, "event: end") {
+		t.Errorf("body missing end event:\n%s", body)
+	}
+	if strings.Contains(body, "event: timeout") {
+		t.Errorf("body must not emit timeout in real impl:\n%s", body)
 	}
 	if ct := w.Header().Get("Content-Type"); ct != "text/event-stream" {
 		t.Errorf("Content-Type = %q, want text/event-stream", ct)
@@ -197,20 +217,44 @@ func TestRunStream_PendingThenTimeout(t *testing.T) {
 	}
 }
 
-func TestRunWait_TerminalSuccess(t *testing.T) {
+func TestRunStream_EventLogExpired410(t *testing.T) {
 	store := newTestStore()
-	// Simulate the worker completing the run after the first poll: flip status
-	// to success when GetRunStatus is first called.
-	h := newTestHandler(store)
+	mb := streambridge.NewMemoryBackend() // run-test never published → expired
+	t.Cleanup(func() { _ = mb.Close() })
+	h := newTestHandlerWithSub(store, mb)
 	r := authedRouter(h, "agent-1")
 
-	// Pre-seed: the creator will assign RunID = "run-test" (deterministic gen).
-	// After CreateRun writes pending, a goroutine flips it to success.
+	// Create the run first (so Last-Event-ID resume is attempted against a run
+	// whose Stream does not exist). We POST with a Last-Event-ID header.
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/agents/agent-1/runs/stream", strings.NewReader(`{"input":[{"role":"user","content":"hi"}]}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Last-Event-ID", "0-5")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusGone {
+		t.Fatalf("status = %d, want 410; body=%s", w.Code, w.Body.String())
+	}
+	if code := errCode(t, w.Body.Bytes()); code != "event_log_expired" {
+		t.Errorf("error code = %q, want event_log_expired", code)
+	}
+}
+
+func TestRunWait_TerminalSuccess(t *testing.T) {
+	store := newTestStore()
+	mb := streambridge.NewMemoryBackend()
+	t.Cleanup(func() { _ = mb.Close() })
+	h := newTestHandlerWithSub(store, mb)
+	r := authedRouter(h, "agent-1")
+
+	// The creator assigns RunID = "run-test". Publish the end event after the
+	// wait loop has subscribed.
 	go func() {
 		time.Sleep(20 * time.Millisecond)
-		store.setRunStatus("run-test", run.StatusSuccess, run.RunResult{
-			AgentID: "agent-1", Output: json.RawMessage(`{"reply":"hello"}`), TotalTokens: 42,
-		})
+		_ = mb.PublishEnd(context.Background(), "run-test", mustJSON(t, map[string]any{
+			"status":       "success",
+			"output":       json.RawMessage(`{"reply":"hello"}`),
+			"total_tokens": 42,
+		}))
 	}()
 
 	w := doJSON(t, r, http.MethodPost, "/api/v1/agents/agent-1/runs/wait", `{"input":[{"role":"user","content":"hi"}]}`)
@@ -231,8 +275,10 @@ func TestRunWait_TerminalSuccess(t *testing.T) {
 
 func TestRunWait_Timeout(t *testing.T) {
 	store := newTestStore()
-	// Leave the run pending so wait polls until its short timeout.
-	h := newTestHandler(store)
+	mb := streambridge.NewMemoryBackend()
+	t.Cleanup(func() { _ = mb.Close() })
+	// Leave the run pending (no end event) so wait hits its short timeout.
+	h := newTestHandlerWithSub(store, mb)
 	h.waitTimeout = 80 * time.Millisecond
 	r := authedRouter(h, "agent-1")
 
@@ -299,4 +345,14 @@ func errCode(t *testing.T, b []byte) string {
 	}
 	c, _ := m["error"].(string)
 	return c
+}
+
+// mustJSON marshals v or fails the test.
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	return b
 }

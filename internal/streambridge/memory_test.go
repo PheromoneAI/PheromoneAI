@@ -2,6 +2,7 @@ package streambridge
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 )
@@ -150,5 +151,38 @@ func TestMemoryBackend_LastEventIDResume(t *testing.T) {
 done:
 	if len(got) != 2 {
 		t.Fatalf("resume got %d events, want 2 (3rd token + end)", len(got))
+	}
+}
+
+// TestMemoryBackend_EventLogExpired covers the 410 path: a non-empty
+// lastEventID against a run that was never published is a reconnect to a log
+// that no longer exists. An empty lastEventID must NOT trigger it (it starts
+// fresh and waits).
+func TestMemoryBackend_EventLogExpired(t *testing.T) {
+	mb := NewMemoryBackend()
+	t.Cleanup(func() { _ = mb.Close() })
+	ctx := context.Background()
+
+	// Never-published run + non-empty lastEventID → expired.
+	if _, err := mb.Subscribe(ctx, "run-ghost", "0-5"); !errors.Is(err, ErrEventLogExpired) {
+		t.Fatalf("Subscribe ghost run = %v, want ErrEventLogExpired", err)
+	}
+
+	// Empty lastEventID against the same ghost run is allowed (fresh subscribe,
+	// blocks until events arrive). Drain the watcher by cancelling ctx.
+	subCtx, cancel := context.WithCancel(ctx)
+	ch, err := mb.Subscribe(subCtx, "run-ghost", "")
+	if err != nil {
+		t.Fatalf("Subscribe empty lastEventID = %v, want nil", err)
+	}
+	cancel()
+	<-ch // watcher closes the channel on ctx cancel
+
+	// A published run + non-empty lastEventID is fine (resume).
+	if err := mb.Publish(ctx, "run-live", EventTypeToken, []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mb.Subscribe(ctx, "run-live", "0"); err != nil {
+		t.Fatalf("Subscribe live run resume = %v, want nil", err)
 	}
 }

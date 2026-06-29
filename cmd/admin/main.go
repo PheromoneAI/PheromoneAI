@@ -8,10 +8,13 @@ package main
 import (
 	"log/slog"
 	"os"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	credhandler "github.com/agentmesh/agentmesh/internal/agent/credentials/handler"
+	extapi "github.com/agentmesh/agentmesh/internal/agent/externalapi/handler"
+	"github.com/agentmesh/agentmesh/internal/agent/run"
 	"github.com/agentmesh/agentmesh/internal/auth"
 	"github.com/agentmesh/agentmesh/internal/bootstrap"
 	"github.com/agentmesh/agentmesh/internal/config"
@@ -24,6 +27,7 @@ import (
 	pluginhandler "github.com/agentmesh/agentmesh/internal/plugin/handler"
 	"github.com/agentmesh/agentmesh/internal/rbac"
 	"github.com/agentmesh/agentmesh/internal/store/pg"
+	"github.com/agentmesh/agentmesh/internal/streambridge"
 	teamhandler "github.com/agentmesh/agentmesh/internal/team/handler"
 )
 
@@ -108,6 +112,26 @@ func main() {
 	credStore := pg.NewCredentialStore(stores.PG.Pool, cryptoDeps.Cipher)
 	credHandler := credhandler.NewHandler(credStore, rbacMW, rbacStore, stores.Redis, cryptoDeps.Cipher, credhandler.HandlerConfig{})
 
+	// Sandbox + join SSE endpoints (admin JWT domain). The sandbox lets a user
+	// test a draft/disabled agent in the Web chat; join lets the Web reconnect
+	// to an in-progress run. Both share the external-API run handler with a
+	// StreamBridge Subscriber (admin drains the same Redis Stream the Worker
+	// publishes to). rbacStore resolves agent :name (sandbox) and backs the
+	// join RBAC check.
+	subscriber, err := streambridge.NewSubscriber(stores.Redis, subscriberOptions(res.Cfg))
+	if err != nil {
+		slog.Error("open streambridge subscriber", "error", err)
+		os.Exit(1)
+	}
+	defer func() { _ = subscriber.Close() }()
+	runStore := pg.NewRunStore(stores.PG.Pool)
+	sandboxHandler := extapi.NewHandler(runStore, run.NewCreator(runStore), extapi.HandlerConfig{
+		Subscriber:   subscriber,
+		RBACStore:    rbacStore,
+		WaitTimeout:  time.Duration(res.Cfg.Gateway.SSE.WaitTimeoutSeconds) * time.Second,
+		HeartbeatGap: time.Duration(res.Cfg.Gateway.SSE.HeartbeatIntervalSeconds) * time.Second,
+	})
+
 	deps := httpserver.Deps{PG: stores.PG, Redis: stores.Redis}
 	mount := func(_ *httpserver.Server, g *gin.RouterGroup) {
 		// Public auth endpoints (login entry points + logout). These MUST NOT
@@ -123,6 +147,10 @@ func main() {
 		pluginHandler.Register(protected)
 		agentHandler.Register(protected)
 		credHandler.Register(protected)
+		// Sandbox + join mount on the JWT group; sandbox is guarded by
+		// RequireAgentRole(admin,write), join does its own inline RBAC.
+		sandboxHandler.RegisterSandbox(protected, rbacMW)
+		sandboxHandler.RegisterJoin(protected)
 	}
 
 	srv := httpserver.New(httpserver.Admin, res.Cfg.HTTP.Admin, res.Cfg.App.Env, deps, mount)

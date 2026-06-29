@@ -39,6 +39,22 @@ type Config struct {
 	Auth         AuthConfig         `mapstructure:"auth"`
 	ObjectStore  ObjectStoreConfig  `mapstructure:"object_store"`
 	StreamBridge StreamBridgeConfig `mapstructure:"stream_bridge"`
+	Gateway      GatewayConfig      `mapstructure:"gateway"`
+}
+
+// GatewayConfig holds gateway-specific tuning. SSE drives the heartbeat cadence
+// and the wait-endpoint ceiling; CORS for the external API reuses
+// http.gateway.cors (the per-instance allowlist) rather than a duplicate here.
+type GatewayConfig struct {
+	SSE GatewaySSEConfig `mapstructure:"sse"`
+}
+
+// GatewaySSEConfig tunes the gateway SSE forwarding. Durations are integer
+// seconds here (matching the spec's heartbeat_interval_seconds /
+// wait_timeout_seconds) and converted to time.Duration in cmd/gateway.
+type GatewaySSEConfig struct {
+	HeartbeatIntervalSeconds int `mapstructure:"heartbeat_interval_seconds"` // 15
+	WaitTimeoutSeconds       int `mapstructure:"wait_timeout_seconds"`       // 300
 }
 
 // StreamBridgeConfig drives the Worker→Redis→Gateway event pipe. backend selects

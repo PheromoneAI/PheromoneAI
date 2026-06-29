@@ -35,3 +35,11 @@ WHERE run_id = $1 AND assistant_id = $2;
 -- pure read of the row the worker is mutating. Returns the bare status string.
 SELECT status FROM runs
 WHERE run_id = $1 AND assistant_id = $2;
+
+-- name: GetRunAgentID :one
+-- Resolve a run_id to its agent (assistant_id) WITHOUT scope, for the join
+-- endpoint's RBAC check (the run may belong to any agent the user can read).
+-- No rows → run_not_found. Not used by the external API (which scopes by the
+-- Authenticator-resolved agent_id).
+SELECT assistant_id FROM runs
+WHERE run_id = $1;

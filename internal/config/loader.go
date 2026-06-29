@@ -102,6 +102,8 @@ var envBoundKeys = []string{
 	"stream_bridge.batch.max_buffer",
 	"stream_bridge.stream.maxlen",
 	"stream_bridge.stream.ttl_seconds",
+	"gateway.sse.heartbeat_interval_seconds",
+	"gateway.sse.wait_timeout_seconds",
 }
 
 // ErrSecretMissing signals that a secret field required by the active component
@@ -392,6 +394,12 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("stream_bridge.batch.max_buffer", 1000)
 	v.SetDefault("stream_bridge.stream.maxlen", 5000)
 	v.SetDefault("stream_bridge.stream.ttl_seconds", 3600)
+
+	// Gateway SSE forwarding (add-gateway-sse-and-sandbox). Heartbeat 15s keeps
+	// nginx's 60s proxy_read_timeout at bay; wait_timeout 300s is the wait
+	// endpoint ceiling. Both are integer seconds here; cmd/gateway converts.
+	v.SetDefault("gateway.sse.heartbeat_interval_seconds", 15)
+	v.SetDefault("gateway.sse.wait_timeout_seconds", 300)
 }
 
 // setHTTPInstanceDefaults applies the shared timeout/size defaults to one HTTP
@@ -437,6 +445,9 @@ func Validate(cfg *Config, component Component) error {
 		return err
 	}
 	if err := validateStreamBridge(cfg); err != nil {
+		return err
+	}
+	if err := validateGateway(cfg); err != nil {
 		return err
 	}
 
@@ -759,6 +770,27 @@ func validateStreamBridge(cfg *Config) error {
 	case "", "redis", "memory":
 	default:
 		return fmt.Errorf("stream_bridge.backend must be redis or memory, got %q", sb.Backend)
+	}
+	return nil
+}
+
+// validateGateway enforces the SSE heartbeat/wait-timeout ranges. The defaults
+// (applied by setDefaults during a real Load) always pass; this catches an
+// out-of-range value set via YAML or env. A zero value rejects too so a bare
+// struct cannot slip through.
+func validateGateway(cfg *Config) error {
+	sse := cfg.Gateway.SSE
+	const (
+		heartbeatMin, heartbeatMax = 1, 300
+		waitMin, waitMax           = 1, 3600
+	)
+	if sse.HeartbeatIntervalSeconds < heartbeatMin || sse.HeartbeatIntervalSeconds > heartbeatMax {
+		return fmt.Errorf("gateway.sse.heartbeat_interval_seconds must be in [%d, %d], got %d",
+			heartbeatMin, heartbeatMax, sse.HeartbeatIntervalSeconds)
+	}
+	if sse.WaitTimeoutSeconds < waitMin || sse.WaitTimeoutSeconds > waitMax {
+		return fmt.Errorf("gateway.sse.wait_timeout_seconds must be in [%d, %d], got %d",
+			waitMin, waitMax, sse.WaitTimeoutSeconds)
 	}
 	return nil
 }

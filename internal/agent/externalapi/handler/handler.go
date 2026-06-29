@@ -22,44 +22,55 @@ import (
 
 	"github.com/agentmesh/agentmesh/internal/agent/credentials"
 	"github.com/agentmesh/agentmesh/internal/agent/run"
+	"github.com/agentmesh/agentmesh/internal/rbac"
+	"github.com/agentmesh/agentmesh/internal/streambridge"
 	"github.com/agentmesh/agentmesh/pkg/httperr"
 )
 
-// DefaultStreamTimeout is the v0.1 placeholder SSE hold before emitting the
-// timeout event (spec: 30s). Overridable in tests via HandlerConfig.
+// DefaultStreamTimeout is no longer used to hold the SSE connection (Phase 6
+// forwards real events until end); kept as the historical contract value for
+// callers that referenced it. The wait endpoint ceiling is DefaultWaitTimeout.
 const DefaultStreamTimeout = 30 * time.Second
 
-// DefaultWaitTimeout is the v0.1 placeholder poll deadline (spec: 5 minutes).
-// Phase 6 replaces polling with Redis Pub/Sub so this becomes a true ceiling.
+// DefaultWaitTimeout is the wait endpoint ceiling (spec: 5 minutes). The wait
+// loop now wakes on the Subscriber's end event instead of polling, so this is a
+// true upper bound rather than a poll cadence.
 const DefaultWaitTimeout = 5 * time.Minute
 
-// waitPollInterval is the runs.status poll cadence (spec: 1s, 300 polls max).
-const waitPollInterval = 1 * time.Second
+// DefaultHeartbeatGap is the SSE keep-alive cadence (spec: 15s).
+const DefaultHeartbeatGap = 15 * time.Second
 
 // Handler serves the /api/v1/agents/:id/runs/* external API routes. The
 // Authenticator middleware runs before these handlers and sets the agent_id /
-// auth_method in context; the handler creates the run row and returns the
-// placeholder stream/wait/get behavior.
+// auth_method in context; the handler creates the run row and forwards the
+// Worker's execution events over SSE (stream) or returns once the run ends
+// (wait). subscriber bridges to the Redis Stream the Worker publishes to.
 type Handler struct {
-	creator *run.Creator
-	store   run.Store
-	// streamTimeout / waitTimeout are injectable so tests do not wait 30s/5m.
-	streamTimeout time.Duration
-	waitTimeout   time.Duration
-	// pollInterval is the runs.status poll cadence (default 1s); injectable
-	// for tests so they do not wait 1s between polls.
-	pollInterval time.Duration
+	creator    *run.Creator
+	store      run.Store
+	subscriber streambridge.Subscriber
+	// rbacStore resolves agent :name → id for the sandbox/join endpoints (admin
+	// JWT domain) and backs the join RBAC check. nil on the gateway (external
+	// routes use :id from the Authenticator, never :name).
+	rbacStore    rbac.Store
+	waitTimeout  time.Duration
+	heartbeatGap time.Duration
 	logger       *slog.Logger
 }
 
 // HandlerConfig carries optional overrides for the handler.
 type HandlerConfig struct {
-	// StreamTimeout defaults to DefaultStreamTimeout (30s).
-	StreamTimeout time.Duration
+	// Subscriber forwards run events to SSE. Required for stream/wait to forward
+	// real events; when nil the handler still creates runs but stream/wait cannot
+	// serve live events (gateway main always wires one).
+	Subscriber streambridge.Subscriber
+	// RBACStore resolves agent :name for the sandbox endpoint + backs the join
+	// RBAC check (admin only). nil on the gateway.
+	RBACStore rbac.Store
 	// WaitTimeout defaults to DefaultWaitTimeout (5m).
 	WaitTimeout time.Duration
-	// PollInterval defaults to waitPollInterval (1s).
-	PollInterval time.Duration
+	// HeartbeatGap defaults to DefaultHeartbeatGap (15s).
+	HeartbeatGap time.Duration
 	// Logger defaults to slog.Default().
 	Logger *slog.Logger
 }
@@ -69,21 +80,19 @@ type HandlerConfig struct {
 // middleware is passed to Register (the handler does not own it).
 func NewHandler(store run.Store, creator *run.Creator, cfg HandlerConfig) *Handler {
 	h := &Handler{
-		creator:       creator,
-		store:         store,
-		streamTimeout: cfg.StreamTimeout,
-		waitTimeout:   cfg.WaitTimeout,
-		pollInterval:  cfg.PollInterval,
-		logger:        cfg.Logger,
-	}
-	if h.streamTimeout == 0 {
-		h.streamTimeout = DefaultStreamTimeout
+		creator:      creator,
+		store:        store,
+		subscriber:   cfg.Subscriber,
+		rbacStore:    cfg.RBACStore,
+		waitTimeout:  cfg.WaitTimeout,
+		heartbeatGap: cfg.HeartbeatGap,
+		logger:       cfg.Logger,
 	}
 	if h.waitTimeout == 0 {
 		h.waitTimeout = DefaultWaitTimeout
 	}
-	if h.pollInterval == 0 {
-		h.pollInterval = waitPollInterval
+	if h.heartbeatGap == 0 {
+		h.heartbeatGap = DefaultHeartbeatGap
 	}
 	if h.logger == nil {
 		h.logger = slog.Default()
