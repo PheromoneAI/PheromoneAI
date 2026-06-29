@@ -1,22 +1,38 @@
 import { LoginForm, ProFormText } from '@ant-design/pro-components';
-import { App, Alert } from 'antd';
-import { useNavigate } from '@umijs/max';
+import { App, Alert, Button } from 'antd';
+import { GithubOutlined } from '@ant-design/icons';
+import { useNavigate, useModel } from '@umijs/max';
+import { useEffect } from 'react';
 import { setJWT } from '@/app';
+import { t } from '@/locales/zh-CN';
 
 /**
  * 登录页（独立页，layout: false）。
  *
- * v0.1 登录走 GitHub OIDC，后端 /api/auth/github/start 跳转。
- * 此页提供「使用 GitHub 登录」按钮 + 开发态 JWT 直填入口（mock 用）。
+ * v0.1 登录走 GitHub OIDC：点击 → /api/auth/github/start → 后端回调带 JWT 回
+ * /auth/callback?token=<jwt>。
+ *
+ * 开发态保留 JWT 直填入口（mock / 本地调试，无后端时用）。
+ * 已登录用户访问 /login 自动跳 /teams。
  */
 export default function Login() {
   const navigate = useNavigate();
   const { message } = App.useApp();
+  const { initialState } = useModel('@@initialState');
+
+  // 已登录 → 跳 /teams（spec: 已登录访问 /login 自动 redirect）
+  useEffect(() => {
+    if (initialState?.currentUser) {
+      navigate('/teams', { replace: true });
+    }
+  }, [initialState?.currentUser, navigate]);
 
   const handleGithubLogin = () => {
-    // 跳后端 OIDC 启动端点，回调会带 JWT 回前端
-    const redirect = new URLSearchParams(location.search).get('redirect') || '/';
-    window.location.href = `/api/auth/github/start?redirect=${encodeURIComponent(redirect)}`;
+    const redirect =
+      new URLSearchParams(location.search).get('redirect') || '/teams';
+    window.location.href = `/api/auth/github/start?redirect=${encodeURIComponent(
+      redirect,
+    )}`;
   };
 
   return (
@@ -29,16 +45,18 @@ export default function Login() {
         background: '#F5F7FA',
       }}
     >
-      <div style={{ width: 360 }}>
+      <div style={{ width: 380 }}>
         <LoginForm<API.CurrentUser>
-          title="agentmesh"
-          subTitle="单公司内的 Agent 孵化平台"
+          title={t.app.name}
+          subTitle={t.app.subtitle}
           onFinish={async (vals) => {
             // 开发态：直接把填入的 token 当 JWT 存（仅 mock / 本地调试）
             if (vals.user_id) {
               setJWT(vals.user_id);
-              message.success('登录成功');
-              const redirect = new URLSearchParams(location.search).get('redirect') || '/';
+              message.success(t.login.success);
+              const redirect =
+                new URLSearchParams(location.search).get('redirect') ||
+                '/teams';
               navigate(redirect);
               return true;
             }
@@ -49,21 +67,23 @@ export default function Login() {
             type="info"
             showIcon
             style={{ marginBottom: 24 }}
-            message="生产环境请使用 GitHub 登录"
+            message={t.login.devHint}
           />
+          <Button
+            type="primary"
+            size="large"
+            block
+            icon={<GithubOutlined />}
+            onClick={handleGithubLogin}
+            style={{ marginBottom: 24 }}
+          >
+            {t.login.github}
+          </Button>
           <ProFormText
             name="user_id"
-            placeholder="开发态：粘贴 JWT 或用户标识"
+            placeholder={t.login.devPlaceholder}
             fieldProps={{ size: 'large' }}
           />
-          <div style={{ marginBottom: 24 }}>
-            <a
-              onClick={handleGithubLogin}
-              style={{ display: 'block', textAlign: 'center' }}
-            >
-              使用 GitHub 登录 →
-            </a>
-          </div>
         </LoginForm>
       </div>
     </div>
