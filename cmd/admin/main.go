@@ -16,6 +16,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/config"
 	"github.com/agentmesh/agentmesh/internal/httpserver"
 	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
+	"github.com/agentmesh/agentmesh/internal/rbac"
 	"github.com/agentmesh/agentmesh/internal/store/pg"
 )
 
@@ -48,6 +49,13 @@ func main() {
 
 	jwtMW := middleware.NewJWT(cryptoDeps.Signer, userStore)
 
+	// RBAC: Team/Agent role enforcement for admin's JWT-protected routes. The
+	// store backs the LRU-cached lookups; rbacMW is handed to business handlers
+	// (add-team-management, add-agent-crud-lifecycle, ...) to guard their
+	// routes with RequireTeamRole / RequireAgentRole / RequirePlatformAdmin.
+	rbacStore := pg.NewRBACStore(stores.PG.Pool)
+	rbacMW := rbac.New(rbacStore)
+
 	ctx, stop := bootstrap.SignalContext()
 	defer stop()
 
@@ -57,10 +65,11 @@ func main() {
 		// sit behind the JWT middleware — they are the authentication entry.
 		authHandler.Routes(g)
 		// JWT-protected endpoints. Later proposals add /api/teams, /api/agents,
-		// ... to this same protected group.
+		// ... to this same protected group and guard sub-groups with rbacMW.
 		protected := g.Group("")
 		protected.Use(jwtMW)
 		authHandler.MeRoute(protected)
+		_ = rbacMW // wired into business handlers by add-team-management et al.
 	}
 
 	srv := httpserver.New(httpserver.Admin, res.Cfg.HTTP.Admin, res.Cfg.App.Env, deps, mount)

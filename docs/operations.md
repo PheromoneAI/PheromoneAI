@@ -95,6 +95,22 @@ agentmesh B 端登录用 GitHub OAuth2（admin 是唯一 OIDC consumer）。配�
 
 `GET /api/auth/me`（JWT 保护）返回当前用户 + 已绑 identity 列表；`POST /api/auth/logout` 返回 204（无状态 JWT，前端清 localStorage）。
 
+### RBAC（Team / Agent 双层权限）
+
+admin 的 JWT 保护路由用 `internal/rbac` 中间件做两层权限校验。决策顺序：
+
+| 中间件 | 决策树 | 错误码 |
+|--------|--------|--------|
+| `RequireTeamRole(roles...)` | 平台 Admin 短路 → 查 team_members.role ∈ roles | `team_role_denied` (403) / `missing_team_id` (400) |
+| `RequireAgentRole(roles...)` | 平台 Admin 短路 → Team Owner 短路 → 查 agent_members.role ∈ roles | `agent_role_denied` (403) / `agent_not_found` (404) / `agent_name_ambiguous` (400) |
+| `RequirePlatformAdmin()` | 仅 `is_platform_admin=true` | `platform_admin_required` (403) |
+
+- **Team Owner 短路**：Team Owner 无视 Agent 级 RBAC（对 Team 内所有 Agent 有 admin 权限）。
+- **Agent name 解析**：`/api/agents/{name}` 的 name 仅 Team 内唯一；URL 带 team 段（`/api/teams/{tid}/agents/{name}`）时按 team 限定，否则跨 Team 命中多条返回 `agent_name_ambiguous`，命中 0 条返回 `agent_not_found`。外部 API（`/api/v1/agents/{id}/...`）用 agent_id 全局唯一。
+- **缓存**：LRU 1024 容量 + 30s TTL，缓存 `(team_id,user_id)`/`(agent_id,user_id)`/agent name 解析结果。成员/角色变更后业务 handler 应调 `rbac.InvalidateTeam` / `InvalidateAgent` 主动失效；30s TTL 兜底防止漏调。
+- **错误脱敏**：403 响应仅返回错误码（如 `agent_role_denied`），不暴露用户当前角色或期望角色，避免权限结构被推断。
+- **归属**：RBAC 仅 admin 用（gateway 外部端点用 Bearer/HMAC/Service Token，与 RBAC 解耦）。
+
 ### 各进程启动期必填项
 
 | 进程 | 缺则 exit 2 |

@@ -155,6 +155,23 @@ admin 启动还需要 GitHub OAuth 凭证（admin 是唯一 OIDC consumer）：
 
 如果需要公网回调地址调试，用 `ngrok http 8080` 把本地映射到公网域名，再把回调 URL 改为 ngrok 域名。
 
+#### 权限矩阵（Team / Agent 双层 RBAC）
+
+admin 的受保护路由用双层 RBAC（`internal/rbac`）：
+
+| 角色 | Team 级 | Agent 级 |
+|------|---------|----------|
+| 平台 Admin | 全放行（短路，不查 DB） | 全放行 |
+| Team Owner | owner | 对 Team 内所有 Agent 有 admin（短路 Agent 级 RBAC） |
+| Team Admin | admin | 仅显式 agent_members 授权 |
+| Team Member | member | 仅显式 agent_members 授权 |
+| Agent admin/write/read | — | admin / write / read（按中间件允许列表） |
+| 无角色 | `team_role_denied` (403) | `agent_role_denied` (403) |
+
+- `RequireTeamRole(roles...)` 从 URL `team_id`/`tid` 取 team；`RequireAgentRole(roles...)` 从 `agent_id`/`agent_name`/`name` 取 agent（name 带 team 段时按 team 限定，否则跨 team 歧义返回 `agent_name_ambiguous`）。
+- RBAC 查询带 30s LRU 缓存；成员变更后 handler 调 `InvalidateTeam`/`InvalidateAgent` 失效。
+- 403 响应仅返回错误码，不泄露当前/期望角色。
+
 ### 本地起 PG / Redis
 
 仓库根提供 `docker-compose.yml`，一键起 PostgreSQL 16（含 pgvector）+ Redis 7：
