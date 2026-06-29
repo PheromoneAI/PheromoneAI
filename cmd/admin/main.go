@@ -21,6 +21,8 @@ import (
 	evalhandler "github.com/agentmesh/agentmesh/internal/eval/handler"
 	"github.com/agentmesh/agentmesh/internal/httpserver"
 	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
+	"github.com/agentmesh/agentmesh/internal/memory"
+	memoryhandler "github.com/agentmesh/agentmesh/internal/memory/handler"
 	"github.com/agentmesh/agentmesh/internal/model"
 	modelhandler "github.com/agentmesh/agentmesh/internal/model/handler"
 	"github.com/agentmesh/agentmesh/internal/model/providers"
@@ -113,6 +115,16 @@ func main() {
 	credStore := pg.NewCredentialStore(stores.PG.Pool, cryptoDeps.Cipher)
 	credHandler := credhandler.NewHandler(credStore, rbacMW, rbacStore, stores.Redis, cryptoDeps.Cipher, credhandler.HandlerConfig{})
 
+	// Memory management API (add-memory-system): GET/DELETE/POST-extract on
+	// /api/agents/:name/memories, mounted on the JWT group. The queue is built
+	// only when memory is enabled (the extract endpoint returns 503 otherwise).
+	memoryStore := pg.NewMemoryStore(stores.PG.Pool)
+	var memQueue memory.Queue
+	if res.Cfg.Memory.Enabled {
+		memQueue = memory.NewRedisQueue(stores.Redis.Client)
+	}
+	memoryHandler := memoryhandler.NewHandler(memoryStore, memQueue, rbacStore, slog.Default())
+
 	// Sandbox + join SSE endpoints (admin JWT domain). The sandbox lets a user
 	// test a draft/disabled agent in the Web chat; join lets the Web reconnect
 	// to an in-progress run. Both share the external-API run handler with a
@@ -168,6 +180,7 @@ func main() {
 		agentHandler.Register(protected)
 		credHandler.Register(protected)
 		evalHandler.Register(protected)
+		memoryHandler.Register(protected, rbacMW)
 		// Sandbox + join mount on the JWT group; sandbox is guarded by
 		// RequireAgentRole(admin,write), join + cancel do their own inline RBAC.
 		sandboxHandler.RegisterSandbox(protected, rbacMW)

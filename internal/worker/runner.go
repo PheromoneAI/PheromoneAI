@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/agent"
 	"github.com/agentmesh/agentmesh/internal/agent/callback"
 	"github.com/agentmesh/agentmesh/internal/agent/run"
+	"github.com/agentmesh/agentmesh/internal/memory"
 	"github.com/agentmesh/agentmesh/internal/model"
 	"github.com/agentmesh/agentmesh/internal/plugin"
 	"github.com/agentmesh/agentmesh/internal/streambridge"
@@ -129,6 +131,11 @@ type Runner struct {
 	// concrete *eval.Engine (and to avoid a worker→eval import cycle at the
 	// field type level — the eval package is imported only by eval_executor.go).
 	evalEngine evalEngine
+	// memoryRetriever injects cross-session memories into the agent SOUL at run
+	// start; memoryMiddleware enqueues the dialogue for extraction on run success.
+	// Both are nil when memory is disabled (no-op). Wired via SetMemoryDeps.
+	memoryRetriever  memory.Retriever
+	memoryMiddleware memory.Middleware
 }
 
 // evalEngine is the Worker-side surface of eval.Engine. The real *eval.Engine
@@ -256,6 +263,13 @@ func (r *Runner) Execute(ctx context.Context, task Run) error {
 		}
 	}
 	tools := r.buildTools(caps)
+
+	// 4.5 Memory injection (add-memory-system): when memory is enabled and this
+	// is a production run (not sandbox/eval) with a uid, retrieve cross-session
+	// memories and append them to the SOUL. A retrieval error degrades to the
+	// raw SOUL (the run must still succeed). v0.1 retrieves every run (session
+	// snapshot caching is deferred — tasks 8.3 simplification).
+	ag = r.injectMemory(runCtx, ag, task)
 
 	// 5. Build eino agent.
 	eAgent, err := r.buildAgent(runCtx, ag, cm, tools)
@@ -445,6 +459,10 @@ func (r *Runner) finishRun(
 	// channel) and for non-A2A runs.
 	r.maybeA2ACallback(ctx, task, string(status), outputBytes, errMsg)
 
+	// Memory enqueue (add-memory-system): on a successful production run, hand
+	// the dialogue to the MemoryMiddleware. Best-effort; see enqueueMemory.
+	r.enqueueMemory(ctx, task, status, output)
+
 	r.metrics.TaskCompleted(string(status), durationMs)
 }
 
@@ -502,6 +520,27 @@ func (r *Runner) maybeA2ACallback(ctx context.Context, task Run, status string, 
 	if _, err := r.a2aCreator.CreateInjectRun(ctx, in); err != nil {
 		r.logger.Warn("a2a_callback_inject_failed", "run_id", task.RunID, "caller_run_id", *task.CallerRunID, "error", err)
 	}
+}
+
+// enqueueMemory hands a successful run's dialogue to the MemoryMiddleware so it
+// SETs the context key + ZADDs the debounce queue. It is a no-op unless the run
+// is a success AND a production run (not sandbox/eval) with a uid. The guards
+// mirror injectMemory so a sandbox/eval/uid-less success never enqueues. Best
+// effort: the middleware logs internally and never fails the run.
+func (r *Runner) enqueueMemory(ctx context.Context, task Run, status TerminalStatus, output string) {
+	if r.memoryMiddleware == nil || status != StatusSuccess {
+		return
+	}
+	if isSandbox(task) || isEvalThread(task.ThreadID) || extractUID(task.MetadataJSON) == "" {
+		return
+	}
+	r.memoryMiddleware.OnRunEnd(ctx, memory.OnRunEndParams{
+		UID:           extractUID(task.MetadataJSON),
+		AgentID:       task.AgentID,
+		ThreadID:      task.ThreadID,
+		Output:        output,
+		InputMessages: decodeInputToMemory(task.Input),
+	})
 }
 
 // rollbackPlaceholderMsg is the error_message written when a rollback cancel is
@@ -708,6 +747,15 @@ func (r *Runner) SetA2ACallback(asyncBack a2a.A2ARunStore, inject run.CallbackSt
 	r.a2aCreator = creator
 }
 
+// SetMemoryDeps wires the cross-session memory retriever + middleware. The
+// retriever runs at Execute step 4.5 (after capabilities, before buildAgent) to
+// inject memories into the SOUL; the middleware runs in finishRun on success to
+// enqueue the dialogue for extraction. Either nil → memory disabled (no-op).
+func (r *Runner) SetMemoryDeps(retriever memory.Retriever, middleware memory.Middleware) {
+	r.memoryRetriever = retriever
+	r.memoryMiddleware = middleware
+}
+
 // buildAgent constructs the eino ChatModelAgent (or a test-substituted agent).
 func (r *Runner) buildAgent(ctx context.Context, ag agent.AgentRow, cm model.EinoChatModel, tools []tool.BaseTool) (adkAgent, error) {
 	if r.agentBuilder != nil {
@@ -728,6 +776,92 @@ func isSandbox(task Run) bool {
 	}
 	v, _ := meta["sandbox"].(bool)
 	return v
+}
+
+// extractUID reads metadata_json.uid (the C-end user id from user_mappings,
+// written by the external API). Empty when the caller did not supply one
+// (sandbox/eval runs, or an external caller without a uid) — the memory hooks
+// skip in that case.
+func extractUID(metadataJSON []byte) string {
+	if len(metadataJSON) == 0 {
+		return ""
+	}
+	var meta map[string]any
+	if err := json.Unmarshal(metadataJSON, &meta); err != nil {
+		return ""
+	}
+	v, _ := meta["uid"].(string)
+	return v
+}
+
+// isEvalThread reports whether the run belongs to the eval subsystem by its
+// thread_id prefix (spec: eval-). Eval runs must not pollute production memory.
+func isEvalThread(threadID string) bool {
+	return strings.HasPrefix(threadID, "eval-")
+}
+
+// injectMemory retrieves cross-session memories for the run's (uid, agent_id)
+// and renders them into the agent SOUL. It returns ag unchanged when memory is
+// disabled, the run is sandbox/eval, no uid is present, or retrieval fails
+// (degraded — the run proceeds with the raw SOUL). The query text is the first
+// user message from the run input.
+func (r *Runner) injectMemory(ctx context.Context, ag agent.AgentRow, task Run) agent.AgentRow {
+	if r.memoryRetriever == nil {
+		return ag
+	}
+	if isSandbox(task) || isEvalThread(task.ThreadID) {
+		return ag
+	}
+	uid := extractUID(task.MetadataJSON)
+	if uid == "" {
+		return ag
+	}
+	query := firstUserMessage(task.Input)
+	if query == "" {
+		return ag // nothing to retrieve against; context-only would still help, but skip for simplicity
+	}
+	mem, err := r.memoryRetriever.Retrieve(ctx, uid, task.AgentID, query)
+	if err != nil || mem == nil {
+		if err != nil {
+			r.logger.Warn("memory_retrieve_failed", "run_id", task.RunID, "error", err)
+		}
+		return ag
+	}
+	ag.Soul = memory.RenderPrompt(ag.Soul, mem)
+	return ag
+}
+
+// firstUserMessage decodes the run input and returns the first user-role
+// message content (the retrieval query). Empty when there is no user message.
+func firstUserMessage(input []byte) string {
+	msgs, err := decodeInput(input)
+	if err != nil || len(msgs) == 0 {
+		return ""
+	}
+	for _, m := range msgs {
+		if m.Role == schema.User {
+			return m.Content
+		}
+	}
+	return ""
+}
+
+// decodeInputToMemory decodes the run input into memory.Message (the middleware
+// filters user+assistant). Returns nil on a decode error (the middleware skips
+// on empty dialogue).
+func decodeInputToMemory(input []byte) []memory.Message {
+	if len(input) == 0 {
+		return nil
+	}
+	var msgs []run.Message
+	if err := json.Unmarshal(input, &msgs); err != nil {
+		return nil
+	}
+	out := make([]memory.Message, 0, len(msgs))
+	for _, m := range msgs {
+		out = append(out, memory.Message{Role: m.Role, Content: m.Content})
+	}
+	return out
 }
 
 // decodeInput parses the runs.input JSONB ([]run.Message) into eino

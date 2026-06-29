@@ -9,9 +9,12 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"os"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/agentmesh/agentmesh/internal/a2a"
 	"github.com/agentmesh/agentmesh/internal/agent/callback"
@@ -21,6 +24,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/crypto"
 	"github.com/agentmesh/agentmesh/internal/eval"
 	"github.com/agentmesh/agentmesh/internal/health"
+	"github.com/agentmesh/agentmesh/internal/memory"
 	"github.com/agentmesh/agentmesh/internal/model"
 	"github.com/agentmesh/agentmesh/internal/model/providers"
 	"github.com/agentmesh/agentmesh/internal/plugin"
@@ -187,6 +191,11 @@ func main() {
 	)
 	runner.SetEvalEngine(evalEngine)
 
+	// Memory system (add-memory-system): the worker is the sole consumer. The
+	// embedder/queue/metrics/retriever/middleware/extractor are built inside
+	// wireMemory; all no-op when memory.enabled=false.
+	wireMemory(ctx, res.Cfg, stores, probe.Registry(), modelLoader, runner)
+
 	workerID := worker.WorkerID()
 	pool := worker.NewPool(worker.PoolConfig{
 		Concurrency:     res.Cfg.Worker.Concurrency,
@@ -228,6 +237,70 @@ func main() {
 // worker's subscriber only needs cancel-channel + event subscribe; the PG-status
 // fallback is disabled (nil) since the worker writes status, it does not poll
 // it. Reconnect tuning is shared with the publisher.
+// wireMemory builds the cross-session memory subsystem (embedder + Redis
+// debounce queue + retriever + middleware + background ExtractorLoop) and wires
+// it into the runner. It is a no-op when memory.enabled=false. The extraction
+// LLM is loaded from cfg.Memory.ExtractionModel (a team_models.id); an empty
+// value disables extraction (the queue still enqueues but nothing drains). All
+// memory deps are nil-safe on the runner, so a partial wiring failure WARNs and
+// leaves the runner running without that piece.
+func wireMemory(
+	ctx context.Context,
+	cfg *config.Config,
+	stores *bootstrap.Stores,
+	registry *prometheus.Registry,
+	modelLoader *model.Loader,
+	runner *worker.Runner,
+) {
+	if !cfg.Memory.Enabled {
+		return
+	}
+	memMetrics := memory.NewMetrics(registry)
+	embedder, err := memory.NewEmbedder(memory.EmbeddingConfig{
+		Provider:   cfg.Memory.Retrieval.EmbeddingProvider,
+		APIKey:     cfg.Memory.Retrieval.EmbeddingAPIKey,
+		BaseURL:    cfg.Memory.Retrieval.EmbeddingBaseURL,
+		Model:      cfg.Memory.Retrieval.EmbeddingModel,
+		Dimensions: cfg.Memory.Retrieval.EmbeddingDimensions,
+	})
+	if err != nil {
+		slog.Warn("memory embedder disabled", "error", err)
+	} else {
+		embedder = memory.WithCache(embedder, stores.Redis.Client)
+	}
+	memQueue := memory.NewRedisQueue(stores.Redis.Client)
+	memStore := pg.NewMemoryStore(stores.PG.Pool)
+	retriever := memory.NewRetriever(memStore, embedder, memory.RetrieverConfig{
+		TopK:        cfg.Memory.Retrieval.TopK,
+		SearchLimit: 30,
+		RRFK:        cfg.Memory.Retrieval.RRFK,
+	})
+	mw := memory.NewMiddleware(memQueue, stores.Redis.Client, memory.MiddlewareConfig{
+		ContextTTLSeconds: cfg.Memory.ContextTTL,
+		DebounceSeconds:   cfg.Memory.DebounceSeconds,
+	}, slog.Default())
+	runner.SetMemoryDeps(retriever, mw)
+
+	if cfg.Memory.ExtractionModel == "" {
+		slog.Warn("memory extraction disabled: memory.extraction_model is empty (enqueue works, extraction does not drain)")
+		return
+	}
+	extLLM, _, lerr := modelLoader.LoadEinoModel(ctx, cfg.Memory.ExtractionModel)
+	if lerr != nil {
+		slog.Warn("memory extraction disabled: cannot load extraction_model", "model", cfg.Memory.ExtractionModel, "error", lerr)
+		return
+	}
+	extractor := memory.NewExtractor(
+		memQueue, memStore, embedder, memory.NewEinoExtractorLLM(extLLM), stores.Redis.Client,
+		memory.DefaultExtractorConfig(), memMetrics, slog.Default(),
+	)
+	go func() {
+		if err := extractor.RunLoop(ctx); err != nil {
+			slog.Error("memory extractor loop exited", "error", err)
+		}
+	}()
+}
+
 func subscriberOptions(cfg *config.Config) streambridge.SubscriberOptions {
 	sb := cfg.StreamBridge
 	return streambridge.SubscriberOptions{

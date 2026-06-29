@@ -41,6 +41,7 @@ type Config struct {
 	StreamBridge StreamBridgeConfig `mapstructure:"stream_bridge"`
 	Gateway      GatewayConfig      `mapstructure:"gateway"`
 	Eval         EvalConfig         `mapstructure:"eval"`
+	Memory       MemoryConfig       `mapstructure:"memory"`
 }
 
 // EvalConfig tunes the evaluation subsystem (scenarios, eval runs, LLM-judge,
@@ -264,6 +265,50 @@ type WorkerConfig struct {
 	// callback_enabled tool). K8s: https://api.example.com or the in-cluster
 	// Service DNS. Local: http://localhost:8081.
 	CallbackBaseURL string `mapstructure:"callback_base_url"`
+}
+
+// MemoryConfig drives the cross-session memory system (add-memory-system). The
+// worker is the only consumer: a MemoryMiddleware hook enqueues on run success,
+// a background ExtractorLoop goroutine polls the Redis Sorted Set queue and calls
+// an LLM to extract facts/context into agent_memories (pgvector), and a Retriever
+// injects memories into the agent SOUL at run start. Durations are integer
+// seconds (debounce/context_ttl) or float seconds (poll jitter) here, converted
+// to time.Duration in cmd/worker. Validation runs only for component=worker when
+// Enabled (see validateMemory): context_ttl MUST exceed debounce_seconds, and
+// embedding_dimensions MUST match the schema's VECTOR(1536).
+type MemoryConfig struct {
+	Enabled            bool                  `mapstructure:"enabled"`              // true
+	DebounceSeconds    int                   `mapstructure:"debounce_seconds"`     // 30
+	PollIntervalBase   float64               `mapstructure:"poll_interval_base"`   // 30.0
+	PollIntervalJitter float64               `mapstructure:"poll_interval_jitter"` // 10.0
+	ContextTTL         int                   `mapstructure:"context_ttl"`          // 300, must be > debounce_seconds
+	MaxFacts           int                   `mapstructure:"max_facts"`            // 100
+	InjectionEnabled   bool                  `mapstructure:"injection_enabled"`    // true
+	MaxInjectionTokens int                   `mapstructure:"max_injection_tokens"` // 2000
+	ExtractionModel    string                `mapstructure:"extraction_model"`     // "" → use the agent's own model
+	Retrieval          MemoryRetrievalConfig `mapstructure:"retrieval"`
+	FactRetention      MemoryFactRetention   `mapstructure:"fact_retention"`
+}
+
+// MemoryRetrievalConfig tunes memory retrieval: the hybrid fact search (keyword
+// + pgvector + RRF fusion) and the embedding provider. EmbeddingAPIKey is an
+// env-only secret (env-bound, never written to config.yaml).
+type MemoryRetrievalConfig struct {
+	Backend             string `mapstructure:"backend"`              // "vector"
+	TopK                int    `mapstructure:"top_k"`                // 10
+	EmbeddingProvider   string `mapstructure:"embedding_provider"`   // "openai" / "bge_m3"
+	EmbeddingModel      string `mapstructure:"embedding_model"`      // "text-embedding-3-small"
+	EmbeddingDimensions int    `mapstructure:"embedding_dimensions"` // 1536, schema-locked
+	EmbeddingAPIKey     string `mapstructure:"embedding_api_key"`    // OpenAI only; env-only secret
+	EmbeddingBaseURL    string `mapstructure:"embedding_base_url"`   // OpenAI: empty=default; BGE-M3: http://bge-m3:8080
+	RRFK                int    `mapstructure:"rrf_k"`                // 60
+}
+
+// MemoryFactRetention tunes the Phase 10 cronjob fact cleanup (the helper SQL
+// lands here; the cronjob itself is add-cronjobs-and-cleanup).
+type MemoryFactRetention struct {
+	MaxPerUserAgent int `mapstructure:"max_per_user_agent"` // 100
+	Days            int `mapstructure:"days"`               // 90
 }
 
 // LoggingConfig drives the slog handler.
