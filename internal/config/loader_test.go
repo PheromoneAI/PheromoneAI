@@ -111,6 +111,32 @@ func TestLoad_EnvOverlayMissing(t *testing.T) {
 	}
 }
 
+// Scenario: StreamBridge 默认值由 viper setDefaults 填充（default.yaml 不含该段）。
+func TestLoad_StreamBridgeDefaults(t *testing.T) {
+	t.Setenv(EnvEnvVar, "")
+	fsys := newMemFS(t)
+
+	cfg, err := Load(ComponentGateway, "", fsys)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.StreamBridge.Backend != "redis" {
+		t.Errorf("stream_bridge.backend = %q, want redis", cfg.StreamBridge.Backend)
+	}
+	if cfg.StreamBridge.Batch.WindowMS != 20 {
+		t.Errorf("stream_bridge.batch.window_ms = %d, want 20", cfg.StreamBridge.Batch.WindowMS)
+	}
+	if cfg.StreamBridge.Batch.MaxBuffer != 1000 {
+		t.Errorf("stream_bridge.batch.max_buffer = %d, want 1000", cfg.StreamBridge.Batch.MaxBuffer)
+	}
+	if cfg.StreamBridge.Stream.MaxLen != 5000 {
+		t.Errorf("stream_bridge.stream.maxlen = %d, want 5000", cfg.StreamBridge.Stream.MaxLen)
+	}
+	if cfg.StreamBridge.Stream.TTLSeconds != 3600 {
+		t.Errorf("stream_bridge.stream.ttl_seconds = %d, want 3600", cfg.StreamBridge.Stream.TTLSeconds)
+	}
+}
+
 // Scenario: env vars 覆盖 — AGENTMESH_DATABASE_HOST 覆盖 YAML。
 func TestLoad_EnvVarOverride(t *testing.T) {
 	t.Setenv(EnvEnvVar, "")

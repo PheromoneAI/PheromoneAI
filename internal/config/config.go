@@ -28,16 +28,48 @@ const (
 // proposals that own them land (HTTP → bootstrap-http-server, Database/Redis →
 // bootstrap-postgres-and-redis, Crypto/JWT → crypto-jwt, Auth → oidc-github-login).
 type Config struct {
-	App         AppConfig         `mapstructure:"app"`
-	HTTP        HTTPConfig        `mapstructure:"http"`
-	Database    DatabaseConfig    `mapstructure:"database"`
-	Redis       RedisConfig       `mapstructure:"redis"`
-	Worker      WorkerConfig      `mapstructure:"worker"`
-	Logging     LoggingConfig     `mapstructure:"logging"`
-	Crypto      CryptoConfig      `mapstructure:"crypto"`
-	JWT         JWTConfig         `mapstructure:"jwt"`
-	Auth        AuthConfig        `mapstructure:"auth"`
-	ObjectStore ObjectStoreConfig `mapstructure:"object_store"`
+	App          AppConfig          `mapstructure:"app"`
+	HTTP         HTTPConfig         `mapstructure:"http"`
+	Database     DatabaseConfig     `mapstructure:"database"`
+	Redis        RedisConfig        `mapstructure:"redis"`
+	Worker       WorkerConfig       `mapstructure:"worker"`
+	Logging      LoggingConfig      `mapstructure:"logging"`
+	Crypto       CryptoConfig       `mapstructure:"crypto"`
+	JWT          JWTConfig          `mapstructure:"jwt"`
+	Auth         AuthConfig         `mapstructure:"auth"`
+	ObjectStore  ObjectStoreConfig  `mapstructure:"object_store"`
+	StreamBridge StreamBridgeConfig `mapstructure:"stream_bridge"`
+}
+
+// StreamBridgeConfig drives the Worker→Redis→Gateway event pipe. backend selects
+// the implementation ("redis" prod / "memory" single-process dev); the rest tune
+// micro-batching, stream retention, and reconnect backoff. Durations are integer
+// ms/s here (matching the spec's window_ms / ttl_seconds) and converted to
+// time.Duration at the cmd main that builds the Publisher/Subscriber.
+type StreamBridgeConfig struct {
+	Backend   string                   `mapstructure:"backend"` // "redis" (default) / "memory"
+	Reconnect StreamBridgeReconnectCfg `mapstructure:"reconnect"`
+	Batch     StreamBridgeBatchCfg     `mapstructure:"batch"`
+	Stream    StreamBridgeStreamCfg    `mapstructure:"stream"`
+}
+
+// StreamBridgeReconnectCfg tunes the Subscriber's exponential backoff.
+type StreamBridgeReconnectCfg struct {
+	MaxAttempts int `mapstructure:"max_attempts"`  // 10
+	BaseDelayMS int `mapstructure:"base_delay_ms"` // 500
+	MaxDelayMS  int `mapstructure:"max_delay_ms"`  // 8000
+}
+
+// StreamBridgeBatchCfg tunes the Worker EventBatcher.
+type StreamBridgeBatchCfg struct {
+	WindowMS  int `mapstructure:"window_ms"`  // 20
+	MaxBuffer int `mapstructure:"max_buffer"` // 1000
+}
+
+// StreamBridgeStreamCfg tunes the Redis Stream retention.
+type StreamBridgeStreamCfg struct {
+	MaxLen     int `mapstructure:"maxlen"`      // 5000 (XADD MAXLEN ~ N)
+	TTLSeconds int `mapstructure:"ttl_seconds"` // 3600
 }
 
 // ObjectStoreConfig drives the S3/MinIO object store used for Skill ZIP / SKILL.md

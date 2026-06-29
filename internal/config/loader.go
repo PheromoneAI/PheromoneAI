@@ -91,6 +91,14 @@ var envBoundKeys = []string{
 	"object_store.region",
 	"object_store.use_ssl",
 	"object_store.auto_create",
+	"stream_bridge.backend",
+	"stream_bridge.reconnect.max_attempts",
+	"stream_bridge.reconnect.base_delay_ms",
+	"stream_bridge.reconnect.max_delay_ms",
+	"stream_bridge.batch.window_ms",
+	"stream_bridge.batch.max_buffer",
+	"stream_bridge.stream.maxlen",
+	"stream_bridge.stream.ttl_seconds",
 }
 
 // ErrSecretMissing signals that a secret field required by the active component
@@ -365,6 +373,18 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("object_store.region", "us-east-1")
 	v.SetDefault("object_store.use_ssl", false)
 	v.SetDefault("object_store.auto_create", false)
+
+	// StreamBridge (Worker→Redis→Gateway event pipe). Defaults match the spec;
+	// backend defaults to "redis" (production). "memory" is single-process dev
+	// only and warns when loaded in a cluster (K8s env detected at startup).
+	v.SetDefault("stream_bridge.backend", "redis")
+	v.SetDefault("stream_bridge.reconnect.max_attempts", 10)
+	v.SetDefault("stream_bridge.reconnect.base_delay_ms", 500)
+	v.SetDefault("stream_bridge.reconnect.max_delay_ms", 8000)
+	v.SetDefault("stream_bridge.batch.window_ms", 20)
+	v.SetDefault("stream_bridge.batch.max_buffer", 1000)
+	v.SetDefault("stream_bridge.stream.maxlen", 5000)
+	v.SetDefault("stream_bridge.stream.ttl_seconds", 3600)
 }
 
 // setHTTPInstanceDefaults applies the shared timeout/size defaults to one HTTP
@@ -407,6 +427,9 @@ func Validate(cfg *Config, component Component) error {
 		return err
 	}
 	if err := validateAuth(cfg, component); err != nil {
+		return err
+	}
+	if err := validateStreamBridge(cfg); err != nil {
 		return err
 	}
 
@@ -679,6 +702,56 @@ func validateDatabase(cfg *Config) error {
 	// Production SHALL NOT run with SSL disabled; K8s Secrets inject the CA.
 	if isProduction(cfg) && cfg.Database.SSLMode == "disable" {
 		return fmt.Errorf("%w: database.sslmode=disable is forbidden when app.env=production", ErrSSLRequiredInProduction)
+	}
+	return nil
+}
+
+// validateStreamBridge enforces the spec's batch/reconnect/stream ranges. The
+// defaults (applied by setDefaults during a real Load) always pass; this catches
+// a user who sets an out-of-range value via YAML or env. A zero value rejects
+// too (window_ms=0 is illegal) so a bare struct cannot slip through.
+func validateStreamBridge(cfg *Config) error {
+	sb := cfg.StreamBridge
+	const (
+		windowMin, windowMax       = 1, 200
+		bufferMin, bufferMax       = 10, 10000
+		maxLenMin, maxLenMax       = 100, 1_000_000
+		ttlMin, ttlMax             = 60, 86_400
+		attemptsMin                = 1
+		baseDelayMin, baseDelayMax = 10, 60_000
+	)
+	if sb.Batch.WindowMS < windowMin || sb.Batch.WindowMS > windowMax {
+		return fmt.Errorf("stream_bridge.batch.window_ms must be in [%d, %d], got %d",
+			windowMin, windowMax, sb.Batch.WindowMS)
+	}
+	if sb.Batch.MaxBuffer < bufferMin || sb.Batch.MaxBuffer > bufferMax {
+		return fmt.Errorf("stream_bridge.batch.max_buffer must be in [%d, %d], got %d",
+			bufferMin, bufferMax, sb.Batch.MaxBuffer)
+	}
+	if sb.Stream.MaxLen < maxLenMin || sb.Stream.MaxLen > maxLenMax {
+		return fmt.Errorf("stream_bridge.stream.maxlen must be in [%d, %d], got %d",
+			maxLenMin, maxLenMax, sb.Stream.MaxLen)
+	}
+	if sb.Stream.TTLSeconds < ttlMin || sb.Stream.TTLSeconds > ttlMax {
+		return fmt.Errorf("stream_bridge.stream.ttl_seconds must be in [%d, %d], got %d",
+			ttlMin, ttlMax, sb.Stream.TTLSeconds)
+	}
+	if sb.Reconnect.MaxAttempts < attemptsMin {
+		return fmt.Errorf("stream_bridge.reconnect.max_attempts must be >= %d, got %d",
+			attemptsMin, sb.Reconnect.MaxAttempts)
+	}
+	if sb.Reconnect.BaseDelayMS < baseDelayMin || sb.Reconnect.BaseDelayMS > baseDelayMax {
+		return fmt.Errorf("stream_bridge.reconnect.base_delay_ms must be in [%d, %d], got %d",
+			baseDelayMin, baseDelayMax, sb.Reconnect.BaseDelayMS)
+	}
+	if sb.Reconnect.MaxDelayMS < sb.Reconnect.BaseDelayMS || sb.Reconnect.MaxDelayMS > baseDelayMax {
+		return fmt.Errorf("stream_bridge.reconnect.max_delay_ms must be in [base_delay_ms, %d], got %d",
+			baseDelayMax, sb.Reconnect.MaxDelayMS)
+	}
+	switch sb.Backend {
+	case "", "redis", "memory":
+	default:
+		return fmt.Errorf("stream_bridge.backend must be redis or memory, got %q", sb.Backend)
 	}
 	return nil
 }

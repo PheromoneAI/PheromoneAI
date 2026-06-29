@@ -475,3 +475,21 @@ admin（上传 SKILL.md）与 worker（LoadCapabilities 拉取）均要求配置
 ### 启动校验
 
 `internal/storage.NewMinIOStore` 启动期 `BucketExists` 校验：缺失且 `auto_create=true` → `MakeBucket`；缺失且 `auto_create=false` → 返回 `ErrBucketMissing` → `bootstrap.OpenObjectStore` exit 2。
+
+## Redis 容量评估（StreamBridge）
+
+StreamBridge 用 Redis Stream 持久化每个 run 的事件流，`MAXLEN ~ 5000` + `EXPIRE 1h`。容量估算：
+
+| 组件 | 单 run | 100 并发 run |
+|------|--------|--------------|
+| Stream MAXLEN 5000 × 平均 100 字节/事件 | ~500 KB | ~50 MB |
+| Worker EventBatcher 缓冲（1000 × 200 字节） | ~200 KB | ~20 MB（Worker 进程内存，非 Redis） |
+| `run:{id}:status` 键 | ~20 字节 | ~2 KB |
+
+- **Redis 内存预算**：1 GB 实例可承载 100+ 并发 run，Stream 占用 < 50 MB，余量充足。
+- **TTL 自动回收**：每个 stream key 每次 XADD 续期 1h；run 结束后 1h 自动过期，无需手动清理。
+- **MAXLEN 近似裁剪**：用 `~ 5000`（非精确），Redis 按节点裁剪，比精确 `MAXLEN` 快；允许略多于 5000 条，可接受。
+- **Pub/Sub 不占内存**：`notify`/`cancel` 频道是 fire-and-forget，无订阅者时消息直接丢弃（靠 XREAD 兜底，见 design 6.10.2）。
+- **指标基数**：5 个 Prometheus 指标，标签仅 `event_type`（≤7 值），无 `run_id`/`agent_id`（高基数会爆 Prometheus）。
+
+**容量告警**（Phase 10 monitoring 定义规则）：`streambridge_redis_disconnected_seconds_total` 5 分钟内增长 > 60 → P1（Redis 长时间不可达）。

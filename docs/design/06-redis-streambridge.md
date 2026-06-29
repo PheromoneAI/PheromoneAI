@@ -381,3 +381,83 @@ Redis 完全恢复     TCP 重连成功       Worker 批量刷缓冲       快�
 ```
 
 **最终数据永远在 PG，前端总能通过 REST API 拿到完整结果。** SSE 只是让用户看到过程，不是唯一数据源。
+
+---
+
+## 6.10 实现级数据流时序（add-streambridge-redis 落地）
+
+本节对应 `internal/streambridge` 包的真实命令流。Redis 键约定：
+
+| 键 | 类型 | 用途 |
+|----|------|------|
+| `run:{runID}:stream` | Stream | XADD 目标，`MAXLEN ~ 5000` + `EXPIRE 1h` |
+| `run:{runID}:notify` | Pub/Sub | 唤醒频道，每次 flush 一条 PUBLISH |
+| `run:{runID}:cancel` | Pub/Sub | 取消信号，不进 Stream |
+| `run:{runID}:status` | String | `PublishEnd` 写 `ended` EX 3600 |
+
+### 6.10.1 正常推送时序
+
+```
+Worker (Publisher)                Redis                      Gateway (Subscriber)          前端 SSE
+    │                                │                              │                          │
+    │ Publish(token,t1)              │                              │                          │
+    │─Add→EventBatcher 缓冲─────────▶│                              │                          │
+    │ Publish(token,t2)              │                              │                          │
+    │─Add→缓冲(2 条)────────────────▶│                              │                          │
+    │                                │                              │                          │
+    │  [20ms 窗口到]                 │                              │                          │
+    │  pipeline:                     │                              │                          │
+    │    XADD stream * type=token..  │                              │                          │
+    │    XADD stream * type=token..  │                              │                          │
+    │    PUBLISH notify "events"     │                              │                          │
+    │    EXPIRE stream 3600──────────▶│                             │                          │
+    │                                │──PUBLISH notify 投递────────▶│                          │
+    │                                │                              │ [notify 唤醒]            │
+    │                                │◀──XREAD stream <lastID>──────│                          │
+    │                                │──返回 2 条 entry─────────────▶│                         │
+    │                                │                              │──FormatSSEFrame→data:──▶│
+    │ PublishEnd(endData)            │                              │                          │
+    │  FlushRun(立即) + pipeline:    │                              │                          │
+    │    XADD stream * type=end..    │                              │                          │
+    │    PUBLISH notify "end"        │                              │                          │
+    │    SET status "ended" EX 3600──▶│                             │                          │
+    │    EXPIRE stream 3600──────────▶│                             │                          │
+    │                                │──PUBLISH notify 投递────────▶│                          │
+    │                                │◀──XREAD stream <lastID>──────│                          │
+    │                                │──返回 1 条 end───────────────▶│                         │
+    │                                │                              │ [收到 end]               │
+    │                                │                              │  UNSUBSCRIBE notify      │
+    │                                │                              │  close(channel)─────────▶│ [SSE 关闭]
+```
+
+### 6.10.2 双重唤醒不漏事件（SUBSCRIBE-before-XREAD）
+
+```
+Worker 在 Gateway SUBSCRIBE 之前就 XADD 了一条事件
+    │
+    │  XADD stream * type=token ────▶ Redis (entry 已落 stream)
+    │  PUBLISH notify "events" ─────▶ Redis (Gateway 还没订阅，丢失)
+    │
+    │                          Gateway Subscribe(runID, "0-0")
+    │                            1. SUBSCRIBE notify ──────────▶ Redis (订阅生效)
+    │                            2. XREAD stream "0-0" ────────▶ Redis
+    │                               ◀──返回那条已存在的事件───  (覆盖了丢失的 PUBLISH)
+    │                            3. 进入 idle 等 notify
+```
+
+`SUBSCRIBE` 在 `XREAD` 之前 + `XREAD` 起点用 `lastEventID`，保证即使 PUBLISH 抢在 SUBSCRIBE 之前发出，XREAD 也能把已落 stream 的事件拉回来。
+
+### 6.10.3 PG 兜底（Redis 挂时）
+
+```
+Gateway Subscriber 内 ticker 每 60s：
+    │
+    │  [60s 无事件]
+    │  redisHealthy? PING ──▶ 失败 (Redis 不可达)
+    │  store.GetRunStatus(runID) ──▶ PG
+    │     status = "success" ∈ {success,failed,cancelled,timeout}
+    │  → 构造 synthetic end 事件推 channel
+    │  → close(channel)，SSE 连接关闭
+```
+
+Redis 健康时不查 PG（spec 强约束），仅 `slog.Debug("streambridge_no_event_60s")`。

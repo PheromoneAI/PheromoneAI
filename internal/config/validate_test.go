@@ -52,6 +52,12 @@ func validBase() *Config {
 			Bucket:    "agentmesh-skills",
 			Region:    "us-east-1",
 		},
+		StreamBridge: StreamBridgeConfig{
+			Backend:   "redis",
+			Reconnect: StreamBridgeReconnectCfg{MaxAttempts: 10, BaseDelayMS: 500, MaxDelayMS: 8000},
+			Batch:     StreamBridgeBatchCfg{WindowMS: 20, MaxBuffer: 1000},
+			Stream:    StreamBridgeStreamCfg{MaxLen: 5000, TTLSeconds: 3600},
+		},
 	}
 }
 
@@ -541,5 +547,84 @@ func TestValidate_ObjectStore(t *testing.T) {
 	cfg := validBase()
 	if err := Validate(cfg, ComponentAdmin); err != nil {
 		t.Fatalf("admin with full object_store should pass, got: %v", err)
+	}
+}
+
+// Scenario: StreamBridge 默认值通过校验（viper 填充默认 → 20/1000/...）。
+func TestValidate_StreamBridgeDefaults(t *testing.T) {
+	cfg := validBase()
+	cfg.StreamBridge = validStreamBridge()
+	if err := Validate(cfg, ComponentWorker); err != nil {
+		t.Fatalf("default StreamBridge should pass, got: %v", err)
+	}
+}
+
+// Scenario: StreamBridge 段全零（用户未设且无 viper 默认）→ 启动期拒绝
+// （window_ms=0 非法），防裸结构体误用。
+func TestValidate_StreamBridgeZeroFails(t *testing.T) {
+	cfg := validBase()
+	cfg.StreamBridge = StreamBridgeConfig{} // 全零 → window_ms=0 非法
+	err := Validate(cfg, ComponentWorker)
+	if err == nil {
+		t.Fatal("zero StreamBridge (window_ms=0) should be rejected")
+	}
+	if !strings.Contains(err.Error(), "stream_bridge") {
+		t.Errorf("error %q should mention stream_bridge", err.Error())
+	}
+}
+
+// validStreamBridge returns a StreamBridgeConfig whose values are exactly the
+// spec defaults; range tests mutate one field off this baseline.
+func validStreamBridge() StreamBridgeConfig {
+	return StreamBridgeConfig{
+		Backend:   "redis",
+		Reconnect: StreamBridgeReconnectCfg{MaxAttempts: 10, BaseDelayMS: 500, MaxDelayMS: 8000},
+		Batch:     StreamBridgeBatchCfg{WindowMS: 20, MaxBuffer: 1000},
+		Stream:    StreamBridgeStreamCfg{MaxLen: 5000, TTLSeconds: 3600},
+	}
+}
+
+// Scenario: window_ms 越界（0 或 >200）→ 启动期拒绝。
+func TestValidate_StreamBridgeWindowRange(t *testing.T) {
+	for _, ms := range []int{0, 201, 5000} {
+		cfg := validBase()
+		cfg.StreamBridge = validStreamBridge()
+		cfg.StreamBridge.Batch.WindowMS = ms
+		err := Validate(cfg, ComponentWorker)
+		if err == nil {
+			t.Errorf("window_ms=%d should be rejected, got nil", ms)
+		}
+		if !strings.Contains(err.Error(), "stream_bridge") {
+			t.Errorf("window_ms=%d error %q should mention stream_bridge", ms, err.Error())
+		}
+	}
+	// 边界值合法：1 和 200。
+	for _, ms := range []int{1, 200} {
+		cfg := validBase()
+		cfg.StreamBridge = validStreamBridge()
+		cfg.StreamBridge.Batch.WindowMS = ms
+		if err := Validate(cfg, ComponentWorker); err != nil {
+			t.Errorf("window_ms=%d should pass, got: %v", ms, err)
+		}
+	}
+}
+
+// Scenario: max_buffer 越界（<10 或 >10000）→ 拒绝。
+func TestValidate_StreamBridgeMaxBufferRange(t *testing.T) {
+	for _, n := range []int{9, 10001} {
+		cfg := validBase()
+		cfg.StreamBridge = validStreamBridge()
+		cfg.StreamBridge.Batch.MaxBuffer = n
+		if err := Validate(cfg, ComponentWorker); err == nil {
+			t.Errorf("max_buffer=%d should be rejected, got nil", n)
+		}
+	}
+	for _, n := range []int{10, 10000} {
+		cfg := validBase()
+		cfg.StreamBridge = validStreamBridge()
+		cfg.StreamBridge.Batch.MaxBuffer = n
+		if err := Validate(cfg, ComponentWorker); err != nil {
+			t.Errorf("max_buffer=%d should pass, got: %v", n, err)
+		}
 	}
 }

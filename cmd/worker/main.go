@@ -17,6 +17,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/plugin"
 	pluginbuiltin "github.com/agentmesh/agentmesh/internal/plugin/builtin"
 	"github.com/agentmesh/agentmesh/internal/store/pg"
+	"github.com/agentmesh/agentmesh/internal/streambridge"
 	"github.com/agentmesh/agentmesh/internal/worker"
 )
 
@@ -59,6 +60,17 @@ func main() {
 			slog.Error("plugin invalidation subscriber exited", "error", err)
 		}
 	}()
+
+	// StreamBridge Publisher: the Worker emits run events (tokens/thinking/tool)
+	// through it; the eino runner (add-worker-with-eino) calls Publish during a
+	// run. Built here so a bad stream_bridge config fails fast at startup.
+	publisher, err := streambridge.NewPublisher(stores.Redis, publisherOptions(res.Cfg))
+	if err != nil {
+		slog.Error("open streambridge publisher", "error", err)
+		os.Exit(1)
+	}
+	defer func() { _ = publisher.Close() }()
+	_ = publisher // wired into the eino runner by add-worker-with-eino
 
 	// Worker has no business HTTP; only the probe mux on :8090. The eino pool
 	// (add-worker-with-eino) runs alongside this in a later proposal.

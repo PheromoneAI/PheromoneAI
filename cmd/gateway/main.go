@@ -18,6 +18,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/config"
 	"github.com/agentmesh/agentmesh/internal/httpserver"
 	"github.com/agentmesh/agentmesh/internal/store/pg"
+	"github.com/agentmesh/agentmesh/internal/streambridge"
 )
 
 func main() {
@@ -43,6 +44,17 @@ func main() {
 	// stream/wait/get placeholders (Phase 6 swaps in real SSE + Worker).
 	runStore := pg.NewRunStore(stores.PG.Pool)
 	externalAPIHandler := handler.NewHandler(runStore, run.NewCreator(runStore), handler.HandlerConfig{})
+
+	// StreamBridge Subscriber: the gateway drains a run's events from Redis and
+	// (in add-gateway-sse-and-sandbox) forwards them over SSE. Built here so a
+	// bad stream_bridge config fails fast at startup.
+	subscriber, err := streambridge.NewSubscriber(stores.Redis, subscriberOptions(res.Cfg))
+	if err != nil {
+		slog.Error("open streambridge subscriber", "error", err)
+		os.Exit(1)
+	}
+	defer func() { _ = subscriber.Close() }()
+	_ = subscriber // wired into the SSE handler by add-gateway-sse-and-sandbox
 
 	ctx, stop := bootstrap.SignalContext()
 	defer stop()
