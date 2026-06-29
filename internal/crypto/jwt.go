@@ -107,7 +107,10 @@ func (s *Signer) Parse(tokenStr string) (*Claims, error) {
 		return s.secret, nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s", ErrInvalidToken, err.Error())
+		// Wrap with %w (not %s) so the original error chain — including
+		// jwt.ErrTokenExpired — is preserved for callers that classify the cause
+		// (e.g. ServiceTokenSigner.Verify distinguishes expired from invalid).
+		return nil, fmt.Errorf("%w: %w", ErrInvalidToken, err)
 	}
 	if !token.Valid {
 		return nil, fmt.Errorf("%w: token not valid", ErrInvalidToken)

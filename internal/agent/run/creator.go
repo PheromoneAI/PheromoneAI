@@ -126,3 +126,16 @@ func (c *Creator) CreateInjectRun(ctx context.Context, in InjectRunInput) (RunRe
 	in.RunID = "run-" + body
 	return c.callbackStore.InsertInjectRun(ctx, in)
 }
+
+// NewRunID generates a fresh run_id ("run-" + RandomBase62(12)) without
+// inserting a row. Used by callers that build a custom INSERT (e.g. the A2A
+// tasks/send endpoint, which carries caller_agent_id / a2a_session_id columns
+// the plain CreateRun does not) but still want the shared id scheme + injection
+// in tests.
+func (c *Creator) NewRunID() (string, error) {
+	body, err := c.idGen()
+	if err != nil {
+		return "", fmt.Errorf("generate run id: %w", err)
+	}
+	return "run-" + body, nil
+}

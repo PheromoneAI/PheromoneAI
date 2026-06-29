@@ -13,7 +13,9 @@ import (
 	"os"
 	"time"
 
+	"github.com/agentmesh/agentmesh/internal/a2a"
 	"github.com/agentmesh/agentmesh/internal/agent/callback"
+	"github.com/agentmesh/agentmesh/internal/agent/run"
 	"github.com/agentmesh/agentmesh/internal/bootstrap"
 	"github.com/agentmesh/agentmesh/internal/config"
 	"github.com/agentmesh/agentmesh/internal/crypto"
@@ -128,6 +130,38 @@ func main() {
 	}
 	if res.Cfg.Worker.CallbackBaseURL == "" {
 		slog.Warn("worker.callback_base_url is empty; async-MCP-callback injection will fail if a callback_enabled tool is invoked")
+	}
+
+	// A2A protocol: the Worker injects a2a_call + discover_agents into every
+	// Agent's tool list. The GatewayClient calls the gateway's /a2a/* endpoints
+	// (with the per-run Service Token) + SUBSCRIBEs to Redis run:{task_id}:status
+	// for the synchronous wait. The Service Token signer shares the JWT_SECRET.
+	// The async callback injects an a2a_result external_event back into the
+	// caller's thread (runStore implements a2a.A2ARunStore + run.CallbackStore).
+	a2aMetrics := a2a.NewMetrics(probe.Registry())
+	if res.Cfg.JWT.Secret != "" && res.Cfg.Worker.CallbackBaseURL != "" {
+		a2aSigner, err := a2a.NewServiceTokenSigner(crypto.SignerConfig{
+			Secret:   []byte(res.Cfg.JWT.Secret),
+			Issuer:   res.Cfg.JWT.Issuer,
+			Audience: res.Cfg.JWT.Audience,
+		})
+		if err != nil {
+			slog.Error("open a2a service token signer", "error", err)
+			os.Exit(1)
+		}
+		gatewayClient := a2a.NewGatewayClient(a2a.GatewayClientConfig{
+			BaseURL: res.Cfg.Worker.CallbackBaseURL,
+			Redis:   stores.Redis.Client,
+		})
+		runner.SetA2AConfig(agentStore, gatewayClient, a2aSigner, a2aMetrics)
+		// The async-callback path uses the RunStore (pg.RunStore implements
+		// a2a.A2ARunStore + run.CallbackStore + run.Store). The inject-run
+		// Creator needs the CallbackStore wired so CreateInjectRun can write the
+		// a2a_result inject run back into the caller's thread.
+		a2aRunStore := pg.NewRunStore(stores.PG.Pool)
+		runner.SetA2ACallback(a2aRunStore, a2aRunStore, run.NewCreator(a2aRunStore, run.WithCallbackStore(a2aRunStore)))
+	} else {
+		slog.Warn("a2a tools disabled (JWT secret or callback_base_url empty); a2a_call/discover_agents will not be injected")
 	}
 
 	workerID := worker.WorkerID()

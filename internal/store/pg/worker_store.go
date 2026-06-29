@@ -125,13 +125,17 @@ func (s *WorkerStore) BatchInsertRunEvents(ctx context.Context, runID, threadID 
 // are written back by UpdateRunStatus, not read here.
 func runToTask(r gen.Run) worker.Run {
 	return worker.Run{
-		RunID:        r.RunID,
-		ThreadID:     r.ThreadID,
-		AgentID:      r.AssistantID,
-		Source:       r.Source,
-		Input:        r.Input,
-		MetadataJSON: r.MetadataJson,
-		Priority:     r.Priority,
-		CreatedAt:    r.CreatedAt.Time,
+		RunID:         r.RunID,
+		ThreadID:      r.ThreadID,
+		AgentID:       r.AssistantID,
+		Source:        r.Source,
+		Input:         r.Input,
+		MetadataJSON:  r.MetadataJson,
+		Priority:      r.Priority,
+		CreatedAt:     r.CreatedAt.Time,
+		CallerAgentID: r.CallerAgentID,
+		CallerRunID:   r.CallerRunID,
+		A2ASessionID:  r.A2aSessionID,
+		A2AWaitMode:   r.A2aWaitMode,
 	}
 }

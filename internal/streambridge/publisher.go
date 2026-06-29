@@ -102,6 +102,16 @@ func (p *RedisPublisher) PublishCancel(ctx context.Context, runID string) error 
 	return err
 }
 
+// PublishStatus PUBLISHes the run's terminal status to run:{runID}:status so an
+// a2a_call synchronous waiter (SUBSCRIBEd to that Pub/Sub channel) wakes the
+// instant the run ends. It is fire-and-forget (Pub/Sub, no persistence): the
+// waiter polls the run status first to catch a run that already finished before
+// it SUBSCRIBEd, so a missed message is not lost. The status value is the bare
+// terminal status string ("success"/"failed"/"cancelled"/"timeout").
+func (p *RedisPublisher) PublishStatus(ctx context.Context, runID, status string) error {
+	return p.rdb.Publish(ctx, statusChannel(runID), status).Err()
+}
+
 // Close stops the batcher's timers. Buffered events are dropped (the Worker is
 // shutting down); flush PublishEnd first if a clean end marker matters.
 func (p *RedisPublisher) Close() error {

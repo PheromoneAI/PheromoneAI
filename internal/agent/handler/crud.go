@@ -215,7 +215,21 @@ func (h *Handler) updateAgent(c *gin.Context) {
 	if req.ToolGroups != nil {
 		h.invalidate(row.AgentID)
 	}
+	// Rebuild the A2A Agent Card when a card-bearing field changed (name /
+	// description / visibility). tool_groups does not appear in the card, so it
+	// does not trigger a rebuild (spec: PATCH 不影响 card 字段时不刷新). Best-
+	// effort: a failure is WARN'd inside RebuildCard and does not block PATCH.
+	if h.cardRebuild != nil && patchTouchesCard(req) {
+		h.cardRebuild.RebuildCard(c.Request.Context(), row.AgentID)
+	}
 	respond(c, http.StatusOK, toAgentResponse(updated))
+}
+
+// patchTouchesCard reports whether the PATCH request changes a field that
+// appears in the A2A Agent Card (name / description / visibility). skills are
+// linked via a separate PUT endpoint (which also triggers a rebuild).
+func patchTouchesCard(req agent.UpdateAgentRequest) bool {
+	return req.Name != nil || req.Description != nil || req.Visibility != nil
 }
 
 // authorizeAndValidatePatch runs the PATCH preconditions: visibility second

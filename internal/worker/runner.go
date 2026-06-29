@@ -12,6 +12,8 @@ import (
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
 
+	"github.com/agentmesh/agentmesh/internal/a2a"
+	a2atools "github.com/agentmesh/agentmesh/internal/a2a/tools"
 	"github.com/agentmesh/agentmesh/internal/agent"
 	"github.com/agentmesh/agentmesh/internal/agent/callback"
 	"github.com/agentmesh/agentmesh/internal/agent/run"
@@ -19,6 +21,12 @@ import (
 	"github.com/agentmesh/agentmesh/internal/plugin"
 	"github.com/agentmesh/agentmesh/internal/streambridge"
 )
+
+// a2aDiscoverStore is the catalog-read surface the a2a discover_agents tool
+// needs (a subset of a2a.DiscoverStore). Declared here so the runner does not
+// import the a2a tools package for the interface; the cmd main adapts the
+// pg.AgentStore.
+type a2aDiscoverStore = a2a.DiscoverStore
 
 // AgentStore is the agent-read surface the runner needs (a subset of
 // agent.Store). Declared here so a test can inject a fake without implementing
@@ -41,6 +49,7 @@ type PluginLoader interface {
 type Publisher interface {
 	Publish(ctx context.Context, runID, eventType string, data []byte) error
 	PublishEnd(ctx context.Context, runID string, endData []byte) error
+	PublishStatus(ctx context.Context, runID, status string) error
 }
 
 // RunnerConfig tunes the runner. Retry configures eino's ModelRetryConfig
@@ -92,6 +101,24 @@ type Runner struct {
 	// helpers live in mcp_callback.go and are unit-tested.
 	callbackSigner  *callback.RefTokenSigner
 	callbackBaseURL string
+	// a2a: the A2A tools (a2a_call + discover_agents) are injected into every
+	// Agent regardless of tool_groups. a2aDiscover is the catalog store;
+	// a2aGateway is the Gateway-call surface (HTTP + Redis wait); a2aSigner mints
+	// the per-run Service Token. All nil → A2A tools disabled (pre-A2A worker or
+	// tests). a2aMetrics records the A2A Prometheus instruments.
+	a2aDiscover a2aDiscoverStore
+	a2aGateway  a2a.A2AGateway
+	a2aSigner   *a2a.ServiceTokenSigner
+	a2aMetrics  a2a.Metrics
+	// a2aAsyncBack is the async-callback inject surface: FindCallerRun resolves
+	// the caller's thread/agent, InsertInjectRun writes the a2a_result inject run
+	// back into the caller's thread. a2aCreator generates the inject run_id. All
+	// nil → async A2A callback disabled (the run still finishes; the caller just
+	// does not receive an external_event). The cmd main wires the shared RunStore
+	// (which implements both a2a.A2ARunStore and run.CallbackStore) + a Creator.
+	a2aAsyncBack a2a.A2ARunStore
+	a2aInject    run.CallbackStore
+	a2aCreator   *run.Creator
 	// agentBuilder is overridable in tests to skip the real eino agent build
 	// (which needs a live LLM). Production leaves it nil → buildEinoAgent.
 	agentBuilder func(ctx context.Context, ag agent.AgentRow, cm model.EinoChatModel, tools []tool.BaseTool) (adkAgent, error)
@@ -184,6 +211,20 @@ func (r *Runner) Execute(ctx context.Context, task Run) error {
 	if err != nil {
 		r.failRun(ctx, task, start, conv, "capabilities_load_failed: "+err.Error(), nil)
 		return nil
+	}
+	// Inject the A2A caller identity + per-run Service Token into runCtx so the
+	// a2a_call / discover_agents tools can scope their queries + authenticate to
+	// the Gateway. The Service Token is minted here (1h TTL, covers the run) and
+	// read by a2a_call via a2a.ServiceTokenFromContext. caller_run_id lets an
+	// async a2a_call's result be injected back into THIS run's thread.
+	if r.a2aSigner != nil {
+		runCtx = a2a.WithCaller(runCtx, ag.AgentID, ag.TeamID)
+		runCtx = a2a.WithCallerRunID(runCtx, task.RunID)
+		if tok, terr := r.a2aSigner.Sign(ag.AgentID, ag.TeamID, a2a.ServiceTokenTTL); terr == nil {
+			runCtx = a2a.WithServiceToken(runCtx, tok)
+		} else {
+			r.logger.Warn("a2a_service_token_sign_failed", "run_id", task.RunID, "error", terr)
+		}
 	}
 	tools := r.buildTools(caps)
 
@@ -351,6 +392,15 @@ func (r *Runner) finishRun(
 		"total_tokens":  u.total,
 	})
 	_ = r.pub.PublishEnd(ctx, task.RunID, endData)
+	// PUBLISH the terminal status to run:{runID}:status so any a2a_call
+	// synchronous waiter (SUBSCRIBEd to that Pub/Sub channel) wakes immediately.
+	// Best-effort: a missed message is covered by the waiter's pre-SUBSCRIBE
+	// status poll. Skipped when the publisher is nil (tests).
+	if r.pub != nil {
+		if serr := r.pub.PublishStatus(ctx, task.RunID, string(status)); serr != nil {
+			r.logger.Warn("a2a_status_publish_failed", "run_id", task.RunID, "error", serr)
+		}
+	}
 
 	// Flush the run's events to run_events for audit/replay (Stream keeps its
 	// 1h TTL for reconnect; run_events is the long-term record).
@@ -359,7 +409,70 @@ func (r *Runner) finishRun(
 		r.logger.Warn("run_events_flush_failed", "run_id", task.RunID, "error", err)
 	}
 
+	// Async A2A callback: when an async A2A call (a2a_wait_mode=false) finishes,
+	// inject the result back into the caller's thread as an external_event so the
+	// caller Agent (paused on eino Resume) picks it up. Skipped for synchronous
+	// a2a calls (the caller's a2a_call tool is already waiting on the status
+	// channel) and for non-A2A runs.
+	r.maybeA2ACallback(ctx, task, string(status), outputBytes, errMsg)
+
 	r.metrics.TaskCompleted(string(status), durationMs)
+}
+
+// maybeA2ACallback injects an a2a_result external_event into the caller's thread
+// when the just-finished run was an async A2A call (a2a_wait_mode=false with a
+// caller_run_id). It is best-effort: a missing caller run or an inject failure
+// is WARN'd and does not affect the (already-terminal) run. The inject run
+// reuses the caller's thread_id + agent_id so eino Resume lands on the caller's
+// checkpoint; metadata.source="a2a_callback" distinguishes it from MCP callbacks.
+func (r *Runner) maybeA2ACallback(ctx context.Context, task Run, status string, output []byte, errMsg *string) {
+	if r.a2aAsyncBack == nil || r.a2aInject == nil || r.a2aCreator == nil {
+		return
+	}
+	// Only async A2A runs (wait_mode=false) carry a caller to notify. A nil
+	// A2AWaitMode or wait_mode=true means no async callback.
+	if task.CallerRunID == nil || *task.CallerRunID == "" {
+		return
+	}
+	if task.A2AWaitMode == nil || *task.A2AWaitMode {
+		return
+	}
+	caller, found, err := r.a2aAsyncBack.FindCallerRun(ctx, *task.CallerRunID)
+	if err != nil {
+		r.logger.Warn("a2a_callback_caller_lookup_failed", "run_id", task.RunID, "caller_run_id", *task.CallerRunID, "error", err)
+		return
+	}
+	if !found {
+		r.logger.Warn("a2a_callback_caller_gone", "run_id", task.RunID, "caller_run_id", *task.CallerRunID)
+		return
+	}
+	sessionID := ""
+	if task.A2ASessionID != nil {
+		sessionID = *task.A2ASessionID
+	}
+	errMsgStr := ""
+	if errMsg != nil {
+		errMsgStr = *errMsg
+	}
+	msg := a2a.BuildA2AResultMessage(task.RunID, task.AgentID, status, output, errMsgStr, sessionID)
+	inputJSON, _ := json.Marshal([]run.Message{msg})
+	meta := map[string]any{
+		"source":     "a2a_callback",
+		"a2a_task":   true,
+		"task_id":    task.RunID,
+		"session_id": sessionID,
+	}
+	metaJSON, _ := json.Marshal(meta)
+	in := run.InjectRunInput{
+		ThreadID:     caller.ThreadID,
+		AgentID:      caller.AgentID,
+		InputJSON:    inputJSON,
+		MetadataJSON: metaJSON,
+		Priority:     10,
+	}
+	if _, err := r.a2aCreator.CreateInjectRun(ctx, in); err != nil {
+		r.logger.Warn("a2a_callback_inject_failed", "run_id", task.RunID, "caller_run_id", *task.CallerRunID, "error", err)
+	}
 }
 
 // rollbackPlaceholderMsg is the error_message written when a rollback cancel is
@@ -424,10 +537,17 @@ func clampInt32(n int) int32 {
 	return int32(n)
 }
 
-// buildTools flattens an Agent's tool groups into eino InvokableTools. Skills
-// and MCP are not yet wired as eino tools (Skills are prompt-injected; MCP
-// client integration lands with a later proposal) — only the built-in
-// ToolGroup tools are exposed, via the plugin.NewEinoTool adapter.
+// buildTools flattens an Agent's tool groups into eino InvokableTools, then
+// appends the A2A tools (a2a_call + discover_agents) which are always injected
+// regardless of tool_groups (A2A is a platform-core capability, not a
+// configurable ToolGroup — spec: A2A 工具不可关闭). Skills and MCP are not yet
+// wired as eino tools (Skills are prompt-injected; MCP client integration lands
+// with a later proposal) — only the built-in ToolGroup tools are exposed, via
+// the plugin.NewEinoTool adapter.
+//
+// The A2A tools read the caller identity (agent_id + team_id) + Service Token
+// from the context the Worker injects in Execute (a2a.WithCaller /
+// a2a.WithServiceToken). eino's adk runner propagates the Run ctx to InvokableRun.
 //
 // TODO(later-proposal): when the eino MCP client (eino-ext/components/tool/mcp)
 // lands, enumerate caps.MCPServers into eino tools here. For each server whose
@@ -436,14 +556,23 @@ func clampInt32(n int) int32 {
 // mcp_callback.go) bound to the current run. The pure helpers are unit-tested
 // today; the runner holds the signer + base URL via SetCallbackConfig.
 func (r *Runner) buildTools(caps *plugin.AgentCapabilities) []tool.BaseTool {
-	if caps == nil {
-		return nil
-	}
 	var ts []plugin.Tool
-	for _, g := range caps.ToolGroups {
-		ts = append(ts, g.Tools...)
+	if caps != nil {
+		for _, g := range caps.ToolGroups {
+			ts = append(ts, g.Tools...)
+		}
 	}
-	return plugin.NewEinoTools(ts)
+	out := plugin.NewEinoTools(ts)
+	// Always inject the A2A tools (even when caps is nil / tool_groups is empty).
+	if r.a2aDiscover != nil || r.a2aGateway != nil {
+		if r.a2aDiscover != nil {
+			out = append(out, plugin.NewEinoTool(a2atools.NewDiscoverTool(r.a2aDiscover, r.a2aMetrics)))
+		}
+		if r.a2aGateway != nil {
+			out = append(out, plugin.NewEinoTool(a2atools.NewCallTool(r.a2aGateway, r.a2aMetrics)))
+		}
+	}
+	return out
 }
 
 // SetAgentBuilder overrides the eino agent construction (production uses
@@ -469,6 +598,36 @@ func (r *Runner) SetRegistry(reg *CancelRegistry) { r.registry = reg }
 func (r *Runner) SetCallbackConfig(signer *callback.RefTokenSigner, baseURL string) {
 	r.callbackSigner = signer
 	r.callbackBaseURL = baseURL
+}
+
+// SetA2AConfig wires the A2A tools (a2a_call + discover_agents). When set,
+// buildTools appends both to every Agent's tool list (A2A is a platform-core
+// capability, not a configurable ToolGroup). discover is the catalog store;
+// gateway is the Gateway-call surface (HTTP + Redis wait); signer mints the
+// per-run Service Token; metrics records the A2A instruments. All nil/empty →
+// A2A tools disabled. The cmd main passes pg.AgentStore + a2a.NewGatewayClient
+// + a2a.NewServiceTokenSigner + a2a.NewMetrics.
+func (r *Runner) SetA2AConfig(discover a2a.DiscoverStore, gateway a2a.A2AGateway, signer *a2a.ServiceTokenSigner, metrics a2a.Metrics) {
+	r.a2aDiscover = discover
+	r.a2aGateway = gateway
+	r.a2aSigner = signer
+	r.a2aMetrics = metrics
+	if r.a2aMetrics == nil {
+		r.a2aMetrics = a2a.NoopMetrics()
+	}
+}
+
+// SetA2ACallback wires the async-A2A-callback inject path. When an async A2A
+// call (a2a_wait_mode=false) finishes, the Worker injects the result back into
+// the caller's thread as an external_event inject run. asyncBack resolves the
+// caller's thread/agent (FindCallerRun); inject writes the inject run
+// (run.CallbackStore, the same RunStore); creator generates the inject run_id.
+// All nil → async callback disabled (the run finishes; the caller receives no
+// external_event). The cmd main wires the shared RunStore + a Creator.
+func (r *Runner) SetA2ACallback(asyncBack a2a.A2ARunStore, inject run.CallbackStore, creator *run.Creator) {
+	r.a2aAsyncBack = asyncBack
+	r.a2aInject = inject
+	r.a2aCreator = creator
 }
 
 // buildAgent constructs the eino ChatModelAgent (or a test-substituted agent).

@@ -55,10 +55,15 @@ func (l *fakePluginLoader) LoadCapabilities(context.Context, string) (*plugin.Ag
 }
 
 type fakePublisher struct {
-	mu       sync.Mutex
-	events   []publishedEvent
-	endData  []byte
-	endCalls int
+	mu          sync.Mutex
+	events      []publishedEvent
+	endData     []byte
+	endCalls    int
+	statusCalls []statusPublish
+}
+
+type statusPublish struct {
+	runID, status string
 }
 
 type publishedEvent struct {
@@ -79,6 +84,14 @@ func (p *fakePublisher) PublishEnd(_ context.Context, runID string, endData []by
 	p.endData = endData
 	return nil
 }
+func (p *fakePublisher) PublishCancel(_ context.Context, _ string) error { return nil }
+func (p *fakePublisher) PublishStatus(_ context.Context, runID, status string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.statusCalls = append(p.statusCalls, statusPublish{runID, status})
+	return nil
+}
+func (p *fakePublisher) Close() error { return nil }
 
 // scriptedAgent emits a fixed list of AgentEvents then closes.
 type scriptedAgent struct {
