@@ -125,6 +125,27 @@ func (q *Queries) DeleteSkill(ctx context.Context, skillID string) error {
 	return err
 }
 
+const getEnabledSkillByName = `-- name: GetEnabledSkillByName :one
+SELECT skill_id, name, version FROM skills_registry
+WHERE name = $1 AND enabled = TRUE
+`
+
+type GetEnabledSkillByNameRow struct {
+	SkillID string `json:"skill_id"`
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+// Import validation: resolve a skill by name (enabled) to its id, so an import
+// can link the new agent to the target team's skill. No rows → 422
+// skill_not_found. skills_registry.name is UNIQUE.
+func (q *Queries) GetEnabledSkillByName(ctx context.Context, name string) (GetEnabledSkillByNameRow, error) {
+	row := q.db.QueryRow(ctx, getEnabledSkillByName, name)
+	var i GetEnabledSkillByNameRow
+	err := row.Scan(&i.SkillID, &i.Name, &i.Version)
+	return i, err
+}
+
 const getSkillByID = `-- name: GetSkillByID :one
 SELECT skill_id, name, description, version, skill_source, storage_url, storage_size, storage_sha256, license, compatibility, allowed_tools, enabled, created_by, created_at, updated_at FROM skills_registry WHERE skill_id = $1
 `

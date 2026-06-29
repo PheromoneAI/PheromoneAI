@@ -86,3 +86,10 @@ FROM agent_mcp_servers ams
 JOIN mcp_servers m ON m.mcp_server_id = ams.mcp_server_id
 WHERE ams.agent_id = $1 AND m.enabled = TRUE
 ORDER BY ams.created_at ASC;
+
+-- name: GetEnabledMCPByName :one
+-- Import validation: resolve an MCP server by name (enabled) to its id, so an
+-- import can link the new agent to it. No rows → 422 mcp_not_found.
+-- mcp_servers.name is UNIQUE.
+SELECT mcp_server_id, name FROM mcp_servers
+WHERE name = $1 AND enabled = TRUE;

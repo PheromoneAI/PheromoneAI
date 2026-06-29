@@ -7,7 +7,262 @@ package gen
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const copyAgentMcpServers = `-- name: CopyAgentMcpServers :exec
+INSERT INTO agent_mcp_servers (agent_id, mcp_server_id, override_config, created_at)
+SELECT $2, mcp_server_id, override_config, NOW()
+FROM agent_mcp_servers src
+WHERE src.agent_id = $1
+ON CONFLICT (agent_id, mcp_server_id) DO NOTHING
+`
+
+type CopyAgentMcpServersParams struct {
+	AgentID   string `json:"agent_id"`
+	AgentID_2 string `json:"agent_id_2"`
+}
+
+// Duplicate: clone every MCP link (with override_config) from one agent to
+// another inside the duplicate transaction. See CopyAgentSkills.
+func (q *Queries) CopyAgentMcpServers(ctx context.Context, arg CopyAgentMcpServersParams) error {
+	_, err := q.db.Exec(ctx, copyAgentMcpServers, arg.AgentID, arg.AgentID_2)
+	return err
+}
+
+const copyAgentSkills = `-- name: CopyAgentSkills :exec
+INSERT INTO agent_skills (agent_id, skill_id, load_strategy, created_at)
+SELECT $2, skill_id, load_strategy, NOW()
+FROM agent_skills src
+WHERE src.agent_id = $1
+ON CONFLICT (agent_id, skill_id) DO NOTHING
+`
+
+type CopyAgentSkillsParams struct {
+	AgentID   string `json:"agent_id"`
+	AgentID_2 string `json:"agent_id_2"`
+}
+
+// Duplicate: clone every skill link from one agent to another inside the
+// duplicate transaction. Preserves load_strategy. INSERT...SELECT avoids a
+// read-then-write round-trip and the associated race. ON CONFLICT guards a
+// re-duplicate of the same source. src/dst params disambiguate the agent_id
+// column (present on both the source and target tables).
+func (q *Queries) CopyAgentSkills(ctx context.Context, arg CopyAgentSkillsParams) error {
+	_, err := q.db.Exec(ctx, copyAgentSkills, arg.AgentID, arg.AgentID_2)
+	return err
+}
+
+const countAgentsByTeamFiltered = `-- name: CountAgentsByTeamFiltered :one
+SELECT COUNT(*)
+FROM agents a
+WHERE a.team_id = $1
+  AND a.deleted_at IS NULL
+  AND ($2::text = '' OR a.status = $2)
+  AND ($3::text = '' OR LOWER(a.name) LIKE LOWER('%' || $3 || '%') OR LOWER(a.description) LIKE LOWER('%' || $3 || '%'))
+`
+
+type CountAgentsByTeamFilteredParams struct {
+	TeamID       string `json:"team_id"`
+	StatusFilter string `json:"status_filter"`
+	Q            string `json:"q"`
+}
+
+// Total live agents matching the same status + keyword filters, for pagination.
+func (q *Queries) CountAgentsByTeamFiltered(ctx context.Context, arg CountAgentsByTeamFilteredParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countAgentsByTeamFiltered, arg.TeamID, arg.StatusFilter, arg.Q)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const createAgent = `-- name: CreateAgent :one
+
+INSERT INTO agents (
+    agent_id, name, description, soul, avatar, model_name, tool_groups,
+    thinking_enabled, reasoning_effort, status, team_id, visibility,
+    subagent_enabled, max_concurrent_subagents, extra_config, created_by
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7,
+    $8, $9, $10, $11, $12,
+    $13, $14, $15, $16
+)
+RETURNING agent_id, name, description, soul, avatar, model_name, tool_groups, thinking_enabled, reasoning_effort, status, team_id, visibility, subagent_enabled, max_concurrent_subagents, agent_card, extra_config, created_by, created_at, updated_at, deleted_at
+`
+
+type CreateAgentParams struct {
+	AgentID                string  `json:"agent_id"`
+	Name                   string  `json:"name"`
+	Description            string  `json:"description"`
+	Soul                   string  `json:"soul"`
+	Avatar                 *string `json:"avatar"`
+	ModelName              *string `json:"model_name"`
+	ToolGroups             []byte  `json:"tool_groups"`
+	ThinkingEnabled        bool    `json:"thinking_enabled"`
+	ReasoningEffort        string  `json:"reasoning_effort"`
+	Status                 string  `json:"status"`
+	TeamID                 string  `json:"team_id"`
+	Visibility             string  `json:"visibility"`
+	SubagentEnabled        bool    `json:"subagent_enabled"`
+	MaxConcurrentSubagents int32   `json:"max_concurrent_subagents"`
+	ExtraConfig            []byte  `json:"extra_config"`
+	CreatedBy              string  `json:"created_by"`
+}
+
+// ===========================================================================
+// Agent CRUD + lifecycle (add-agent-crud-lifecycle). Below this point the
+// queries serve the admin agent handler. tool_groups/extra_config are JSONB
+// ([]byte at the sqlc layer); the store marshals/unmarshals at the boundary.
+// agents.name is unique within a team WHERE deleted_at IS NULL (0004 partial
+// index ix_agents_team_name), so a duplicate insert raises 23505 → 409
+// agent_name_taken (the handler does NOT pre-SELECT, to avoid a race).
+// ===========================================================================
+// Insert an agents row. Called inside the create/duplicate/import transaction
+// alongside AddAgentMember. avatar/model_name/tool_groups/extra_config take
+// nullable params (NULL allowed). status defaults to 'draft' at the DB layer;
+// the handler passes it explicitly for duplicate/import clarity.
+func (q *Queries) CreateAgent(ctx context.Context, arg CreateAgentParams) (Agent, error) {
+	row := q.db.QueryRow(ctx, createAgent,
+		arg.AgentID,
+		arg.Name,
+		arg.Description,
+		arg.Soul,
+		arg.Avatar,
+		arg.ModelName,
+		arg.ToolGroups,
+		arg.ThinkingEnabled,
+		arg.ReasoningEffort,
+		arg.Status,
+		arg.TeamID,
+		arg.Visibility,
+		arg.SubagentEnabled,
+		arg.MaxConcurrentSubagents,
+		arg.ExtraConfig,
+		arg.CreatedBy,
+	)
+	var i Agent
+	err := row.Scan(
+		&i.AgentID,
+		&i.Name,
+		&i.Description,
+		&i.Soul,
+		&i.Avatar,
+		&i.ModelName,
+		&i.ToolGroups,
+		&i.ThinkingEnabled,
+		&i.ReasoningEffort,
+		&i.Status,
+		&i.TeamID,
+		&i.Visibility,
+		&i.SubagentEnabled,
+		&i.MaxConcurrentSubagents,
+		&i.AgentCard,
+		&i.ExtraConfig,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const getAgentByID = `-- name: GetAgentByID :one
+SELECT agent_id, name, description, soul, avatar, model_name, tool_groups, thinking_enabled, reasoning_effort, status, team_id, visibility, subagent_enabled, max_concurrent_subagents, agent_card, extra_config, created_by, created_at, updated_at, deleted_at FROM agents WHERE agent_id = $1
+`
+
+// Return an agent by id, WITHOUT filtering deleted_at. The caller decides
+// whether a tombstoned row is a 404 (public list) or usable (admin restore
+// path). RBAC's GetAgentTeamID already filters deleted_at for the live path.
+func (q *Queries) GetAgentByID(ctx context.Context, agentID string) (Agent, error) {
+	row := q.db.QueryRow(ctx, getAgentByID, agentID)
+	var i Agent
+	err := row.Scan(
+		&i.AgentID,
+		&i.Name,
+		&i.Description,
+		&i.Soul,
+		&i.Avatar,
+		&i.ModelName,
+		&i.ToolGroups,
+		&i.ThinkingEnabled,
+		&i.ReasoningEffort,
+		&i.Status,
+		&i.TeamID,
+		&i.Visibility,
+		&i.SubagentEnabled,
+		&i.MaxConcurrentSubagents,
+		&i.AgentCard,
+		&i.ExtraConfig,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const getAgentByTeamAndName = `-- name: GetAgentByTeamAndName :one
+SELECT agent_id, name, description, soul, avatar, model_name, tool_groups, thinking_enabled, reasoning_effort, status, team_id, visibility, subagent_enabled, max_concurrent_subagents, agent_card, extra_config, created_by, created_at, updated_at, deleted_at FROM agents
+WHERE team_id = $1 AND name = $2 AND deleted_at IS NULL
+`
+
+type GetAgentByTeamAndNameParams struct {
+	TeamID string `json:"team_id"`
+	Name   string `json:"name"`
+}
+
+// Resolve the live (non-deleted) agent by team + name. Used by the admin detail
+// / patch / lifecycle handlers after RBAC resolves the name → id (the middleware
+// re-resolves, so the handler re-resolves too rather than trusting context).
+func (q *Queries) GetAgentByTeamAndName(ctx context.Context, arg GetAgentByTeamAndNameParams) (Agent, error) {
+	row := q.db.QueryRow(ctx, getAgentByTeamAndName, arg.TeamID, arg.Name)
+	var i Agent
+	err := row.Scan(
+		&i.AgentID,
+		&i.Name,
+		&i.Description,
+		&i.Soul,
+		&i.Avatar,
+		&i.ModelName,
+		&i.ToolGroups,
+		&i.ThinkingEnabled,
+		&i.ReasoningEffort,
+		&i.Status,
+		&i.TeamID,
+		&i.Visibility,
+		&i.SubagentEnabled,
+		&i.MaxConcurrentSubagents,
+		&i.AgentCard,
+		&i.ExtraConfig,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const getAgentModelRef = `-- name: GetAgentModelRef :one
+SELECT tm.provider, tm.model_name
+FROM agents a
+JOIN team_models tm ON tm.id = a.model_name
+WHERE a.agent_id = $1 AND a.deleted_at IS NULL
+`
+
+type GetAgentModelRefRow struct {
+	Provider  string `json:"provider"`
+	ModelName string `json:"model_name"`
+}
+
+// Export: resolve the agent's model_name (a team_models.id) to its portable
+// (provider, model_name) pair. Returns no rows when the agent has no model.
+func (q *Queries) GetAgentModelRef(ctx context.Context, agentID string) (GetAgentModelRefRow, error) {
+	row := q.db.QueryRow(ctx, getAgentModelRef, agentID)
+	var i GetAgentModelRefRow
+	err := row.Scan(&i.Provider, &i.ModelName)
+	return i, err
+}
 
 const getAgentTeamID = `-- name: GetAgentTeamID :one
 
@@ -42,6 +297,263 @@ func (q *Queries) GetAgentToolGroups(ctx context.Context, agentID string) ([]byt
 	var tool_groups []byte
 	err := row.Scan(&tool_groups)
 	return tool_groups, err
+}
+
+const getTeamModelByProviderAndName = `-- name: GetTeamModelByProviderAndName :one
+SELECT id, team_id, name, provider, model_name, api_base_url, api_key_encrypted, default_max_tokens, default_temperature, default_top_p, rate_limit_per_min, max_tokens_per_day, enabled, created_by, created_at, updated_at FROM team_models
+WHERE team_id = $1 AND provider = $2 AND model_name = $3 AND enabled = TRUE
+`
+
+type GetTeamModelByProviderAndNameParams struct {
+	TeamID    string `json:"team_id"`
+	Provider  string `json:"provider"`
+	ModelName string `json:"model_name"`
+}
+
+// Import validation: resolve a team's enabled model by the portable
+// (provider, model_name) pair from an export. No rows → 422 model_not_matched.
+func (q *Queries) GetTeamModelByProviderAndName(ctx context.Context, arg GetTeamModelByProviderAndNameParams) (TeamModel, error) {
+	row := q.db.QueryRow(ctx, getTeamModelByProviderAndName, arg.TeamID, arg.Provider, arg.ModelName)
+	var i TeamModel
+	err := row.Scan(
+		&i.ID,
+		&i.TeamID,
+		&i.Name,
+		&i.Provider,
+		&i.ModelName,
+		&i.ApiBaseUrl,
+		&i.ApiKeyEncrypted,
+		&i.DefaultMaxTokens,
+		&i.DefaultTemperature,
+		&i.DefaultTopP,
+		&i.RateLimitPerMin,
+		&i.MaxTokensPerDay,
+		&i.Enabled,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listAgentMCPRefs = `-- name: ListAgentMCPRefs :many
+SELECT m.name
+FROM agent_mcp_servers ams
+JOIN mcp_servers m ON m.mcp_server_id = ams.mcp_server_id
+WHERE ams.agent_id = $1
+ORDER BY ams.created_at ASC
+`
+
+// Export: the names of MCP servers linked to the agent, joined through
+// agent_mcp_servers → mcp_servers. Ordered for stable export output.
+func (q *Queries) ListAgentMCPRefs(ctx context.Context, agentID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAgentMCPRefs, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAgentSkillRefs = `-- name: ListAgentSkillRefs :many
+SELECT s.name, s.version
+FROM agent_skills aks
+JOIN skills_registry s ON s.skill_id = aks.skill_id
+WHERE aks.agent_id = $1
+ORDER BY aks.created_at ASC
+`
+
+type ListAgentSkillRefsRow struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+// Export: the (name, version) of skills linked to the agent, joined through
+// agent_skills → skills_registry. Ordered for stable export output.
+func (q *Queries) ListAgentSkillRefs(ctx context.Context, agentID string) ([]ListAgentSkillRefsRow, error) {
+	rows, err := q.db.Query(ctx, listAgentSkillRefs, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAgentSkillRefsRow
+	for rows.Next() {
+		var i ListAgentSkillRefsRow
+		if err := rows.Scan(&i.Name, &i.Version); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAgentsByTeam = `-- name: ListAgentsByTeam :many
+SELECT a.agent_id, a.name, a.description, a.soul, a.avatar, a.model_name, a.tool_groups, a.thinking_enabled, a.reasoning_effort, a.status, a.team_id, a.visibility, a.subagent_enabled, a.max_concurrent_subagents, a.agent_card, a.extra_config, a.created_by, a.created_at, a.updated_at, a.deleted_at, t.name AS team_name
+FROM agents a
+JOIN teams t ON t.team_id = a.team_id
+WHERE a.team_id = $1
+  AND ($2::text = '' OR a.status = $2)
+  AND ($3::text = '' OR LOWER(a.name) LIKE LOWER('%' || $3 || '%') OR LOWER(a.description) LIKE LOWER('%' || $3 || '%'))
+ORDER BY a.updated_at DESC
+LIMIT $5 OFFSET $4
+`
+
+type ListAgentsByTeamParams struct {
+	TeamID       string `json:"team_id"`
+	StatusFilter string `json:"status_filter"`
+	Q            string `json:"q"`
+	Offset       int32  `json:"offset"`
+	Limit        int32  `json:"limit"`
+}
+
+type ListAgentsByTeamRow struct {
+	AgentID                string             `json:"agent_id"`
+	Name                   string             `json:"name"`
+	Description            string             `json:"description"`
+	Soul                   string             `json:"soul"`
+	Avatar                 *string            `json:"avatar"`
+	ModelName              *string            `json:"model_name"`
+	ToolGroups             []byte             `json:"tool_groups"`
+	ThinkingEnabled        bool               `json:"thinking_enabled"`
+	ReasoningEffort        string             `json:"reasoning_effort"`
+	Status                 string             `json:"status"`
+	TeamID                 string             `json:"team_id"`
+	Visibility             string             `json:"visibility"`
+	SubagentEnabled        bool               `json:"subagent_enabled"`
+	MaxConcurrentSubagents int32              `json:"max_concurrent_subagents"`
+	AgentCard              []byte             `json:"agent_card"`
+	ExtraConfig            []byte             `json:"extra_config"`
+	CreatedBy              string             `json:"created_by"`
+	CreatedAt              pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt              pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt              pgtype.Timestamptz `json:"deleted_at"`
+	TeamName               string             `json:"team_name"`
+}
+
+// Page of live agents for a team, joined with the team name, with optional
+// status + keyword filters. status_filter = ” matches any status; q matches
+// name OR description case-insensitively (LIKE; v0.1 volume makes tsvector
+// overkill). Default ordering is updated_at DESC (spec: 列表过滤与分页).
+func (q *Queries) ListAgentsByTeam(ctx context.Context, arg ListAgentsByTeamParams) ([]ListAgentsByTeamRow, error) {
+	rows, err := q.db.Query(ctx, listAgentsByTeam,
+		arg.TeamID,
+		arg.StatusFilter,
+		arg.Q,
+		arg.Offset,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAgentsByTeamRow
+	for rows.Next() {
+		var i ListAgentsByTeamRow
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.Name,
+			&i.Description,
+			&i.Soul,
+			&i.Avatar,
+			&i.ModelName,
+			&i.ToolGroups,
+			&i.ThinkingEnabled,
+			&i.ReasoningEffort,
+			&i.Status,
+			&i.TeamID,
+			&i.Visibility,
+			&i.SubagentEnabled,
+			&i.MaxConcurrentSubagents,
+			&i.AgentCard,
+			&i.ExtraConfig,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.TeamName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPublicAgents = `-- name: ListPublicAgents :many
+SELECT a.agent_id, a.name, a.team_id, t.name AS team_name,
+       a.description, a.avatar, a.updated_at
+FROM agents a
+JOIN teams t ON t.team_id = a.team_id
+WHERE a.status = 'published'
+  AND a.visibility = 'public'
+  AND a.deleted_at IS NULL
+  AND ($1::text = '' OR a.team_id = $1)
+ORDER BY a.updated_at DESC
+LIMIT $3 OFFSET $2
+`
+
+type ListPublicAgentsParams struct {
+	TeamIDFilter string `json:"team_id_filter"`
+	Offset       int32  `json:"offset"`
+	Limit        int32  `json:"limit"`
+}
+
+type ListPublicAgentsRow struct {
+	AgentID     string             `json:"agent_id"`
+	Name        string             `json:"name"`
+	TeamID      string             `json:"team_id"`
+	TeamName    string             `json:"team_name"`
+	Description string             `json:"description"`
+	Avatar      *string            `json:"avatar"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+}
+
+// Platform catalog: published + public + live agents, optionally filtered to one
+// team. Joined with the team name. Returns only the public-view columns (the
+// store maps to PublicAgentResponse; SOUL/model/extra_config are NOT selected).
+func (q *Queries) ListPublicAgents(ctx context.Context, arg ListPublicAgentsParams) ([]ListPublicAgentsRow, error) {
+	rows, err := q.db.Query(ctx, listPublicAgents, arg.TeamIDFilter, arg.Offset, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPublicAgentsRow
+	for rows.Next() {
+		var i ListPublicAgentsRow
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.Name,
+			&i.TeamID,
+			&i.TeamName,
+			&i.Description,
+			&i.Avatar,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const resolveAgentByName = `-- name: ResolveAgentByName :many
@@ -96,6 +608,121 @@ func (q *Queries) ResolveAgentByNameInTeam(ctx context.Context, arg ResolveAgent
 	var agent_id string
 	err := row.Scan(&agent_id)
 	return agent_id, err
+}
+
+const softDeleteAgent = `-- name: SoftDeleteAgent :exec
+UPDATE agents
+SET deleted_at = NOW(), updated_at = NOW()
+WHERE agent_id = $1 AND deleted_at IS NULL
+`
+
+// Tombstone: deleted_at = NOW(). Frees the (team_id, name) partial-unique slot
+// immediately so a same-named agent can be recreated. 30-day physical purge is
+// a Phase 10 cronjob. Returns no rows.
+func (q *Queries) SoftDeleteAgent(ctx context.Context, agentID string) error {
+	_, err := q.db.Exec(ctx, softDeleteAgent, agentID)
+	return err
+}
+
+const updateAgent = `-- name: UpdateAgent :one
+UPDATE agents
+SET name                    = $2,
+    description             = $3,
+    soul                    = $4,
+    avatar                  = $5,
+    model_name              = $6,
+    tool_groups             = $7,
+    thinking_enabled        = $8,
+    reasoning_effort        = $9,
+    visibility              = $10,
+    subagent_enabled        = $11,
+    max_concurrent_subagents = $12,
+    extra_config            = $13,
+    updated_at              = NOW()
+WHERE agent_id = $1 AND deleted_at IS NULL
+RETURNING agent_id, name, description, soul, avatar, model_name, tool_groups, thinking_enabled, reasoning_effort, status, team_id, visibility, subagent_enabled, max_concurrent_subagents, agent_card, extra_config, created_by, created_at, updated_at, deleted_at
+`
+
+type UpdateAgentParams struct {
+	AgentID                string  `json:"agent_id"`
+	Name                   string  `json:"name"`
+	Description            string  `json:"description"`
+	Soul                   string  `json:"soul"`
+	Avatar                 *string `json:"avatar"`
+	ModelName              *string `json:"model_name"`
+	ToolGroups             []byte  `json:"tool_groups"`
+	ThinkingEnabled        bool    `json:"thinking_enabled"`
+	ReasoningEffort        string  `json:"reasoning_effort"`
+	Visibility             string  `json:"visibility"`
+	SubagentEnabled        bool    `json:"subagent_enabled"`
+	MaxConcurrentSubagents int32   `json:"max_concurrent_subagents"`
+	ExtraConfig            []byte  `json:"extra_config"`
+}
+
+// Full-row patch (handler loads current + substitutes changed fields, like the
+// team/model stores). Mutable business fields only; agent_id/team_id/status/
+// created_by/deleted_at are NOT in the SET list (status moves via
+// UpdateAgentStatus). tool_groups/extra_config are re-marshaled JSONB.
+// avatar/model_name are nullable pointers. updated_at bumped.
+func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (Agent, error) {
+	row := q.db.QueryRow(ctx, updateAgent,
+		arg.AgentID,
+		arg.Name,
+		arg.Description,
+		arg.Soul,
+		arg.Avatar,
+		arg.ModelName,
+		arg.ToolGroups,
+		arg.ThinkingEnabled,
+		arg.ReasoningEffort,
+		arg.Visibility,
+		arg.SubagentEnabled,
+		arg.MaxConcurrentSubagents,
+		arg.ExtraConfig,
+	)
+	var i Agent
+	err := row.Scan(
+		&i.AgentID,
+		&i.Name,
+		&i.Description,
+		&i.Soul,
+		&i.Avatar,
+		&i.ModelName,
+		&i.ToolGroups,
+		&i.ThinkingEnabled,
+		&i.ReasoningEffort,
+		&i.Status,
+		&i.TeamID,
+		&i.Visibility,
+		&i.SubagentEnabled,
+		&i.MaxConcurrentSubagents,
+		&i.AgentCard,
+		&i.ExtraConfig,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const updateAgentStatus = `-- name: UpdateAgentStatus :exec
+UPDATE agents
+SET status = $2, updated_at = NOW()
+WHERE agent_id = $1 AND deleted_at IS NULL
+`
+
+type UpdateAgentStatusParams struct {
+	AgentID string `json:"agent_id"`
+	Status  string `json:"status"`
+}
+
+// Move an agent through the lifecycle (publish/disable/archive/restore). The
+// handler validates the transition via agent.CanTransition before calling.
+// updated_at bumped so list ordering reflects recent activity.
+func (q *Queries) UpdateAgentStatus(ctx context.Context, arg UpdateAgentStatusParams) error {
+	_, err := q.db.Exec(ctx, updateAgentStatus, arg.AgentID, arg.Status)
+	return err
 }
 
 const updateAgentToolGroups = `-- name: UpdateAgentToolGroups :exec

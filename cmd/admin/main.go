@@ -93,20 +93,26 @@ func main() {
 	pluginStore := pg.NewPluginStore(stores.PG.Pool)
 	pluginHandler := pluginhandler.NewHandler(pluginStore, rbacMW, rbacStore, objStore, cryptoDeps.Cipher, nil, stores.Redis, pluginhandler.HandlerConfig{})
 
+	// Agent subdomain: CRUD + lifecycle + duplicate + import/export. The team
+	// list shell (GET /api/teams/:tid/agents) is owned here and replaces the
+	// add-team-management placeholder. Groups are validated against the plugin
+	// registry; capability invalidation is published to the worker via Redis.
+	agentHandler := newAgentHandler(stores.PG.Pool, rbacMW, rbacStore, stores.Redis)
+
 	deps := httpserver.Deps{PG: stores.PG, Redis: stores.Redis}
 	mount := func(_ *httpserver.Server, g *gin.RouterGroup) {
 		// Public auth endpoints (login entry points + logout). These MUST NOT
 		// sit behind the JWT middleware — they are the authentication entry.
 		authHandler.Routes(g)
-		// JWT-protected endpoints. Team / model / plugin routes register here and
-		// guard their sub-groups with rbacMW; later proposals add /api/agents, ...
-		// likewise.
+		// JWT-protected endpoints. Team / model / plugin / agent routes register
+		// here and guard their sub-groups with rbacMW.
 		protected := g.Group("")
 		protected.Use(jwtMW)
 		authHandler.MeRoute(protected)
 		teamHandler.Register(protected)
 		modelHandler.Register(protected)
 		pluginHandler.Register(protected)
+		agentHandler.Register(protected)
 	}
 
 	srv := httpserver.New(httpserver.Admin, res.Cfg.HTTP.Admin, res.Cfg.App.Env, deps, mount)

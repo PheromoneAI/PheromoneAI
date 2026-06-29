@@ -9,6 +9,32 @@ import (
 	"context"
 )
 
+const addAgentMember = `-- name: AddAgentMember :exec
+INSERT INTO agent_members (agent_id, user_id, role, added_by, added_at)
+VALUES ($1, $2, $3, $4, NOW())
+ON CONFLICT (agent_id, user_id) DO NOTHING
+`
+
+type AddAgentMemberParams struct {
+	AgentID string  `json:"agent_id"`
+	UserID  string  `json:"user_id"`
+	Role    string  `json:"role"`
+	AddedBy *string `json:"added_by"`
+}
+
+// Grant an agent-level role. Called inside the create/duplicate/import
+// transaction to make the creator an 'admin' of the new agent (spec: Agent
+// 创建 Handler 事务 / 复制 Handler 关联表). added_at defaults to NOW().
+func (q *Queries) AddAgentMember(ctx context.Context, arg AddAgentMemberParams) error {
+	_, err := q.db.Exec(ctx, addAgentMember,
+		arg.AgentID,
+		arg.UserID,
+		arg.Role,
+		arg.AddedBy,
+	)
+	return err
+}
+
 const getAgentMemberRole = `-- name: GetAgentMemberRole :one
 
 SELECT role

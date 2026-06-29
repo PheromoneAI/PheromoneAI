@@ -89,3 +89,10 @@ SELECT s.* FROM agent_skills a
 JOIN skills_registry s ON s.skill_id = a.skill_id
 WHERE a.agent_id = $1 AND s.enabled = TRUE
 ORDER BY a.created_at ASC;
+
+-- name: GetEnabledSkillByName :one
+-- Import validation: resolve a skill by name (enabled) to its id, so an import
+-- can link the new agent to the target team's skill. No rows → 422
+-- skill_not_found. skills_registry.name is UNIQUE.
+SELECT skill_id, name, version FROM skills_registry
+WHERE name = $1 AND enabled = TRUE;

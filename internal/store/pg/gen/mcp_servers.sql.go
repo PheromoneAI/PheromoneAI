@@ -124,6 +124,26 @@ func (q *Queries) DeleteMCPServer(ctx context.Context, mcpServerID string) error
 	return err
 }
 
+const getEnabledMCPByName = `-- name: GetEnabledMCPByName :one
+SELECT mcp_server_id, name FROM mcp_servers
+WHERE name = $1 AND enabled = TRUE
+`
+
+type GetEnabledMCPByNameRow struct {
+	McpServerID string `json:"mcp_server_id"`
+	Name        string `json:"name"`
+}
+
+// Import validation: resolve an MCP server by name (enabled) to its id, so an
+// import can link the new agent to it. No rows → 422 mcp_not_found.
+// mcp_servers.name is UNIQUE.
+func (q *Queries) GetEnabledMCPByName(ctx context.Context, name string) (GetEnabledMCPByNameRow, error) {
+	row := q.db.QueryRow(ctx, getEnabledMCPByName, name)
+	var i GetEnabledMCPByNameRow
+	err := row.Scan(&i.McpServerID, &i.Name)
+	return i, err
+}
+
 const getMCPServerByID = `-- name: GetMCPServerByID :one
 SELECT mcp_server_id, name, description, transport_type, command, args, env, server_url, headers, oauth_config, callback_enabled, callback_param_name, tool_search_enabled, enabled, created_at, updated_at FROM mcp_servers WHERE mcp_server_id = $1
 `

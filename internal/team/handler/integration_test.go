@@ -148,11 +148,13 @@ func TestTeamIntegration_FullLifecycle(t *testing.T) {
 		t.Fatalf("add member status = %d, want 201; body=%s", w.Code, w.Body.String())
 	}
 
-	// u_bob can now reach the member-guarded agents shell (RBAC invalidate took effect).
+	// u_bob can now reach a member-guarded endpoint (RBAC invalidate took
+	// effect). Use /members — same RequireTeamRole(member+) guard as the
+	// agent list, which is now owned by the agent handler.
 	bobRouter := router(h, "u_bob", false)
-	w = reqJSON(t, bobRouter, http.MethodGet, "/api/teams/"+tid+"/agents", "")
+	w = reqJSON(t, bobRouter, http.MethodGet, "/api/teams/"+tid+"/members", "")
 	if w.Code != http.StatusOK {
-		t.Errorf("u_bob agents status = %d, want 200 (invalidate worked)", w.Code)
+		t.Errorf("u_bob members status = %d, want 200 (invalidate worked)", w.Code)
 	}
 
 	// Patch u_bob to admin.
@@ -182,9 +184,9 @@ func TestTeamIntegration_FullLifecycle(t *testing.T) {
 		t.Fatalf("delete member status = %d, want 204", w.Code)
 	}
 	// u_bob is now denied again (invalidate after removal).
-	w = reqJSON(t, bobRouter, http.MethodGet, "/api/teams/"+tid+"/agents", "")
+	w = reqJSON(t, bobRouter, http.MethodGet, "/api/teams/"+tid+"/members", "")
 	if w.Code != http.StatusForbidden {
-		t.Errorf("post-remove u_bob agents status = %d, want 403", w.Code)
+		t.Errorf("post-remove u_bob members status = %d, want 403", w.Code)
 	}
 	_ = ctx
 }

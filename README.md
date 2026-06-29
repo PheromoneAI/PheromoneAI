@@ -200,7 +200,52 @@ curl http://localhost:8080/api/onboarding -H "Authorization: Bearer $JWT"
 - 删除 Team 前 Team 下须无未软删 Agent，否则 `409 team_has_agents`；删除仅置 `deleted_at`，30 天后由 cronjob 物理清理。
 - 最后一个 Owner 不可降级/移除（`409 last_owner`），平台 Admin 可经 `POST /api/admin/teams/:tid/owner` 指派新 Owner 兜底。
 - 成员变更（增/改/删）后 handler 同步调 `rbac.InvalidateTeam`，被踢用户立即失去访问（不等 30s TTL）。
-- `GET /api/teams/:tid/agents` 为 Phase 5 占位，返回空分页；URL/中间件/错误码已稳定，前端可先行上线。
+
+### Agent API
+
+admin 提供完整的 Agent 平台接口（`internal/agent`）：CRUD、生命周期（draft → published → disabled → archived）、复制、导入导出。均挂载在 JWT 保护组下，子路由按 RBAC 矩阵守卫。完整端点表见 [`docs/api.md`](docs/api.md#agent)。
+
+```bash
+# 创建 Agent（事务内同时写 agents + agent_members(admin)，创建者立即拥有完整权限）
+curl -X POST http://localhost:8080/api/teams/team-abc123/agents \
+  -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
+  -d '{"name":"rewriter","soul":"你是一个改写助手","visibility":"private"}'
+# → 201 {"agent_id":"agent-...","status":"draft","visibility":"private",...}
+
+# 列出 Team 内 Agent（支持 ?status=published&q=keyword&page=1&page_size=20，默认 updated_at DESC）
+curl http://localhost:8080/api/teams/team-abc123/agents -H "Authorization: Bearer $JWT"
+
+# 发布（首次发布经 credentials hook 生成 AK/SK + Bearer Token，响应含 display_once=true）
+curl -X POST http://localhost:8080/api/agents/rewriter/publish -H "Authorization: Bearer $JWT"
+
+# 导出为可移植 JSON（引用按 name+version，不导出凭证/记忆/历史）
+curl http://localhost:8080/api/agents/rewriter/export -H "Authorization: Bearer $JWT" -o rewriter.json
+# 导入到目标 Team（校验 schema_version + 引用存在性，未匹配项 422）
+curl -X POST http://localhost:8080/api/teams/team-abc123/agents/import \
+  -H "Authorization: Bearer $JWT" -F "file=@rewriter.json"
+```
+
+| 端点 | 方法 | 守卫 | 说明 |
+|------|------|------|------|
+| `/api/teams/:tid/agents` | POST | RequireTeamRole(owner/admin/member) | 创建 Agent（默认 draft/private） |
+| `/api/teams/:tid/agents` | GET | RequireTeamRole(owner/admin/member) | 列表（替换占位，支持过滤分页） |
+| `/api/teams/:tid/agents/import` | POST | RequireTeamRole(owner/admin/member) | 导入导出 JSON |
+| `/api/agents/public` | GET | JWT（任意登录用户） | 平台公开 Agent 目录（不泄露 SOUL/配置） |
+| `/api/agents/:name` | GET | RequireAgentRole(admin/write/read) | 详情 |
+| `/api/agents/:name` | PATCH | RequireAgentRole(admin/write) | 改配置（visibility 需 admin/owner） |
+| `/api/agents/:name` | DELETE | RequireAgentRole(admin) | 软删除（立即不可见） |
+| `/api/agents/:name/publish\|disable\|archive\|restore` | POST | RequireAgentRole(admin[/write]) | 生命周期转移 |
+| `/api/agents/:name/duplicate` | POST | RequireAgentRole(admin) | 复制（新 Agent 为 draft/private） |
+| `/api/agents/:name/export` | GET | RequireAgentRole(admin/write/read) | 导出 |
+
+关键约束：
+- `name` 在 Team 内唯一（部分唯一索引 `WHERE deleted_at IS NULL`）；重复创建直接让 PG 抛 23505 → `409 agent_name_taken`（不预 SELECT 避免竞态）。
+- 状态机非法转移返回 `409 invalid_status_transition`，body 含 `current_status` + `requested_action`；archived 不能直接 publish，须 restore 回 draft。
+- publish 前置校验：`soul` 非空（`422 soul_required`）、`model_name`（若指定）对应 `team_models` 存在且 enabled（`422 model_not_available`）。
+- PATCH 仅改业务字段白名单；`agent_id/team_id/status/created_by/deleted_at` 被静默忽略，status 只能走生命周期端点。
+- 软删除后立即从所有列表/详情消失；30 天后由 cronjob 物理清理（Phase 10）。
+- 复制不带凭证/记忆/历史 runs，仅复制 SOUL/模型/关联表（skills/mcp），新 Agent 为 draft/private 需重新发布；跨 Team 复制 v0.1 返回 `501 cross_team_duplicate_not_supported`。
+- 修改 `tool_groups` 后调 `loader.Invalidate` + Redis PUBLISH 跨进程失效（status 变更不触发能力缓存失效）。
 
 ### Model API
 

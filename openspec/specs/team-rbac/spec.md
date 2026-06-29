@@ -520,14 +520,15 @@ func (r *RBAC) RequirePlatformAdmin() gin.HandlerFunc
 
 ### Requirement: Agent 列表壳端点
 
-系统 SHALL 在 Team 详情下提供 Agent 列表端点路由占位，本 proposal 仅返回空分页结构，由 Phase 5 `add-agent-crud-lifecycle` 填充真实查询。
+系统 SHALL 在 Team 详情下提供 Agent 列表端点路由占位；当 `add-agent-crud-lifecycle` 部署后，占位逻辑由真实查询替换，URL / 中间件 / 错误码契约保持不变。
 
-#### Scenario: 占位返回
+#### Scenario: 替换为真实查询
 
-- **WHEN** Team Member GET `/api/teams/{tid}/agents`
-- **THEN** Gateway 经过 `RequireTeamRole("owner","admin","member")` 后返回 200
-- **AND** body 结构 `{items: [], page: 1, page_size: 20, total: 0}`
-- **AND** URL 路径、中间件、错误码契约稳定，Phase 5 替换为真实查询时前端无需改 URL
+- **WHEN** `add-agent-crud-lifecycle` 部署后 Team Member GET `/api/teams/{tid}/agents`
+- **THEN** Gateway 走真实查询：JOIN agents WHERE team_id=? AND deleted_at IS NULL
+- **AND** 支持 `?status=`、`?q=`、`?page=`、`?page_size=`
+- **AND** 排序 updated_at DESC
+- **AND** body 结构仍为 `{items, page, page_size, total}`，items 内字段升级为完整 AgentResponse
 
 #### Scenario: 非成员访问拒绝
 

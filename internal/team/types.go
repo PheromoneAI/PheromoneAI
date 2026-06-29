@@ -173,15 +173,9 @@ type OnboardingResponse struct {
 	Suggestion string `json:"suggestion"`
 }
 
-// AgentListResponse is the Phase 5 placeholder shell for
-// GET /api/teams/{tid}/agents. It returns an empty page so the frontend can
-// ship against a stable URL/contract before agent CRUD lands.
-type AgentListResponse struct {
-	Items    []any `json:"items"`
-	Page     int   `json:"page"`
-	PageSize int   `json:"page_size"`
-	Total    int64 `json:"total"`
-}
+// AgentListResponse lived here as the Phase 5 placeholder shell; the real type
+// is now in internal/agent (add-agent-crud-lifecycle) and the endpoint is owned
+// by the agent handler.
 
 // DefaultPageSize is the page size used when the caller omits page_size.
 const DefaultPageSize = 20

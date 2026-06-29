@@ -473,12 +473,14 @@ func TestAddMember_InvalidatesCache(t *testing.T) {
 	}
 	r := authRouter(h, "u_owner", false)
 
-	// Prime the RBAC cache: u_bob is NOT a member → 403.
+	// Prime the RBAC cache: u_bob is NOT a member → 403 on a member-guarded
+	// endpoint. (GET /api/teams/:tid/agents is now owned by the agent handler;
+	// use the members list — same RequireTeamRole(member+) guard — as the probe.)
 	w := doJSON(t, r, http.MethodGet, "/api/teams/team-1/members", "")
 	_ = w // owner listing is fine; the relevant prime is below via members endpoint guard
-	w = doJSON(t, authRouter(h, "u_bob", false), http.MethodGet, "/api/teams/team-1/agents", "")
+	w = doJSON(t, authRouter(h, "u_bob", false), http.MethodGet, "/api/teams/team-1/members", "")
 	if w.Code != http.StatusForbidden {
-		t.Fatalf("pre-add u_bob agents status = %d, want 403", w.Code)
+		t.Fatalf("pre-add u_bob members status = %d, want 403", w.Code)
 	}
 
 	// Owner adds u_bob as member.
@@ -489,9 +491,9 @@ func TestAddMember_InvalidatesCache(t *testing.T) {
 
 	// u_bob now passes RequireTeamRole(member) immediately — the handler called
 	// InvalidateTeam so the cached "not a member" entry was dropped.
-	w = doJSON(t, authRouter(h, "u_bob", false), http.MethodGet, "/api/teams/team-1/agents", "")
+	w = doJSON(t, authRouter(h, "u_bob", false), http.MethodGet, "/api/teams/team-1/members", "")
 	if w.Code != http.StatusOK {
-		t.Errorf("post-add u_bob agents status = %d, want 200 (invalidate took effect)", w.Code)
+		t.Errorf("post-add u_bob members status = %d, want 200 (invalidate took effect)", w.Code)
 	}
 	_ = rb
 }
@@ -724,24 +726,8 @@ func TestAdminAppointOwner_TargetNotFound(t *testing.T) {
 }
 
 // --- Agent list shell -----------------------------------------------------
-
-func TestListAgents_Shell(t *testing.T) {
-	store := newFakeTeamStore()
-	store.users["u_owner"] = true
-	h, _ := newTestHandler(t, store)
-	if _, err := store.CreateTeamWithOwner(context.Background(), team.CreateTeamParams{TeamID: "team-1", Name: "A", CreatedBy: "u_owner"}); err != nil {
-		t.Fatal(err)
-	}
-	r := authRouter(h, "u_owner", false)
-	w := doJSON(t, r, http.MethodGet, "/api/teams/team-1/agents", "")
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", w.Code)
-	}
-	var resp team.AgentListResponse
-	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-	if resp.Total != 0 || len(resp.Items) != 0 {
-		t.Errorf("shell = %+v, want empty", resp)
-	}
-}
+//
+// TestListAgents_Shell verified the placeholder empty-page behavior; the
+// endpoint is now owned by internal/agent/handler (add-agent-crud-lifecycle)
+// and covered by that package's tests (TestListAgents_*). The URL/middleware/
+// error contract is unchanged.

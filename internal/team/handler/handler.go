@@ -81,8 +81,10 @@ func (h *Handler) Register(g *gin.RouterGroup) {
 	members.PATCH("/:uid", h.rbac.RequireTeamRole(team.RoleOwner), h.updateMemberRole)
 	members.DELETE("/:uid", h.rbac.RequireTeamRole(team.RoleOwner, team.RoleAdmin), h.removeMember)
 
-	// /api/teams/:tid/agents — Phase 5 shell. Empty page; URL/middleware stable.
-	teams.GET("/:tid/agents", h.rbac.RequireTeamRole(team.RoleOwner, team.RoleAdmin, team.RoleMember), h.listAgents)
+	// /api/teams/:tid/agents is owned by the agent handler
+	// (add-agent-crud-lifecycle), which replaced this package's placeholder
+	// shell with a real filtered query. The URL/middleware/error contract is
+	// unchanged (spec delta: team-rbac Agent 列表壳端点).
 
 	// /api/admin/teams — platform-admin cross-team view.
 	admin := g.Group("/api/admin/teams", h.rbac.RequirePlatformAdmin())
@@ -425,16 +427,11 @@ func (h *Handler) removeMember(c *gin.Context) {
 }
 
 // --- 5. Agent list shell --------------------------------------------------
-
-func (h *Handler) listAgents(c *gin.Context) {
-	page, pageSize, _ := parsePage(c)
-	respond(c, http.StatusOK, team.AgentListResponse{
-		Items:    []any{},
-		Page:     page,
-		PageSize: pageSize,
-		Total:    0,
-	})
-}
+//
+// The GET /api/teams/:tid/agents endpoint was a placeholder in this package
+// and is now owned by internal/agent/handler (add-agent-crud-lifecycle). The
+// real handler returns filtered, paginated AgentResponse items with the same
+// URL/middleware/error contract.
 
 // --- 6. Onboarding --------------------------------------------------------
 
