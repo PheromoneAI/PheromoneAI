@@ -84,6 +84,13 @@ var envBoundKeys = []string{
 	"auth.oidc.redirect_url",
 	"auth.post_login_redirect_url",
 	"auth.bootstrap_admin_github_subject",
+	"object_store.endpoint",
+	"object_store.access_key",
+	"object_store.secret_key",
+	"object_store.bucket",
+	"object_store.region",
+	"object_store.use_ssl",
+	"object_store.auto_create",
 }
 
 // ErrSecretMissing signals that a secret field required by the active component
@@ -347,6 +354,17 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("auth.state_cookie_name", "_oidc_state")
 	v.SetDefault("auth.state_ttl", 5*time.Minute)
 	v.SetDefault("auth.post_login_redirect_url", "/auth/success")
+
+	// Object store (S3/MinIO) for Skill storage. Endpoint/AccessKey/SecretKey are
+	// NOT defaulted: they are env-injected and Validate enforces presence for
+	// admin/worker (the two components that touch Skill content). Bucket/Region/
+	// UseSSL/AutoCreate have safe defaults so a deployment only sets the three
+	// connection secrets. AutoCreate defaults false (production-safe); dev
+	// overlays set it true.
+	v.SetDefault("object_store.bucket", "agentmesh-skills")
+	v.SetDefault("object_store.region", "us-east-1")
+	v.SetDefault("object_store.use_ssl", false)
+	v.SetDefault("object_store.auto_create", false)
 }
 
 // setHTTPInstanceDefaults applies the shared timeout/size defaults to one HTTP
@@ -444,6 +462,11 @@ func validateComponent(cfg *Config, component Component) error {
 		if err := requireCryptoSecrets(cfg, requireEncryptionOnly); err != nil {
 			return err
 		}
+		// Worker runs LoadCapabilities, which fetches SKILL.md from the object
+		// store, so it needs a configured store too.
+		if err := requireObjectStore(cfg); err != nil {
+			return err
+		}
 	case ComponentAdmin:
 		if cfg.HTTP.Admin.Addr == "" {
 			return errors.New("http.admin.addr must be set for component=admin")
@@ -451,6 +474,11 @@ func validateComponent(cfg *Config, component Component) error {
 		// admin signs JWTs (OIDC login) AND encrypts business secrets. OIDC
 		// presence is enforced by validateAuth (admin is the only OIDC consumer).
 		if err := requireCryptoSecrets(cfg, requireJWT|requireEncryption); err != nil {
+			return err
+		}
+		// admin uploads SKILL.md to the object store (Skill CRUD), so it needs a
+		// configured store.
+		if err := requireObjectStore(cfg); err != nil {
 			return err
 		}
 	case ComponentGateway:
@@ -488,6 +516,30 @@ func requireCryptoSecrets(cfg *Config, req cryptoRequirement) error {
 	}
 	if req&requireJWT != 0 && cfg.JWT.Secret == "" {
 		return fmt.Errorf("%w: jwt.secret required for this component", ErrSecretMissing)
+	}
+	return nil
+}
+
+// requireObjectStore enforces that the object store connection secrets are
+// present. admin (Skill upload) and worker (LoadCapabilities fetch) both need
+// it; gateway/cronjobs do not. A missing field yields an error wrapping
+// ErrSecretMissing so callers can surface a stable `secret_missing` code.
+func requireObjectStore(cfg *Config) error {
+	var missing []string
+	if cfg.ObjectStore.Endpoint == "" {
+		missing = append(missing, "object_store.endpoint")
+	}
+	if cfg.ObjectStore.AccessKey == "" {
+		missing = append(missing, "object_store.access_key")
+	}
+	if cfg.ObjectStore.SecretKey == "" {
+		missing = append(missing, "object_store.secret_key")
+	}
+	if cfg.ObjectStore.Bucket == "" {
+		missing = append(missing, "object_store.bucket")
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("%w: %s required for this component", ErrSecretMissing, strings.Join(missing, ", "))
 	}
 	return nil
 }

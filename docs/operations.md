@@ -433,3 +433,43 @@ docker build -f Dockerfile.gateway --build-arg VERSION=$(git describe --tags) \
 - `.github/CODEOWNERS`：`migrations/` 需 DB reviewer、`configs/` 需 ops reviewer、`openspec/` 需 architect reviewer、`.github/` 与 `Dockerfile.*` 需 maintainer + ops。
 
 
+
+## 对象存储（S3 / MinIO）
+
+agentmesh 用 S3 兼容对象存储保存 Skill 的 `SKILL.md` 内容（`skills_registry.storage_url` 指向 `s3://{bucket}/{skill_id}/SKILL.md`）。生产用 AWS S3 或自建 MinIO；开发用同集群 MinIO。
+
+### 配置
+
+| 配置项 | env | 说明 |
+|--------|-----|------|
+| `object_store.endpoint` | `AGENTMESH_OBJECT_STORE_ENDPOINT` | `minio:9000` 或 `s3.amazonaws.com`（host[:port]） |
+| `object_store.access_key` | `AGENTMESH_OBJECT_STORE_ACCESS_KEY` | env-only |
+| `object_store.secret_key` | `AGENTMESH_OBJECT_STORE_SECRET_KEY` | env-only |
+| `object_store.bucket` | `AGENTMESH_OBJECT_STORE_BUCKET` | 默认 `agentmesh-skills` |
+| `object_store.region` | `AGENTMESH_OBJECT_STORE_REGION` | 默认 `us-east-1` |
+| `object_store.use_ssl` | `AGENTMESH_OBJECT_STORE_USE_SSL` | 生产 `true` |
+| `object_store.auto_create` | `AGENTMESH_OBJECT_STORE_AUTO_CREATE` | dev `true`（bucket 缺失自动建）；prod `false`（缺失则 exit 2） |
+
+admin（上传 SKILL.md）与 worker（LoadCapabilities 拉取）均要求配置对象存储，启动校验缺失则 exit 2（见 `config.requireObjectStore`）。
+
+### Bucket 命名与 IAM 最小权限
+
+- Bucket：`agentmesh-skills`（全局唯一，跨 Team 共享；Skill 通过 `skill_source` 区分 builtin/organization）。
+- IAM 策略仅授予该 bucket 的 `s3:PutObject` / `s3:GetObject` / `s3:DeleteObject`，**不授予** `s3:DeleteBucket` / `s3:ListAllMyBuckets`：
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+    "Resource": ["arn:aws:s3:::agentmesh-skills/*"]
+  }]
+}
+```
+
+- 生产 `auto_create=false`：bucket 必须由 IaC 预创建，进程启动只校验存在性，不自动建桶（避免误建跨账号 bucket）。
+
+### 启动校验
+
+`internal/storage.NewMinIOStore` 启动期 `BucketExists` 校验：缺失且 `auto_create=true` → `MakeBucket`；缺失且 `auto_create=false` → 返回 `ErrBucketMissing` → `bootstrap.OpenObjectStore` exit 2。

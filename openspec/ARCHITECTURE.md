@@ -66,6 +66,11 @@
 
 ### admin（端口 8080，JWT 鉴权域）
 
+> Agent 能力关联端点（skills / mcp-servers / tool-groups）用 `team/name` 两段
+> 命名（GitHub owner/repo 风格）：`name` 在 team 内唯一（部分唯一索引），跨 team
+> 不歧义。其他 `/api/agents/:name/*` 端点（CRUD/生命周期/凭证）保持单段 `:name`
+> 由 Phase 5 落地时定形。
+
 | 路由 | 用途 | 中间件 |
 |------|------|--------|
 | `/api/auth/github/start` | OIDC 启动 | 公开 |
@@ -86,9 +91,9 @@
 | `/api/agents/:name/members[/:uid]` | Agent 成员 | JWT + RequireAgentRole(admin) |
 | `/api/agents/:name/memories` | 用户记忆查看 / 清空 / 触发 | JWT + RequireAgentRole |
 | `/api/agents/:name/quota[/usage\|history]` | 配额配置 | JWT + RequireAgentRole(admin) |
-| `/api/agents/:name/skills` | 关联 Skill | JWT + RequireAgentRole(write+) |
-| `/api/agents/:name/mcp-servers` | 关联 MCP | JWT + RequireAgentRole(write+) |
-| `/api/agents/:name/tool-groups` | 关联 ToolGroup | JWT + RequireAgentRole(write+) |
+| `/api/teams/:tid/agents/:name/skills` | 关联 Skill | JWT + RequireAgentRole(write+) |
+| `/api/teams/:tid/agents/:name/mcp-servers` | 关联 MCP | JWT + RequireAgentRole(write+) |
+| `/api/teams/:tid/agents/:name/tool-groups` | 关联 ToolGroup | JWT + RequireAgentRole(write+) |
 | `/api/agents/:name/eval/*` | 评估 CRUD / 运行 / 进度 / 导出 / 分享 / 对比 | JWT + RequireAgentRole |
 | `/api/eval/templates[/:tid][/use]` | 评估模板市场 | JWT |
 | `/api/skills[/:sid]` | Skill 注册表 | JWT（Admin / Team Admin） |

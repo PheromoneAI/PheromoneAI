@@ -99,3 +99,14 @@ auth:
   post_login_redirect_url: /auth/success
   # bootstrap_admin_github_subject: env-only — deployer's GitHub user id (string)
   # that binds onto the seeded u_admin on first login.
+
+object_store:
+  # S3/MinIO 对象存储，用于 Skill ZIP / SKILL.md。
+  # endpoint / access_key / secret_key / bucket: admin 与 worker 必填（env 注入）。
+  # 本地默认指向同集群 MinIO；生产用 production.yaml 覆盖。
+  endpoint: "minio:9000"
+  bucket: agentmesh-skills
+  region: us-east-1
+  use_ssl: false
+  auto_create: true   # dev 便利：bucket 缺失自动创建；生产 production.yaml 覆盖 false
+  # access_key / secret_key: env-only (AGENTMESH_OBJECT_STORE_ACCESS_KEY / _SECRET_KEY)

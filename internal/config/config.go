@@ -28,15 +28,30 @@ const (
 // proposals that own them land (HTTP → bootstrap-http-server, Database/Redis →
 // bootstrap-postgres-and-redis, Crypto/JWT → crypto-jwt, Auth → oidc-github-login).
 type Config struct {
-	App      AppConfig      `mapstructure:"app"`
-	HTTP     HTTPConfig     `mapstructure:"http"`
-	Database DatabaseConfig `mapstructure:"database"`
-	Redis    RedisConfig    `mapstructure:"redis"`
-	Worker   WorkerConfig   `mapstructure:"worker"`
-	Logging  LoggingConfig  `mapstructure:"logging"`
-	Crypto   CryptoConfig   `mapstructure:"crypto"`
-	JWT      JWTConfig      `mapstructure:"jwt"`
-	Auth     AuthConfig     `mapstructure:"auth"`
+	App         AppConfig         `mapstructure:"app"`
+	HTTP        HTTPConfig        `mapstructure:"http"`
+	Database    DatabaseConfig    `mapstructure:"database"`
+	Redis       RedisConfig       `mapstructure:"redis"`
+	Worker      WorkerConfig      `mapstructure:"worker"`
+	Logging     LoggingConfig     `mapstructure:"logging"`
+	Crypto      CryptoConfig      `mapstructure:"crypto"`
+	JWT         JWTConfig         `mapstructure:"jwt"`
+	Auth        AuthConfig        `mapstructure:"auth"`
+	ObjectStore ObjectStoreConfig `mapstructure:"object_store"`
+}
+
+// ObjectStoreConfig drives the S3/MinIO object store used for Skill ZIP / SKILL.md
+// storage. AccessKey/SecretKey are env-only secrets; the rest has safe defaults.
+// admin uploads SKILL.md here (Skill CRUD) and worker reads it (LoadCapabilities),
+// so both components require a configured store (see validateComponent).
+type ObjectStoreConfig struct {
+	Endpoint   string `mapstructure:"endpoint"`    // "minio:9000" or "s3.amazonaws.com" (host[:port])
+	AccessKey  string `mapstructure:"access_key"`  // secret: env-only
+	SecretKey  string `mapstructure:"secret_key"`  // secret: env-only
+	Bucket     string `mapstructure:"bucket"`      // "agentmesh-skills"
+	Region     string `mapstructure:"region"`      // "us-east-1"
+	UseSSL     bool   `mapstructure:"use_ssl"`     // true for TLS
+	AutoCreate bool   `mapstructure:"auto_create"` // dev: create bucket if missing; prod: fail
 }
 
 // AuthConfig drives GitHub OIDC login. OIDC secrets (ClientSecret) are env-only;

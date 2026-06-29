@@ -45,6 +45,13 @@ func validBase() *Config {
 			StateTTL:             5 * time.Minute,
 			PostLoginRedirectURL: "/auth/success",
 		},
+		ObjectStore: ObjectStoreConfig{
+			Endpoint:  "minio:9000",
+			AccessKey: "test-access-key",
+			SecretKey: "test-secret-key",
+			Bucket:    "agentmesh-skills",
+			Region:    "us-east-1",
+		},
 	}
 }
 
@@ -500,5 +507,39 @@ func TestValidate_HalfConfiguredOIDCFails(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "client_secret") {
 		t.Errorf("error %q should mention client_secret", err.Error())
+	}
+}
+
+// Scenario: admin/worker 缺 object_store 连接配置 → secret_missing；gateway/cronjobs 不要求。
+func TestValidate_ObjectStore(t *testing.T) {
+	// admin/worker reject a missing endpoint.
+	for _, c := range []Component{ComponentAdmin, ComponentWorker} {
+		cfg := validBase()
+		cfg.ObjectStore.Endpoint = ""
+		err := Validate(cfg, c)
+		if err == nil {
+			t.Fatalf("component %s should require object_store.endpoint, got nil", c)
+		}
+		if !errors.Is(err, ErrSecretMissing) {
+			t.Errorf("component %s: error should wrap ErrSecretMissing, got: %v", c, err)
+		}
+		if !strings.Contains(err.Error(), "object_store.endpoint") {
+			t.Errorf("component %s: error %q should mention object_store.endpoint", c, err.Error())
+		}
+	}
+
+	// gateway/cronjobs do NOT require object_store.
+	for _, c := range []Component{ComponentGateway, ComponentCronjobs} {
+		cfg := validBase()
+		cfg.ObjectStore = ObjectStoreConfig{} // fully cleared
+		if err := Validate(cfg, c); err != nil {
+			t.Errorf("component %s should not require object_store, got: %v", c, err)
+		}
+	}
+
+	// A fully configured store passes for admin.
+	cfg := validBase()
+	if err := Validate(cfg, ComponentAdmin); err != nil {
+		t.Fatalf("admin with full object_store should pass, got: %v", err)
 	}
 }

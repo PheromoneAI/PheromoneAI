@@ -35,6 +35,15 @@ worker:
   concurrency: 16
   probe_addr: ":8090"
 
+object_store:
+  # 生产：bucket 必须预创建（auto_create=false），MinIO/S3 走 TLS。
+  endpoint: ""          # set via AGENTMESH_OBJECT_STORE_ENDPOINT
+  bucket: agentmesh-skills
+  region: us-east-1
+  use_ssl: true
+  auto_create: false
+  # access_key / secret_key: env-only (AGENTMESH_OBJECT_STORE_ACCESS_KEY / _SECRET_KEY)
+
 logging:
   level: info
   format: json

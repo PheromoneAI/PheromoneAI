@@ -31,10 +31,15 @@ import (
 const (
 	pgImage    = "pgvector/pgvector:pg16"
 	redisImage = "redis:7"
+	minioImage = "minio/minio:latest"
 
 	pgUser     = "agentmesh"
 	pgPassword = "agentmesh"
 	pgDatabase = "agentmesh"
+
+	minioUser     = "minioadmin"
+	minioPassword = "minioadmin"
+	minioBucket   = "agentmesh-skills"
 )
 
 // PostgresHandle holds a started PG container and its connection string.
@@ -140,4 +145,59 @@ func NewRedis(ctx context.Context, t *testing.T) RedisHandle {
 		t.Fatalf("redis connection string: %v", err)
 	}
 	return RedisHandle{URL: url}
+}
+
+// MinIOHandle holds a started MinIO container's endpoint + credentials. The
+// endpoint is host:port (no scheme); tests build an ObjectStoreConfig from it.
+type MinIOHandle struct {
+	Endpoint  string
+	AccessKey string
+	SecretKey string
+	Bucket    string
+}
+
+// NewMinIO starts a MinIO container (S3-compatible) and returns its endpoint +
+// credentials. The container is torn down via t.Cleanup. It skips the test when
+// Docker is unavailable. The bucket is NOT created here — the ObjectStore's
+// auto-create path (or the test) creates it.
+func NewMinIO(ctx context.Context, t *testing.T) MinIOHandle {
+	t.Helper()
+	SkipWithoutDocker(t)
+
+	req := testcontainers.ContainerRequest{
+		Image:        minioImage,
+		ExposedPorts: []string{"9000/tcp"},
+		Env: map[string]string{
+			"MINIO_ROOT_USER":     minioUser,
+			"MINIO_ROOT_PASSWORD": minioPassword,
+		},
+		Cmd: []string{"server", "/data"},
+		WaitingFor: wait.ForAll(
+			wait.ForLog("API: ").WithOccurrence(1),
+			wait.ForExposedPort(),
+		).WithStartupTimeout(60 * time.Second),
+	}
+	c, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+		ContainerRequest: req,
+		Started:          true,
+	})
+	if err != nil {
+		t.Fatalf("start minio container: %v", err)
+	}
+	t.Cleanup(func() { _ = c.Terminate(ctx) })
+
+	host, err := c.Host(ctx)
+	if err != nil {
+		t.Fatalf("minio host: %v", err)
+	}
+	port, err := c.MappedPort(ctx, "9000")
+	if err != nil {
+		t.Fatalf("minio port: %v", err)
+	}
+	return MinIOHandle{
+		Endpoint:  host + ":" + port.Port(),
+		AccessKey: minioUser,
+		SecretKey: minioPassword,
+		Bucket:    minioBucket,
+	}
 }

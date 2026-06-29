@@ -174,7 +174,7 @@
 
 #### Scenario: PUT skills 全量替换
 
-- **WHEN** Agent Admin/Write PUT `/api/agents/{name}/skills`，body `[skill_id_1, skill_id_2]`
+- **WHEN** Agent Admin/Write PUT `/api/teams/{tid}/agents/{name}/skills`，body `[skill_id_1, skill_id_2]`
 - **THEN** 在事务内：DELETE FROM agent_skills WHERE agent_id=? + 批量 INSERT 新关联
 - **AND** 校验每个 skill_id 在 `skills_registry` 存在且 enabled，否则 400 `skill_not_found`
 - **AND** 写完后调用 `loader.Invalidate(agent_id)`
@@ -182,13 +182,13 @@
 
 #### Scenario: PUT mcp-servers 携带 override
 
-- **WHEN** PUT `/api/agents/{name}/mcp-servers`，body `[{mcp_server_id, override_config?}]`
+- **WHEN** PUT `/api/teams/{tid}/agents/{name}/mcp-servers`，body `[{mcp_server_id, override_config?}]`
 - **THEN** 同 skills 流程，但 INSERT agent_mcp_servers 含 override_config JSONB
 - **AND** 校验每个 mcp_server_id 存在且 enabled
 
 #### Scenario: PATCH tool-groups
 
-- **WHEN** PATCH `/api/agents/{name}/tool-groups`，body `{tool_groups: null | [] | ["web"]}`
+- **WHEN** PATCH `/api/teams/{tid}/agents/{name}/tool-groups`，body `{tool_groups: null | [] | ["web"]}`
 - **THEN** 非 null 数组中每项 SHALL 在 `tool.ListGroups()` 中存在
 - **AND** 不存在的组 → 400 `tool_group_unknown`
 - **AND** 更新 `agents.tool_groups` JSONB 字段

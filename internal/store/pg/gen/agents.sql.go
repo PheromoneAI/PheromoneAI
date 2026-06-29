@@ -29,6 +29,21 @@ func (q *Queries) GetAgentTeamID(ctx context.Context, agentID string) (string, e
 	return team_id, err
 }
 
+const getAgentToolGroups = `-- name: GetAgentToolGroups :one
+SELECT tool_groups FROM agents
+WHERE agent_id = $1 AND deleted_at IS NULL
+`
+
+// Read the agent's tool_groups JSONB for LoadCapabilities three-state semantics.
+// After 0009 the column is nullable: NULL -> load all groups, [] -> none,
+// ["web"] -> subset. sqlc returns []byte; nil byte slice == NULL.
+func (q *Queries) GetAgentToolGroups(ctx context.Context, agentID string) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getAgentToolGroups, agentID)
+	var tool_groups []byte
+	err := row.Scan(&tool_groups)
+	return tool_groups, err
+}
+
 const resolveAgentByName = `-- name: ResolveAgentByName :many
 SELECT agent_id, team_id
 FROM agents
@@ -81,4 +96,22 @@ func (q *Queries) ResolveAgentByNameInTeam(ctx context.Context, arg ResolveAgent
 	var agent_id string
 	err := row.Scan(&agent_id)
 	return agent_id, err
+}
+
+const updateAgentToolGroups = `-- name: UpdateAgentToolGroups :exec
+UPDATE agents
+SET tool_groups = $2, updated_at = NOW()
+WHERE agent_id = $1 AND deleted_at IS NULL
+`
+
+type UpdateAgentToolGroupsParams struct {
+	AgentID    string `json:"agent_id"`
+	ToolGroups []byte `json:"tool_groups"`
+}
+
+// Write the agent's tool_groups JSONB (PATCH /tool-groups). Pass NULL to clear
+// to "all groups", '[]' for none, or a JSON array for a subset. updated_at bumped.
+func (q *Queries) UpdateAgentToolGroups(ctx context.Context, arg UpdateAgentToolGroupsParams) error {
+	_, err := q.db.Exec(ctx, updateAgentToolGroups, arg.AgentID, arg.ToolGroups)
+	return err
 }

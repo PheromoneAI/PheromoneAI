@@ -24,3 +24,17 @@ WHERE team_id = $1 AND name = $2 AND deleted_at IS NULL;
 SELECT agent_id, team_id
 FROM agents
 WHERE name = $1 AND deleted_at IS NULL;
+
+-- name: GetAgentToolGroups :one
+-- Read the agent's tool_groups JSONB for LoadCapabilities three-state semantics.
+-- After 0009 the column is nullable: NULL -> load all groups, [] -> none,
+-- ["web"] -> subset. sqlc returns []byte; nil byte slice == NULL.
+SELECT tool_groups FROM agents
+WHERE agent_id = $1 AND deleted_at IS NULL;
+
+-- name: UpdateAgentToolGroups :exec
+-- Write the agent's tool_groups JSONB (PATCH /tool-groups). Pass NULL to clear
+-- to "all groups", '[]' for none, or a JSON array for a subset. updated_at bumped.
+UPDATE agents
+SET tool_groups = $2, updated_at = NOW()
+WHERE agent_id = $1 AND deleted_at IS NULL;

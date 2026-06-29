@@ -19,6 +19,8 @@ import (
 	"github.com/agentmesh/agentmesh/internal/model"
 	modelhandler "github.com/agentmesh/agentmesh/internal/model/handler"
 	"github.com/agentmesh/agentmesh/internal/model/providers"
+	pluginbuiltin "github.com/agentmesh/agentmesh/internal/plugin/builtin"
+	pluginhandler "github.com/agentmesh/agentmesh/internal/plugin/handler"
 	"github.com/agentmesh/agentmesh/internal/rbac"
 	"github.com/agentmesh/agentmesh/internal/store/pg"
 	teamhandler "github.com/agentmesh/agentmesh/internal/team/handler"
@@ -81,19 +83,30 @@ func main() {
 	ctx, stop := bootstrap.SignalContext()
 	defer stop()
 
+	// Plugin subdomain: Skill/MCP registry CRUD + agent capability links.
+	// Groups are registered explicitly (not via init) for build-order clarity;
+	// the object store holds SKILL.md content (admin uploads, worker fetches).
+	// admin's loader is nil — it does not call LoadCapabilities; it invalidates
+	// worker caches via Redis Publish after each capability write.
+	pluginbuiltin.RegisterAllBuiltinGroups()
+	objStore := bootstrap.OpenObjectStore(ctx, res.Cfg)
+	pluginStore := pg.NewPluginStore(stores.PG.Pool)
+	pluginHandler := pluginhandler.NewHandler(pluginStore, rbacMW, rbacStore, objStore, cryptoDeps.Cipher, nil, stores.Redis, pluginhandler.HandlerConfig{})
+
 	deps := httpserver.Deps{PG: stores.PG, Redis: stores.Redis}
 	mount := func(_ *httpserver.Server, g *gin.RouterGroup) {
 		// Public auth endpoints (login entry points + logout). These MUST NOT
 		// sit behind the JWT middleware — they are the authentication entry.
 		authHandler.Routes(g)
-		// JWT-protected endpoints. Team / model routes register here and guard
-		// their sub-groups with rbacMW; later proposals add /api/agents, ...
+		// JWT-protected endpoints. Team / model / plugin routes register here and
+		// guard their sub-groups with rbacMW; later proposals add /api/agents, ...
 		// likewise.
 		protected := g.Group("")
 		protected.Use(jwtMW)
 		authHandler.MeRoute(protected)
 		teamHandler.Register(protected)
 		modelHandler.Register(protected)
+		pluginHandler.Register(protected)
 	}
 
 	srv := httpserver.New(httpserver.Admin, res.Cfg.HTTP.Admin, res.Cfg.App.Env, deps, mount)

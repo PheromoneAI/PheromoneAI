@@ -14,6 +14,8 @@ import (
 	"github.com/agentmesh/agentmesh/internal/health"
 	"github.com/agentmesh/agentmesh/internal/model"
 	"github.com/agentmesh/agentmesh/internal/model/providers"
+	"github.com/agentmesh/agentmesh/internal/plugin"
+	pluginbuiltin "github.com/agentmesh/agentmesh/internal/plugin/builtin"
 	"github.com/agentmesh/agentmesh/internal/store/pg"
 	"github.com/agentmesh/agentmesh/internal/worker"
 )
@@ -40,6 +42,23 @@ func main() {
 
 	ctx, stop := bootstrap.SignalContext()
 	defer stop()
+
+	// Plugin subdomain: the worker loads Agent capabilities (tool groups +
+	// skills + MCP servers) via the loader, and subscribes to the Redis
+	// invalidation channel so an admin write drops the matching cache entry
+	// across all worker replicas. Groups must be registered before the loader
+	// can resolve an agent's tool_groups subset.
+	pluginbuiltin.RegisterAllBuiltinGroups()
+	objStore := bootstrap.OpenObjectStore(ctx, res.Cfg)
+	pluginStore := pg.NewPluginStore(stores.PG.Pool)
+	pluginLoader := plugin.NewLoader(pluginStore, objStore, cryptoDeps.Cipher)
+	_ = pluginLoader // wired into the eino runner by add-worker-with-eino; exercised by tests now
+	sub := plugin.NewInvalidationSubscriber(pluginLoader, stores.Redis, slog.Default())
+	go func() {
+		if err := sub.Run(ctx); err != nil {
+			slog.Error("plugin invalidation subscriber exited", "error", err)
+		}
+	}()
 
 	// Worker has no business HTTP; only the probe mux on :8090. The eino pool
 	// (add-worker-with-eino) runs alongside this in a later proposal.
