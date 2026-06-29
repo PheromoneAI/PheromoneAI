@@ -202,6 +202,35 @@ curl http://localhost:8080/api/onboarding -H "Authorization: Bearer $JWT"
 - 成员变更（增/改/删）后 handler 同步调 `rbac.InvalidateTeam`，被踢用户立即失去访问（不等 30s TTL）。
 - `GET /api/teams/:tid/agents` 为 Phase 5 占位，返回空分页；URL/中间件/错误码已稳定，前端可先行上线。
 
+### Model API
+
+Team Admin 在 `team_models` 表管理模型池（API Key 经 AES-256-GCM 加密存储，响应仅返回 `api_key_preview` 脱敏预览）。均挂载在 `RequireTeamRole` 守卫下：
+
+```bash
+# 创建模型（owner/admin；provider 必须是已注册的 anthropic/openai/qwen 之一）
+curl -X POST http://localhost:8080/api/teams/team-abc123/models \
+  -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
+  -d '{"name":"Claude Sonnet","provider":"anthropic","model_name":"claude-sonnet-4-6","api_key":"sk-ant-xxx"}'
+# → 201 {"id":"tm-abc123","api_key_preview":"sk-…xxxx"}
+
+# 列出 Team 模型（owner/admin/member；返回 api_key_preview，不含明文/密文）
+curl http://localhost:8080/api/teams/team-abc123/models -H "Authorization: Bearer $JWT"
+
+# 修改模型（轮换 api_key、调默认参数、禁用；provider 不可改）
+curl -X PATCH http://localhost:8080/api/teams/team-abc123/models/tm-abc123 \
+  -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
+  -d '{"api_key":"sk-ant-new","enabled":false}'
+
+# 删除模型（被 Agent 引用时 409 model_in_use，body 列出引用 Agent）
+curl -X DELETE http://localhost:8080/api/teams/team-abc123/models/tm-abc123 -H "Authorization: Bearer $JWT"
+```
+
+关键约束：
+- `provider` 创建后不可改（`400 provider_immutable`）；要换 provider 新建模型。
+- 删除前若有未软删 Agent 引用该模型，返回 `409 model_in_use`（body 含前 20 条引用 Agent）；删模型会把 `agents.model_name` 置空（FK ON DELETE SET NULL）。
+- 配置变更后 handler 调 `loader.Invalidate(id)`，Worker 的 Provider 实例缓存（256 条 / 60s TTL）立即失效，下次 run 重新解密 + 实例化。
+- v0.1 Provider `Chat`/`ChatStream` 为 stub（`ErrNotImplemented`），Phase 6 接入 eino 后真正可调。
+
 ### 本地起 PG / Redis
 
 仓库根提供 `docker-compose.yml`，一键起 PostgreSQL 16（含 pgvector）+ Redis 7：

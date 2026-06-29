@@ -122,6 +122,24 @@ admin 的 JWT 保护路由用 `internal/rbac` 中间件做两层权限校验。�
 
 > DB / Redis 为全部进程必填：admin/gateway/worker 读写 PG，cronjobs 跑清理任务也依赖 PG/Redis。生产环境（`app.env=production`）禁止 `database.sslmode=disable`，否则返回 `ssl_required_in_production`。
 
+### LLM Provider 与模型管理
+
+Team Admin 在 `team_models` 表配置模型池：每个模型记录 provider、model_name、API Key（AES-256-GCM 加密存储）及默认参数。Worker 执行 run 时经 `model.LoadModel(team_model_id)` 解密密钥 + 实例化 Provider（带 60s LRU 缓存）。
+
+**内置 Provider**（`internal/model/providers`，启动期 `RegisterAllBuiltinProviders()` 显式注册）：
+
+| Provider key | 默认 BaseURL（可被 `api_base_url` 覆盖） | 说明 |
+|------|------|------|
+| `anthropic` | `https://api.anthropic.com` | Claude 系列，支持 thinking 模式 |
+| `openai` | （SDK 默认） | OpenAI / Azure OpenAI / OpenAI 兼容代理 |
+| `qwen` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | 通义千问，复用 OpenAI 兼容协议 |
+
+> v0.1 Provider 实现为 stub（满足 `model.LLMProvider` 接口，`Chat`/`ChatStream` 返回 `ErrNotImplemented`）；Phase 6（`add-worker-with-eino`）替换为 eino 适配，届时同时满足 eino `model.BaseChatModel`，可直接喂 `adk.ChatModelAgentConfig.Model`。
+
+**加密密钥**：模型 API Key 复用单一 `AGENTMESH_CRYPTO_ENCRYPTION_KEY`（见上「加密与 JWT 密钥生成」），不另设 `MODEL_ENCRYPTION_KEY`。密钥旋转需 SQL 脚本批量解密 + 重新加密所有 `team_models.api_key_encrypted`（v0.2 可演进到 Envelope Encryption，`EncryptAPIKey`/`DecryptAPIKey` 接口不变）。
+
+**API Key 暴露面**：列表/详情 API 仅返回 `api_key_preview`（前 3 + `…` + 后 4，≤7 字符全 `*`）；日志/metric/trace/错误响应均不写密钥片段或长度。审计日志 `model_changed` 的 `fields_changed` 不含 `api_key`/`api_key_encrypted`，密钥轮换记为 `action=rotate_key`。
+
 ## 数据库与迁移
 
 ### PostgreSQL（16 + pgvector）
@@ -193,6 +211,8 @@ make migrate-force v=1 # 强制设定版本（修复脏状态）
 | | `platform_channels` | **v0.2 IM 渠道凭证占位**，v0.1 不读不写；`channel_type` PK；`credential_json` 在 v0.2 实现 IM 时补 AES-256-GCM 加密层 |
 | | `channel_routes` | **v0.2 每 Agent 渠道路由占位**；`agent_id` FK CASCADE、`channel_type` FK 到 `platform_channels`；UNIQUE`(channel_type, route_key)`；v0.1 不读不写 |
 | `0007_seed_eval_templates` | （`eval_templates` 种子） | 预置 3 个 builtin 模板：`tpl-builtin-happy-path`（内容改写全流程）/ `tpl-builtin-boundary`（边界拒绝测试）/ `tpl-builtin-retry`（敏感词自动重试）；每条 `scenario_json` 含合法 steps 数组（含 assertions）；`ON CONFLICT DO NOTHING` 幂等 |
+| `0008_team_models` | `team_models` | Team 级 LLM 模型池，`team_id` FK CASCADE；`api_key_encrypted` 存 AES-256-GCM 密文（明文永不入库）；`default_max_tokens`/`default_temperature`/`default_top_p` 带 CHECK 兜底；`(team_id,name)` UNIQUE；物理删除（无软删，模型数量少且人类标签可辨） |
+| | （`agents` ALTER） | 补齐 `agents.model_name` → `team_models.id` 的延后 FK（`fk_agents_model`，ON DELETE SET NULL：删模型置空 Agent 的 model_name，留给 owner 重配，而非级联删 Agent） |
 
 > **与 hermes-agent 的差异**：agentmesh 是全新项目，runtime 表走 **完整 DDL**（对齐 D8 §8.4 全字段，含 A2A 扩展与 Token 计量），不是 hermes-agent 那套"增量 ALTER"补丁路径。`runs.assistant_id`、`run_events.run_id`、`feedback.run_id`、`run_approvals.run_id` 均 **不加 FK**——run 历史与事件审计的保留期长于 Agent / run 本体，物理清理由 CronJob 按保留策略单独执行（详见 cronjobs proposal），FK 会阻塞删除或误级联。`checkpoints` 表 **不在本迁移创建**：eino 框架的 CheckPointStore 在 worker 启动时自管理表 schema，agentmesh 迁移不越界（避免与 eino 内部协议冲突）。评估子系统（0006）测试用例/步骤/断言用 JSONB 内嵌在 `eval_scenarios.steps_json`/`var_sets`，**不拆独立表**（整体替换编辑语义，查询路径只有"按场景拉全部"）；`eval_scenarios.template_id` **无 FK**（模板可独立删除，场景已自包含快照）；`eval_share_links.share_token` 直接做 PK（仅按 token 查，省一个索引）。
 

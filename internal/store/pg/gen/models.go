@@ -434,6 +434,34 @@ type TeamMember struct {
 	JoinedAt pgtype.Timestamptz `json:"joined_at"`
 }
 
+// Team-level LLM model pool; API keys stored AES-256-GCM encrypted (api_key_encrypted), plaintext never persists
+type TeamModel struct {
+	// model id, e.g. tm-<base62>; referenced by agents.model_name (FK added below)
+	ID     string `json:"id"`
+	TeamID string `json:"team_id"`
+	Name   string `json:"name"`
+	// LLM provider key, e.g. anthropic / openai / qwen (resolved via model.RegisterProvider registry)
+	Provider string `json:"provider"`
+	// provider-side model identifier, e.g. claude-sonnet-4-6, gpt-4o, qwen-max
+	ModelName string `json:"model_name"`
+	// optional provider base URL override (proxy / Azure / Qwen compatible endpoint)
+	ApiBaseUrl *string `json:"api_base_url"`
+	// AES-256-GCM ciphertext (base64) of the provider API key; plaintext never persists
+	ApiKeyEncrypted    string  `json:"api_key_encrypted"`
+	DefaultMaxTokens   int32   `json:"default_max_tokens"`
+	DefaultTemperature float32 `json:"default_temperature"`
+	DefaultTopP        float32 `json:"default_top_p"`
+	// optional RPM cap; enforced by rate-limit-quota proposal, stored only here
+	RateLimitPerMin *int32 `json:"rate_limit_per_min"`
+	// optional daily token cap; enforced by rate-limit-quota proposal, stored only here
+	MaxTokensPerDay *int64 `json:"max_tokens_per_day"`
+	Enabled         bool   `json:"enabled"`
+	// creator user_id; audit-only, intentionally no FK (allow dangling after user removal)
+	CreatedBy string             `json:"created_by"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
 // thread workspace file manifest; actual files on PV/object store, this table lists them for UI + cleanup
 type ThreadDatum struct {
 	ThreadID       string             `json:"thread_id"`

@@ -16,6 +16,9 @@ import (
 	"github.com/agentmesh/agentmesh/internal/config"
 	"github.com/agentmesh/agentmesh/internal/httpserver"
 	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
+	"github.com/agentmesh/agentmesh/internal/model"
+	modelhandler "github.com/agentmesh/agentmesh/internal/model/handler"
+	"github.com/agentmesh/agentmesh/internal/model/providers"
 	"github.com/agentmesh/agentmesh/internal/rbac"
 	"github.com/agentmesh/agentmesh/internal/store/pg"
 	teamhandler "github.com/agentmesh/agentmesh/internal/team/handler"
@@ -64,6 +67,17 @@ func main() {
 	teamStore := pg.NewTeamStore(stores.PG.Pool, userStore)
 	teamHandler := teamhandler.NewHandler(teamStore, rbacMW, teamhandler.HandlerConfig{})
 
+	// Model subdomain: team_models CRUD (API-key AES encryption + masked
+	// preview) + the LLMProvider registry/loader. Providers are registered
+	// explicitly (not via init) so build order stays visible; the loader caches
+	// built providers for the (Phase 6) worker, and the handler invalidates the
+	// cache on config changes. admin encrypts with the shared crypto Cipher.
+	providers.RegisterAllBuiltinProviders()
+	modelStore := pg.NewTeamModelStore(stores.PG.Pool)
+	keyManager := model.NewKeyManager(cryptoDeps.Cipher)
+	modelLoader := model.NewLoader(modelStore, keyManager)
+	modelHandler := modelhandler.NewHandler(modelStore, rbacMW, keyManager, modelLoader, modelhandler.HandlerConfig{})
+
 	ctx, stop := bootstrap.SignalContext()
 	defer stop()
 
@@ -72,12 +86,14 @@ func main() {
 		// Public auth endpoints (login entry points + logout). These MUST NOT
 		// sit behind the JWT middleware — they are the authentication entry.
 		authHandler.Routes(g)
-		// JWT-protected endpoints. Team routes register here and guard their
-		// sub-groups with rbacMW; later proposals add /api/agents, ... likewise.
+		// JWT-protected endpoints. Team / model routes register here and guard
+		// their sub-groups with rbacMW; later proposals add /api/agents, ...
+		// likewise.
 		protected := g.Group("")
 		protected.Use(jwtMW)
 		authHandler.MeRoute(protected)
 		teamHandler.Register(protected)
+		modelHandler.Register(protected)
 	}
 
 	srv := httpserver.New(httpserver.Admin, res.Cfg.HTTP.Admin, res.Cfg.App.Env, deps, mount)

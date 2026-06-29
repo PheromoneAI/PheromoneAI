@@ -12,6 +12,9 @@ import (
 	"github.com/agentmesh/agentmesh/internal/bootstrap"
 	"github.com/agentmesh/agentmesh/internal/config"
 	"github.com/agentmesh/agentmesh/internal/health"
+	"github.com/agentmesh/agentmesh/internal/model"
+	"github.com/agentmesh/agentmesh/internal/model/providers"
+	"github.com/agentmesh/agentmesh/internal/store/pg"
 	"github.com/agentmesh/agentmesh/internal/worker"
 )
 
@@ -25,10 +28,18 @@ func main() {
 	// not in the JWT domain). wantSigner=false.
 	cryptoDeps := bootstrap.OpenCrypto(res.Cfg, false)
 
+	// Register the built-in LLM providers and build the model loader. The
+	// eino runner (add-worker-with-eino) calls LoadModel to resolve each run's
+	// model; registering here makes the factories available before any run is
+	// picked up. The loader decrypts API keys with the shared crypto Cipher.
+	providers.RegisterAllBuiltinProviders()
+	modelStore := pg.NewTeamModelStore(stores.PG.Pool)
+	keyManager := model.NewKeyManager(cryptoDeps.Cipher)
+	modelLoader := model.NewLoader(modelStore, keyManager)
+	_ = modelLoader // wired into the eino runner by add-worker-with-eino
+
 	ctx, stop := bootstrap.SignalContext()
 	defer stop()
-
-	_ = cryptoDeps // wiring into the eino runner arrives with add-worker-with-eino
 
 	// Worker has no business HTTP; only the probe mux on :8090. The eino pool
 	// (add-worker-with-eino) runs alongside this in a later proposal.

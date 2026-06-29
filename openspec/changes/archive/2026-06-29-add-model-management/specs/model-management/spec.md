@@ -4,25 +4,27 @@
 
 ### Requirement: 加密密钥加载与启动校验
 
-系统 SHALL 在 Gateway 与 Worker 启动早期加载 `MODEL_ENCRYPTION_KEY`（32 字节，base64 或 hex 编码），校验失败时进程退出码 2 且不开放任何端口。
+系统 SHALL 复用 crypto capability 的单一 AES-256-GCM 主密钥（`AGENTMESH_CRYPTO_ENCRYPTION_KEY`，base64 编码的 32 字节）加解密模型 API Key，不另设 `MODEL_ENCRYPTION_KEY`。admin / gateway / worker 启动早期经 `bootstrap.OpenCrypto` 加载并校验该密钥，校验失败时进程退出码 2 且不开放任何端口。
 
 #### Scenario: 密钥合法加载
 
-- **WHEN** 进程启动且 env `MODEL_ENCRYPTION_KEY` 为合法 base64 编码的 32 字节
-- **THEN** `LoadEncryptionKey()` 返回 `[]byte` 成功
-- **AND** 后续 Encrypt / Decrypt 调用复用此密钥
+- **WHEN** 进程启动且 env `AGENTMESH_CRYPTO_ENCRYPTION_KEY` 为合法 base64 编码的 32 字节
+- **THEN** `bootstrap.OpenCrypto` 构造 `*crypto.Cipher` 成功
+- **AND** `model.NewKeyManager(cipher)` 持有该密钥
+- **AND** 后续 `EncryptAPIKey` / `DecryptAPIKey` 调用复用此密钥
 
 #### Scenario: 密钥缺失
 
-- **WHEN** 进程启动且 env `MODEL_ENCRYPTION_KEY` 为空字符串
-- **THEN** `slog.Error("MODEL_ENCRYPTION_KEY not configured")`
-- **AND** `os.Exit(2)`
+- **WHEN** 进程启动且 env `AGENTMESH_CRYPTO_ENCRYPTION_KEY` 为空字符串
+- **THEN** `bootstrap.OpenCrypto` 返回 `ErrSecretMissing`
+- **AND** 进程 `os.Exit(2)`
 - **AND** 不开放任何 HTTP 端口
 
 #### Scenario: 密钥长度不足
 
 - **WHEN** 解码后长度 ≠ 32 字节
-- **THEN** `slog.Error("MODEL_ENCRYPTION_KEY must be 32 bytes")` + `os.Exit(2)`
+- **THEN** `bootstrap.OpenCrypto` 返回 `ErrBadEncryptionKey`
+- **AND** 进程 `os.Exit(2)`
 
 ### Requirement: LLMProvider 注册框架
 
@@ -47,23 +49,22 @@
 - **THEN** 至少注册 `anthropic`、`openai`、`qwen` 三个 Provider
 - **AND** 后续 `LoadModel` 调用可命中
 
-### Requirement: Provider 同时实现 eino BaseChatModel
+### Requirement: Provider 接口与 eino 集成路径
 
-系统 SHALL 让每个 Provider 实现同时满足 `LLMProvider` 与 `eino/components/model.BaseChatModel` 接口，可直接传入 `adk.ChatModelAgentConfig.Model`。
+系统 SHALL 让每个 Provider 实现 agentmesh 自有的 `LLMProvider` 接口（`Chat` / `ChatStream`）。v0.1 三个内置 Provider 为 stub（构造生效，`Chat`/`ChatStream` 返回 `ErrNotImplemented`），不引入 eino 依赖；Phase 6（`add-worker-with-eino`）将 stub 替换为 eino 适配，届时 Provider 同时满足 `eino/components/model.BaseChatModel`，可直接传入 `adk.ChatModelAgentConfig.Model`。
 
-#### Scenario: Anthropic Provider 双接口
+#### Scenario: v0.1 stub Provider 满足 LLMProvider
 
-- **GIVEN** `AnthropicProvider` 实例
-- **THEN** SHALL 同时实现：
-  - `Generate(ctx, []Message, ...Option) (*Message, error)`（来自 eino）
-  - `Stream(ctx, []Message, ...Option) (StreamReader, error)`（来自 eino）
-  - `Chat(ctx, *ChatRequest) (*ChatResponse, error)`（agentmesh 接口）
-  - `ChatStream(ctx, *ChatRequest) (<-chan *TokenEvent, error)`（agentmesh 接口）
+- **GIVEN** `RegisterAllBuiltinProviders()` 已注册 `anthropic` / `openai` / `qwen`
+- **THEN** `GetProvider(name)` 返回的工厂构造的实例满足 `LLMProvider` 接口
+- **AND** `Chat` / `ChatStream` 返回 `ErrNotImplemented`（v0.1）
+- **AND** 构造时应用默认 BaseURL（Anthropic `https://api.anthropic.com`，Qwen `https://dashscope.aliyuncs.com/compatible-mode/v1`）与默认参数兜底
 
-#### Scenario: 直接用作 ChatModelAgent.Model
+#### Scenario: Phase 6 直接用作 ChatModelAgent.Model
 
-- **WHEN** Worker 构建 eino `adk.NewChatModelAgent(ctx, &adk.ChatModelAgentConfig{Model: provider, ...})`
-- **THEN** 传入的 provider 满足 `BaseChatModel` 接口，编译通过
+- **WHEN** Phase 6 worker 构建 eino `adk.NewChatModelAgent(ctx, &adk.ChatModelAgentConfig{Model: provider, ...})`
+- **THEN** 替换为 eino 适配后的 provider 同时满足 `BaseChatModel` 接口，编译通过
+- **AND** `LLMProvider` 接口与 `ProviderConfig` / `ProviderFactory` 注册框架保持不变，仅替换 Provider 内部实现
 
 ### Requirement: API Key 加密 / 解密
 
