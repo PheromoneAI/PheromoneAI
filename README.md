@@ -172,6 +172,36 @@ admin 的受保护路由用双层 RBAC（`internal/rbac`）：
 - RBAC 查询带 30s LRU 缓存；成员变更后 handler 调 `InvalidateTeam`/`InvalidateAgent` 失效。
 - 403 响应仅返回错误码，不泄露当前/期望角色。
 
+### Team API
+
+admin 提供完整的 Team 管理接口（`internal/team`），均挂载在 JWT 保护组下，子路由按 RBAC 矩阵守卫。完整端点表见 [`docs/api.md`](docs/api.md#team)。
+
+```bash
+# 创建 Team（创建者自动成为 owner，事务内同时写 teams + team_members）
+curl -X POST http://localhost:8080/api/teams \
+  -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
+  -d '{"name":"Alpha","description":"my team","avatar":"https://example.com/a.png"}'
+# → 201 {"team_id":"team-abc123","name":"Alpha","role":"owner","member_count":1,"agent_count":0,...}
+
+# 列出我所属的 Team
+curl http://localhost:8080/api/teams -H "Authorization: Bearer $JWT"
+
+# 添加成员（admin 不能授予 owner 角色；授予后立即失效 RBAC 缓存）
+curl -X POST http://localhost:8080/api/teams/team-abc123/members \
+  -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
+  -d '{"user_id":"u_bob","role":"member"}'
+
+# 首登引导：判断登录后跳 /onboarding 还是 /teams
+curl http://localhost:8080/api/onboarding -H "Authorization: Bearer $JWT"
+# → {"has_team":false,"team_count":0,"suggestion":"create_team"}
+```
+
+关键约束：
+- 删除 Team 前 Team 下须无未软删 Agent，否则 `409 team_has_agents`；删除仅置 `deleted_at`，30 天后由 cronjob 物理清理。
+- 最后一个 Owner 不可降级/移除（`409 last_owner`），平台 Admin 可经 `POST /api/admin/teams/:tid/owner` 指派新 Owner 兜底。
+- 成员变更（增/改/删）后 handler 同步调 `rbac.InvalidateTeam`，被踢用户立即失去访问（不等 30s TTL）。
+- `GET /api/teams/:tid/agents` 为 Phase 5 占位，返回空分页；URL/中间件/错误码已稳定，前端可先行上线。
+
 ### 本地起 PG / Redis
 
 仓库根提供 `docker-compose.yml`，一键起 PostgreSQL 16（含 pgvector）+ Redis 7：

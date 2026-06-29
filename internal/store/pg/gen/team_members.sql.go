@@ -7,7 +7,81 @@ package gen
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const addTeamMember = `-- name: AddTeamMember :exec
+INSERT INTO team_members (team_id, user_id, role, joined_at)
+VALUES ($1, $2, $3, NOW())
+`
+
+type AddTeamMemberParams struct {
+	TeamID string `json:"team_id"`
+	UserID string `json:"user_id"`
+	Role   string `json:"role"`
+}
+
+// Insert a membership row. joined_at defaults to NOW() in the schema. The
+// caller checks target user existence and existing-membership first.
+func (q *Queries) AddTeamMember(ctx context.Context, arg AddTeamMemberParams) error {
+	_, err := q.db.Exec(ctx, addTeamMember, arg.TeamID, arg.UserID, arg.Role)
+	return err
+}
+
+const countTeamOwners = `-- name: CountTeamOwners :one
+SELECT COUNT(*) FROM team_members
+WHERE team_id = $1 AND role = 'owner'
+`
+
+// Number of owners on a team. Drives the last-owner protection: a role change
+// or removal that would leave zero owners is rejected with 409 last_owner.
+func (q *Queries) CountTeamOwners(ctx context.Context, teamID string) (int64, error) {
+	row := q.db.QueryRow(ctx, countTeamOwners, teamID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countTeamsByUser = `-- name: CountTeamsByUser :one
+SELECT COUNT(*)
+FROM team_members tm
+JOIN teams t ON t.team_id = tm.team_id
+WHERE tm.user_id = $1 AND t.deleted_at IS NULL
+`
+
+// Number of teams a user belongs to (active teams only). Drives the onboarding
+// endpoint: has_team = count > 0.
+func (q *Queries) CountTeamsByUser(ctx context.Context, userID string) (int64, error) {
+	row := q.db.QueryRow(ctx, countTeamsByUser, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const getTeamMember = `-- name: GetTeamMember :one
+SELECT team_id, user_id, role, joined_at FROM team_members
+WHERE team_id = $1 AND user_id = $2
+`
+
+type GetTeamMemberParams struct {
+	TeamID string `json:"team_id"`
+	UserID string `json:"user_id"`
+}
+
+// A single (team, user) membership row, or no rows. Drives the last-owner and
+// cannot-remove-owner guards before a role change or removal.
+func (q *Queries) GetTeamMember(ctx context.Context, arg GetTeamMemberParams) (TeamMember, error) {
+	row := q.db.QueryRow(ctx, getTeamMember, arg.TeamID, arg.UserID)
+	var i TeamMember
+	err := row.Scan(
+		&i.TeamID,
+		&i.UserID,
+		&i.Role,
+		&i.JoinedAt,
+	)
+	return i, err
+}
 
 const getTeamMemberRole = `-- name: GetTeamMemberRole :one
 
@@ -21,8 +95,10 @@ type GetTeamMemberRoleParams struct {
 	UserID string `json:"user_id"`
 }
 
-// team_members queries for RBAC (add-rbac-middleware).
+// team_members queries (add-rbac-middleware added the role/owner lookups;
+// add-team-management adds the CRUD needed by the Team member handler).
 // role ∈ owner / admin / member (CHECK constrained in 0002_identity_and_org).
+// PK (team_id, user_id); ON DELETE CASCADE from teams.
 // Return the user's role in the team, or no rows when the user is not a member.
 func (q *Queries) GetTeamMemberRole(ctx context.Context, arg GetTeamMemberRoleParams) (string, error) {
 	row := q.db.QueryRow(ctx, getTeamMemberRole, arg.TeamID, arg.UserID)
@@ -43,10 +119,117 @@ type IsTeamOwnerParams struct {
 }
 
 // True when the user is the team owner. Used for the agent-RBAC short-circuit
-// (owners bypass agent-level roles).
+// (owners bypass agent-level roles) and for the last-owner protection.
 func (q *Queries) IsTeamOwner(ctx context.Context, arg IsTeamOwnerParams) (bool, error) {
 	row := q.db.QueryRow(ctx, isTeamOwner, arg.TeamID, arg.UserID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const listTeamMembers = `-- name: ListTeamMembers :many
+SELECT
+    tm.user_id,
+    tm.role,
+    tm.joined_at,
+    u.display_name,
+    u.avatar_url
+FROM team_members tm
+JOIN users u ON u.user_id = tm.user_id
+WHERE tm.team_id = $1
+ORDER BY
+    CASE tm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,
+    tm.joined_at
+`
+
+type ListTeamMembersRow struct {
+	UserID      string             `json:"user_id"`
+	Role        string             `json:"role"`
+	JoinedAt    pgtype.Timestamptz `json:"joined_at"`
+	DisplayName *string            `json:"display_name"`
+	AvatarUrl   *string            `json:"avatar_url"`
+}
+
+// All members of a team with their public profile (login name + avatar) via a
+// JOIN on users. display_name falls back to NULL when unset; the handler
+// substitutes login-derived text.
+func (q *Queries) ListTeamMembers(ctx context.Context, teamID string) ([]ListTeamMembersRow, error) {
+	rows, err := q.db.Query(ctx, listTeamMembers, teamID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTeamMembersRow
+	for rows.Next() {
+		var i ListTeamMembersRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Role,
+			&i.JoinedAt,
+			&i.DisplayName,
+			&i.AvatarUrl,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const removeTeamMember = `-- name: RemoveTeamMember :exec
+DELETE FROM team_members
+WHERE team_id = $1 AND user_id = $2
+`
+
+type RemoveTeamMemberParams struct {
+	TeamID string `json:"team_id"`
+	UserID string `json:"user_id"`
+}
+
+// Delete a membership row. The last-owner guard is checked by the caller first.
+func (q *Queries) RemoveTeamMember(ctx context.Context, arg RemoveTeamMemberParams) error {
+	_, err := q.db.Exec(ctx, removeTeamMember, arg.TeamID, arg.UserID)
+	return err
+}
+
+const updateTeamMemberRole = `-- name: UpdateTeamMemberRole :exec
+UPDATE team_members
+SET role = $3
+WHERE team_id = $1 AND user_id = $2
+`
+
+type UpdateTeamMemberRoleParams struct {
+	TeamID string `json:"team_id"`
+	UserID string `json:"user_id"`
+	Role   string `json:"role"`
+}
+
+// Change a member's role. The last-owner guard is checked by the caller before
+// invoking this so a demotion of the sole owner never reaches the DB.
+func (q *Queries) UpdateTeamMemberRole(ctx context.Context, arg UpdateTeamMemberRoleParams) error {
+	_, err := q.db.Exec(ctx, updateTeamMemberRole, arg.TeamID, arg.UserID, arg.Role)
+	return err
+}
+
+const upsertTeamMemberOwner = `-- name: UpsertTeamMemberOwner :exec
+INSERT INTO team_members (team_id, user_id, role, joined_at)
+VALUES ($1, $2, 'owner', NOW())
+ON CONFLICT (team_id, user_id) DO UPDATE SET role = 'owner'
+`
+
+type UpsertTeamMemberOwnerParams struct {
+	TeamID string `json:"team_id"`
+	UserID string `json:"user_id"`
+}
+
+// Ensure a user is an owner of the team: UPDATE if already a member, INSERT
+// otherwise. Used by the platform admin "appoint owner" endpoint so a single
+// statement handles both the "promote existing member" and "add new owner"
+// cases inside the admin transaction.
+func (q *Queries) UpsertTeamMemberOwner(ctx context.Context, arg UpsertTeamMemberOwnerParams) error {
+	_, err := q.db.Exec(ctx, upsertTeamMemberOwner, arg.TeamID, arg.UserID)
+	return err
 }

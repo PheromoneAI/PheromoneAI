@@ -18,6 +18,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
 	"github.com/agentmesh/agentmesh/internal/rbac"
 	"github.com/agentmesh/agentmesh/internal/store/pg"
+	teamhandler "github.com/agentmesh/agentmesh/internal/team/handler"
 )
 
 func main() {
@@ -56,6 +57,13 @@ func main() {
 	rbacStore := pg.NewRBACStore(stores.PG.Pool)
 	rbacMW := rbac.New(rbacStore)
 
+	// Team subdomain: CRUD, member management, onboarding, platform-admin
+	// cross-team view. Routes mount on the JWT-protected group; sub-groups are
+	// guarded by rbacMW (RequireTeamRole / RequirePlatformAdmin). The team store
+	// shares the user store for target-user existence checks.
+	teamStore := pg.NewTeamStore(stores.PG.Pool, userStore)
+	teamHandler := teamhandler.NewHandler(teamStore, rbacMW, teamhandler.HandlerConfig{})
+
 	ctx, stop := bootstrap.SignalContext()
 	defer stop()
 
@@ -64,12 +72,12 @@ func main() {
 		// Public auth endpoints (login entry points + logout). These MUST NOT
 		// sit behind the JWT middleware — they are the authentication entry.
 		authHandler.Routes(g)
-		// JWT-protected endpoints. Later proposals add /api/teams, /api/agents,
-		// ... to this same protected group and guard sub-groups with rbacMW.
+		// JWT-protected endpoints. Team routes register here and guard their
+		// sub-groups with rbacMW; later proposals add /api/agents, ... likewise.
 		protected := g.Group("")
 		protected.Use(jwtMW)
 		authHandler.MeRoute(protected)
-		_ = rbacMW // wired into business handlers by add-team-management et al.
+		teamHandler.Register(protected)
 	}
 
 	srv := httpserver.New(httpserver.Admin, res.Cfg.HTTP.Admin, res.Cfg.App.Env, deps, mount)

@@ -384,7 +384,10 @@ A: OpenSpec archive 自动按 capability 拆分 delta 合入对应主 spec。无
 | 3 | add-crypto-and-jwt-utilities | ✅ 已 archive + commit |
 | 3 | add-oidc-github-login | ✅ 已 archive + commit |
 | 3 | add-rbac-middleware | ✅ 已 archive + commit |
+| 4 | add-team-management | ✅ 已 archive + commit |
 
 **Phase 3（认证与 RBAC）进度 3/3 ✅ 完成。** `add-rbac-middleware` 落地 Team/Agent 双层 RBAC：`internal/rbac`（`RequireTeamRole`/`RequireAgentRole`/`RequirePlatformAdmin`，决策树 平台Admin短路→Team Owner短路→role∈allowlist；agent name 解析 id vs name / team-scoped vs ambiguous；LRU 1024+30s TTL + `Invalidate{Team,Agent,All}`；403 仅返回错误码不泄露角色），`internal/store/pg` sqlc 生成 RBAC 查询 + `RBACStore`，admin main 实例化并暴露给后续业务 handler。无 migration（用 0002/0004 表）。单测全覆盖矩阵（admin/owner 短路、role 匹配/不匹配、非成员、缺 team_id、name 歧义、缓存命中、invalidate 刷新）+ testcontainers 集成（含端到端中间件矩阵跑真 PG）。lint 0，openspec 41/41。
 
-**Phase 3 全部完成**（M1 里程碑达成：`make test` 通过；OIDC 登录可签发 JWT；JWT 中间件 + RBAC 就绪；`/api/health` 可调）。下一步进入 **Phase 4（Team / Model / Plugin，3 个可并行）**：`add-team-management` / `add-model-management` / `add-plugin-registry`。迁移从 `0008` 起（Phase 4 若需新表）。
+**Phase 4（Team / Model / Plugin）进度 1/3。** `add-team-management` 落地 Team 子域：`internal/team`（types DTO+校验+错误码、`Store` 接口）+ `internal/team/handler`（Team CRUD / 成员管理 / onboarding / Agent 壳 / 平台 Admin 跨 Team），`internal/store/pg/team_store.go` 实现（`CreateTeamWithOwner` 单事务写 teams+team_members(owner)、软删除、count、admin 列表/指派 owner）；sqlc 生成 teams/team_members CRUD 查询；admin main 装配 `pg.NewTeamStore` + `teamhandler` 并挂载路由到 JWT 组。无 migration（复用 0002 teams/team_members + 0004 agents）。`team_id = "team-" + RandomBase62(6)`。成员变更同步 `rbac.InvalidateTeam` 立即生效；最后一个 Owner 保护 + 平台 Admin 指派兜底；删除前 `CountAgentsByTeam` 守卫。单测矩阵（fake store + 真 rbac，覆盖 invalid name/avatar、非成员 403、owner/admin PATCH、has_agents 409、cannot_grant/remove_owner、last_owner、onboarding、admin 指派）+ testcontainers 集成（create→add→patch→list→delete 全流程、软删不可见、有 Agent 409、admin 跨 Team 列表）。lint 0，openspec 40/40。剩余 `add-model-management` / `add-plugin-registry` 可并行。
+
+**Phase 3 全部完成**（M1 里程碑达成：`make test` 通过；OIDC 登录可签发 JWT；JWT 中间件 + RBAC 就绪；`/api/health` 可调）。下一步进入 **Phase 4（Team / Model / Plugin，3 个可并行）**：`add-team-management` ✅ / `add-model-management` / `add-plugin-registry`。迁移从 `0008` 起（Phase 4 若需新表）。
