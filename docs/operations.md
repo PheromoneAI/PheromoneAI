@@ -493,3 +493,94 @@ StreamBridge 用 Redis Stream 持久化每个 run 的事件流，`MAXLEN ~ 5000`
 - **指标基数**：5 个 Prometheus 指标，标签仅 `event_type`（≤7 值），无 `run_id`/`agent_id`（高基数会爆 Prometheus）。
 
 **容量告警**（Phase 10 monitoring 定义规则）：`streambridge_redis_disconnected_seconds_total` 5 分钟内增长 > 60 → P1（Redis 长时间不可达）。
+
+## Worker 进程（eino 执行引擎）
+
+Worker 是 4 进程拆分里的执行引擎：无业务 HTTP，仅 `:8090` 的 `/health` `/ready` `/metrics` 探针。它轮询 `runs` 表抢 pending 任务，用 eino adk 跑 Agent，事件经 StreamBridge 推给 Gateway SSE 客户端。
+
+### 启动依赖
+
+Worker 启动必须满足（缺一即 exit 非 0）：
+
+| 依赖 | 来源 | 用途 |
+|------|------|------|
+| `AGENTMESH_DATABASE_*` | env / K8s Secret | runs 表抢任务 + run_events 落库 + checkpoints |
+| `AGENTMESH_REDIS_URL` | env / K8s Secret | StreamBridge Publisher/Subscriber（事件 + cancel） |
+| `AGENTMESH_CRYPTO_ENCRYPTION_KEY` | env / K8s Secret | 解密 model API key（复用单一主密钥） |
+| `AGENTMESH_OBJECT_STORE_*` | env / K8s Secret | 拉取 SKILL.md 内容（LoadCapabilities） |
+| `HOSTNAME` | K8s Pod 名 | Worker ID（进程级唯一，盖在 runs.worker_id） |
+
+### 配置（`worker:` 段）
+
+```yaml
+worker:
+  concurrency: 50                    # 并发 run 数（buffered-channel 信号量）
+  heartbeat_interval_seconds: 5      # 心跳刷新 cadence
+  shutdown_timeout_seconds: 30       # graceful shutdown 等在途 run 的上限
+  fetch_idle_sleep_ms: 200           # 无任务时空轮询退避
+  probe_addr: ":8090"                # /health /ready /metrics 监听
+```
+
+- `concurrency` 决定信号量容量；超出的 pending run 等槽位释放。50 适配 4 副本 × 25 PG 连接。
+- `fetch_idle_sleep_ms` 是 idle 轮询退避；200ms 平衡响应与 PG QPS。未来可接 LISTEN/NOTIFY 实时唤醒（本版本不实现）。
+- `heartbeat_interval_seconds` 配合 cronjob 心跳巡检（Phase 10）：running run 心跳超时 → 重置为 pending/failed。
+
+### 抢任务机制（Advisory Lock + SKIP LOCKED）
+
+单条 SQL 原子抢任务 + thread 级互斥（`internal/store/pg/queries/runs_worker.sql` 的 `FetchAndLock`）：
+
+- `WITH next_task AS (SELECT run_id FROM runs WHERE status='pending' AND NOT EXISTS(...同 thread 已 running...) ORDER BY priority DESC, created_at LIMIT 1 FOR UPDATE SKIP LOCKED) UPDATE runs SET status='running', worker_id=$1, ...`
+- `SKIP LOCKED` 让多 Worker 副本并发各抢一行不阻塞；`NOT EXISTS` 子查询实现同 thread 串行（一个 thread 同时只有一个 run 在跑）。
+- 无任务 → `pgx.ErrNoRows` → store 包装为 `worker.ErrNoTask` → pool sleep `fetch_idle_sleep_ms` 重试。
+
+终态写 `UpdateRunStatus` 带 `WHERE status='running'` 防覆盖：cancel/timeout 已把 run 翻走时，UPDATE 影响 0 行（非错误）。
+
+### 执行流程（Runner.Execute）
+
+```
+FetchAndLock 抢到 run
+  → GetAgentByID 加载 Agent
+  → status 校验（非 published 拒绝；metadata_json.sandbox=true 例外）
+  → LoadEinoModel（解密 API key + eino-ext 造 ChatModel，LRU 256/60s 缓存）
+  → LoadCapabilities（tool_groups + skills + MCP，LRU 1024/60s）
+  → adk.NewChatModelAgent（SOUL 作 system prompt + ModelRetryConfig 5xx 退避 3 次）
+  → SubscribeCancel 监听 run:{id}:cancel（收到 → cancel 本地 ctx）
+  → adk.NewRunner（CheckPointStore=PG，EnableStreaming=true）
+  → runner.Run(messages, WithCheckPointID(thread_id))
+  → 消费 AsyncIterator[*AgentEvent] → 转 StreamEvent → Publish（token/thinking/tool_call/tool_result/interrupt/error + seq）
+  → UpdateRunStatus(success/failed/cancelled) + PublishEnd + BatchInsertRunEvents
+```
+
+- **模型重试**：eino `ModelRetryConfig`（MaxRetries=3，退避 500ms/1s/2s，4xx 不重试）——不手写 wrapper。
+- **fallback**：暂未接（agents 表无 `fallback_model_name` 列，spec 9.2 笔误；待该列落地接 eino `ModelFailoverConfig`）。
+- **Tool 错误不 fail run**：eino ReAct 默认把 tool 错误包成 tool_result(is_error=true) 回喂 LLM。
+- **cancel**：收到 `run:{id}:cancel` Pub/Sub → cancel 本地 ctx → eino runner 退出 → `UpdateRunStatus(cancelled)` + 兜底 `CancelRunningRun`（幂等）+ `PublishEnd(cancelled)`。
+- **run_events 落库**：终态时把 run 全程事件（带 seq）`CopyFrom` 批量插 `run_events`；Redis Stream 仍留 1h TTL 供断线重连。
+
+### 心跳
+
+独立 goroutine 每 `heartbeat_interval_seconds` 执行 `UPDATE runs SET last_heartbeat_time=NOW() WHERE worker_id=$1 AND status='running'`（一条 SQL 覆盖该 Worker 所有 running run）。失败 WARN + 下次重试，不影响主循环。`/metrics` 的 `worker_heartbeat_timestamp` 反映上次成功时刻。
+
+### /metrics 指标
+
+| 指标 | 类型 | 说明 |
+|------|------|------|
+| `worker_tasks_completed_total{status}` | Counter | 终态计数（success/failed/cancelled/timeout） |
+| `worker_tasks_duration_seconds` | Histogram | run 墙钟时长 |
+| `worker_concurrency_in_use` | Gauge | 在途 run 数（信号量水位） |
+| `worker_heartbeat_timestamp` | Gauge | 上次成功心跳 Unix 秒 |
+| `llm_tokens_total{model_provider,type}` | Counter | token 用量（input/output） |
+| `llm_request_duration_seconds{model_provider}` | Histogram | LLM 请求时长 |
+| `llm_errors_total{model_provider,error_class}` | Counter | LLM 错误计数 |
+
+**无 `agent_id`/`run_id` 标签**（高基数会爆 Prometheus）。
+
+### 故障排查
+
+| 现象 | 排查 |
+|------|------|
+| run 卡 running 不终态 | 查 `runs.worker_id`/`last_heartbeat_time`；心跳超时被 cronjob 重置（Phase 10）；`/metrics` 看 `worker_concurrency_in_use` 是否打满 |
+| run 一直 failed `model_unavailable` | model API key 解密失败 → 查 `AGENTMESH_CRYPTO_ENCRYPTION_KEY` 一致性；provider 未注册 → 查 `RegisterAllBuiltinEinoProviders` |
+| 事件不到 SSE 客户端 | 查 Redis Stream `XLEN run:{id}:stream`；`run:{id}:status` 是否 "ended"；Gateway Subscriber 重连日志 |
+| cancel 不生效 | 查 `run:{id}:cancel` channel 是否有订阅者（Pub/Sub 不缓冲，订阅未建立时发出会丢） |
+| Worker 退出码非 0 | `pg.Open`/`streambridge.NewPublisher` 启动校验失败 → exit 1；pool 致命错误 → stop() 触发 shutdown |

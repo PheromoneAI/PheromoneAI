@@ -200,12 +200,16 @@ type RedisConfig struct {
 	WriteTimeout time.Duration `mapstructure:"write_timeout"`
 }
 
-// WorkerConfig holds worker-pool sizing and the lightweight probe server address;
-// required only when component=worker. The worker does not run Gin, so its
-// /health /ready /metrics probe mux binds to ProbeAddr (default ":8090").
+// WorkerConfig holds worker-pool sizing, heartbeat tuning, and the lightweight
+// probe server address; required only when component=worker. The worker does
+// not run Gin, so its /health /ready /metrics probe mux binds to ProbeAddr
+// (default ":8090" — also the spec's worker.http_port).
 type WorkerConfig struct {
-	Concurrency int    `mapstructure:"concurrency"`
-	ProbeAddr   string `mapstructure:"probe_addr"` // ":8090"
+	Concurrency              int    `mapstructure:"concurrency"`
+	ProbeAddr                string `mapstructure:"probe_addr"`                 // ":8090"
+	HeartbeatIntervalSeconds int    `mapstructure:"heartbeat_interval_seconds"` // 5
+	ShutdownTimeoutSeconds   int    `mapstructure:"shutdown_timeout_seconds"`   // 30
+	FetchIdleSleepMs         int    `mapstructure:"fetch_idle_sleep_ms"`        // 200
 }
 
 // LoggingConfig drives the slog handler.

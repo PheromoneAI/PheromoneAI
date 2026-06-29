@@ -18,8 +18,8 @@ import (
 
 	"github.com/agentmesh/agentmesh/internal/agent"
 	"github.com/agentmesh/agentmesh/internal/agent/credentials"
-	agenthandler "github.com/agentmesh/agentmesh/internal/agent/handler"
 	exthandler "github.com/agentmesh/agentmesh/internal/agent/externalapi/handler"
+	agenthandler "github.com/agentmesh/agentmesh/internal/agent/handler"
 	"github.com/agentmesh/agentmesh/internal/agent/run"
 	"github.com/agentmesh/agentmesh/internal/config"
 	"github.com/agentmesh/agentmesh/internal/crypto"

@@ -1,0 +1,450 @@
+package worker
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/cloudwego/eino/adk"
+	"github.com/cloudwego/eino/components/tool"
+	"github.com/cloudwego/eino/schema"
+
+	"github.com/agentmesh/agentmesh/internal/agent"
+	"github.com/agentmesh/agentmesh/internal/agent/run"
+	"github.com/agentmesh/agentmesh/internal/model"
+	"github.com/agentmesh/agentmesh/internal/plugin"
+	"github.com/agentmesh/agentmesh/internal/streambridge"
+)
+
+// AgentStore is the agent-read surface the runner needs (a subset of
+// agent.Store). Declared here so a test can inject a fake without implementing
+// the full store.
+type AgentStore interface {
+	GetAgentByID(ctx context.Context, agentID string) (agent.AgentRow, error)
+}
+
+// ModelLoader is the eino-model load surface (a subset of model.Loader).
+type ModelLoader interface {
+	LoadEinoModel(ctx context.Context, teamModelID string) (model.EinoChatModel, string, error)
+}
+
+// PluginLoader is the capability-load surface (a subset of plugin.Loader).
+type PluginLoader interface {
+	LoadCapabilities(ctx context.Context, agentID string) (*plugin.AgentCapabilities, error)
+}
+
+// Publisher is the streambridge Publisher surface (emit run events).
+type Publisher interface {
+	Publish(ctx context.Context, runID, eventType string, data []byte) error
+	PublishEnd(ctx context.Context, runID string, endData []byte) error
+}
+
+// RunnerConfig tunes the runner. Retry configures eino's ModelRetryConfig
+// (5xx/network backoff); MaxIterations caps the ReAct loop; StreamTimeout bounds
+// a stuck run (the pool's ctx is the hard limit).
+type RunnerConfig struct {
+	MaxIterations int
+	Retry         RetryConfig
+}
+
+// RetryConfig tunes eino's ModelRetryConfig (the spec's "5xx → 500ms/1s/2s × 3"
+// is delegated to eino's built-in retry, not a hand-rolled wrapper).
+type RetryConfig struct {
+	MaxRetries int
+	Backoffs   []time.Duration // 500ms / 1s / 2s
+}
+
+// DefaultRunnerConfig is the spec's retry policy: 3 retries at 500ms/1s/2s.
+func DefaultRunnerConfig() RunnerConfig {
+	return RunnerConfig{
+		MaxIterations: 20,
+		Retry: RetryConfig{
+			MaxRetries: 3,
+			Backoffs:   []time.Duration{500 * time.Millisecond, time.Second, 2 * time.Second},
+		},
+	}
+}
+
+// Runner builds an eino agent per run and streams its events through the
+// streambridge Publisher, persisting the terminal state + run_events audit. It
+// implements Pool's Runner interface.
+type Runner struct {
+	agents  AgentStore
+	models  ModelLoader
+	plugins PluginLoader
+	pub     Publisher
+	sub     CancelSubscriber
+	cpStore adk.CheckPointStore
+	store   WorkerStore
+	metrics *Metrics
+	cfg     RunnerConfig
+	logger  *slog.Logger
+	now     func() time.Time
+	// agentBuilder is overridable in tests to skip the real eino agent build
+	// (which needs a live LLM). Production leaves it nil → buildEinoAgent.
+	agentBuilder func(ctx context.Context, ag agent.AgentRow, cm model.EinoChatModel, tools []tool.BaseTool) (adkAgent, error)
+}
+
+// adkAgent is the eino agent surface the runner drives. It is an alias of
+// adk.TypedAgent[*schema.Message] so the real *adk.ChatModelAgent satisfies it
+// AND it can be passed to adk.NewRunner. A test substitutes a scripted
+// implementation (Name/Description/Run) without a live LLM.
+type adkAgent = adk.TypedAgent[*schema.Message]
+
+// NewRunner builds a Runner. metrics may be nil (no-op). The CheckPointStore
+// may be nil (no resume — a fresh run every time, cancel-with-checkpoint
+// disabled).
+func NewRunner(
+	agents AgentStore, models ModelLoader, plugins PluginLoader,
+	pub Publisher, sub CancelSubscriber, cpStore adk.CheckPointStore,
+	store WorkerStore, metrics *Metrics, cfg RunnerConfig,
+) *Runner {
+	if metrics == nil {
+		metrics = noopMetrics()
+	}
+	return &Runner{
+		agents:  agents,
+		models:  models,
+		plugins: plugins,
+		pub:     pub,
+		sub:     sub,
+		cpStore: cpStore,
+		store:   store,
+		metrics: metrics,
+		cfg:     cfg,
+		logger:  slog.Default(),
+		now:     time.Now,
+	}
+}
+
+// Execute runs one claimed task end-to-end. The load order is fixed by the
+// spec: Agent → status check → Model → Capabilities → eino agent → cancel
+// subscription → Run/Resume → event forward → terminal update + run_events.
+// A load failure short-circuits to a failed terminal write + PublishEnd(failed).
+func (r *Runner) Execute(ctx context.Context, task Run) error {
+	start := r.now()
+	// Per-run ctx: cancelled by the cancel monitor OR the pool's ctx. The eino
+	// runner observes this ctx and exits on cancel.
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	// Collect events for the run_events terminal flush + emit them via the
+	// Publisher in real time. The converter owns the seq counter.
+	var (
+		collected []RunEventRecord
+		colMu     sync.Mutex
+	)
+	conv := newEventConverter(func(eventType string, data []byte) {
+		colMu.Lock()
+		collected = append(collected, RunEventRecord{Seq: parseSeq(data), EventType: eventType, Payload: data})
+		colMu.Unlock()
+		if err := r.pub.Publish(runCtx, task.RunID, eventType, data); err != nil {
+			r.logger.Warn("publish_failed", "run_id", task.RunID, "event_type", eventType, "error", err)
+		}
+	})
+
+	// 1. Load Agent.
+	ag, err := r.agents.GetAgentByID(runCtx, task.AgentID)
+	if err != nil {
+		r.failRun(ctx, task, start, conv, "agent_load_failed: "+err.Error(), nil)
+		return nil
+	}
+
+	// 2. Status check (sandbox skips it).
+	if !isSandbox(task) && ag.Status != agent.StatusPublished {
+		r.failRun(ctx, task, start, conv, "agent_not_published", nil)
+		return nil
+	}
+
+	// 3. Load model.
+	if ag.ModelName == "" {
+		r.failRun(ctx, task, start, conv, "model_unavailable: agent has no model", nil)
+		return nil
+	}
+	cm, provider, err := r.models.LoadEinoModel(runCtx, ag.ModelName)
+	if err != nil {
+		r.failRun(ctx, task, start, conv, "model_unavailable: "+err.Error(), nil)
+		return nil
+	}
+
+	// 4. Load capabilities → eino tools.
+	caps, err := r.plugins.LoadCapabilities(runCtx, task.AgentID)
+	if err != nil {
+		r.failRun(ctx, task, start, conv, "capabilities_load_failed: "+err.Error(), nil)
+		return nil
+	}
+	tools := r.buildTools(caps)
+
+	// 5. Build eino agent.
+	eAgent, err := r.buildAgent(runCtx, ag, cm, tools)
+	if err != nil {
+		r.failRun(ctx, task, start, conv, "agent_build_failed: "+err.Error(), nil)
+		return nil
+	}
+
+	// 6. Cancel subscription: cancel runCtx on signal.
+	monitor := NewCancelMonitor(r.sub, task.RunID)
+	go monitor.Watch(runCtx, cancel)
+
+	// 7. Build eino runner (with checkpoint store for Resume) and Run/Resume.
+	adkRunner := adk.NewRunner(runCtx, adk.RunnerConfig{
+		Agent:           eAgent,
+		EnableStreaming: true,
+		CheckPointStore: r.cpStore,
+	})
+
+	messages, err := decodeInput(task.Input)
+	if err != nil {
+		r.failRun(ctx, task, start, conv, "invalid_input: "+err.Error(), nil)
+		return nil
+	}
+
+	// 8. Drive the event iterator.
+	opts := []adk.AgentRunOption{adk.WithCheckPointID(task.ThreadID)}
+	iter := adkRunner.Run(runCtx, messages, opts...)
+	output, usage, runErr := r.drainIterator(iter, conv, provider)
+
+	duration := r.now().Sub(start).Milliseconds()
+
+	// 9. Terminal state + PublishEnd + run_events flush.
+	r.finishRun(ctx, task, start, conv, collected, output, usage, runErr, duration, runCtx.Err() != nil)
+	return nil
+}
+
+// drainIterator consumes the eino AsyncIterator, forwarding each AgentEvent
+// through the converter. It returns the final assistant output text, the token
+// usage, and any terminal error (iterator event Err or ctx cancel).
+func (r *Runner) drainIterator(iter *adk.AsyncIterator[*adk.AgentEvent], conv *eventConverter, provider string) (string, usage, error) {
+	var (
+		output  string
+		u       usage
+		termErr error
+	)
+	for {
+		ev, ok := iter.Next()
+		if !ok {
+			break
+		}
+		conv.convert(ev)
+		if ev.Err != nil {
+			termErr = ev.Err
+		}
+		if ev.Action != nil && ev.Action.Interrupted != nil {
+			// HITL interrupt: run pauses; treat as a non-terminal pause. For v0.1
+			// (no HITL endpoint yet) we surface it and end — the resume path lands
+			// with add-run-cancel-mechanism.
+			termErr = errInterrupted
+		}
+		// Capture the latest assistant text + usage from message metadata.
+		if ev.Output != nil && ev.Output.MessageOutput != nil {
+			if content, _ := getMessageContent(ev.Output.MessageOutput); content != "" {
+				if ev.Output.MessageOutput.Role == schema.Assistant {
+					output = content
+				}
+			}
+			if ev.Output.MessageOutput.Message != nil {
+				u = extractUsage(ev.Output.MessageOutput.Message, provider, r.metrics)
+			}
+		}
+	}
+	return output, u, termErr
+}
+
+// failRun is the short-circuit terminal write for a load/build failure. It
+// writes failed status, emits an error + end event, and flushes run_events.
+func (r *Runner) failRun(ctx context.Context, task Run, start time.Time, conv *eventConverter, reason string, collected []RunEventRecord) {
+	conv.emit(streambridge.EventTypeError, map[string]any{"error": reason})
+	duration := r.now().Sub(start).Milliseconds()
+	r.finishRun(ctx, task, start, conv, collected, "", usage{}, errors.New(reason), duration, false)
+}
+
+// finishRun writes the terminal run row, emits the end event, flushes run_events,
+// and records metrics. status='running' guard means a cancel/timeout that
+// already moved the row is a 0-row no-op (not an error).
+func (r *Runner) finishRun(
+	ctx context.Context, task Run, _ time.Time, _ *eventConverter,
+	collected []RunEventRecord, output string, u usage, runErr error, durationMs int64, cancelled bool,
+) {
+	status := StatusSuccess
+	errMsg := (*string)(nil)
+	var outputBytes []byte
+	if runErr != nil {
+		errMsg = strPtr(runErr.Error())
+		if cancelled || errors.Is(runErr, context.Canceled) {
+			status = StatusCancelled
+		} else if errors.Is(runErr, errInterrupted) {
+			status = StatusFailed // v0.1: interrupt ends as failed (no HITL resume yet)
+		} else {
+			status = StatusFailed
+		}
+	}
+	if output != "" {
+		outputBytes, _ = json.Marshal(map[string]any{"content": output})
+	}
+
+	rows, _ := r.store.UpdateRunStatus(ctx, UpdateRunStatusParams{
+		RunID:        task.RunID,
+		Status:       status,
+		Output:       outputBytes,
+		ErrorMessage: errMsg,
+		InputTokens:  u.input,
+		OutputTokens: u.output,
+		TotalTokens:  u.total,
+		DurationMs:   durationMs,
+	})
+	_ = rows
+
+	// Cancel fallback: if the run was cancelled, ensure the row is cancelled
+	// even if UpdateRunStatus raced (0 rows because a cancel already landed).
+	if status == StatusCancelled {
+		_ = r.store.CancelRunningRun(ctx, task.RunID)
+	}
+
+	endData, _ := json.Marshal(map[string]any{
+		"status":        string(status),
+		"output":        output,
+		"duration_ms":   durationMs,
+		"input_tokens":  u.input,
+		"output_tokens": u.output,
+		"total_tokens":  u.total,
+	})
+	_ = r.pub.PublishEnd(ctx, task.RunID, endData)
+
+	// Flush the run's events to run_events for audit/replay (Stream keeps its
+	// 1h TTL for reconnect; run_events is the long-term record).
+	threadID := task.ThreadID
+	if err := r.store.BatchInsertRunEvents(ctx, task.RunID, threadID, collected); err != nil {
+		r.logger.Warn("run_events_flush_failed", "run_id", task.RunID, "error", err)
+	}
+
+	r.metrics.TaskCompleted(string(status), durationMs)
+}
+
+// usage is the token accounting extracted from the final assistant message's
+// ResponseMeta. eino populates ResponseMeta.Usage on the terminal message.
+type usage struct {
+	input  int32
+	output int32
+	total  int32
+}
+
+// extractUsage reads token counts from a message's ResponseMeta and records
+// llm_tokens_total. eino's schema.Message.ResponseMeta carries Usage.
+func extractUsage(msg *schema.Message, provider string, m *Metrics) usage {
+	u := usage{}
+	if msg == nil || msg.ResponseMeta == nil {
+		return u
+	}
+	tu := msg.ResponseMeta.Usage
+	if tu == nil {
+		return u
+	}
+	u.input = clampInt32(tu.PromptTokens)
+	u.output = clampInt32(tu.CompletionTokens)
+	u.total = clampInt32(tu.TotalTokens)
+	m.LLMTokens(provider, "input", int64(u.input))
+	m.LLMTokens(provider, "output", int64(u.output))
+	return u
+}
+
+// clampInt32 converts an int token count to int32 without overflow (gosec
+// G115). Token counts are bounded by model context windows (well under int32),
+// so clamping to MaxInt32 is a safe no-op in practice.
+func clampInt32(n int) int32 {
+	if n > 2147483647 {
+		return 2147483647
+	}
+	if n < -2147483648 {
+		return -2147483648
+	}
+	return int32(n)
+}
+
+// buildTools flattens an Agent's tool groups into eino InvokableTools. Skills
+// and MCP are not yet wired as eino tools (Skills are prompt-injected; MCP
+// client integration lands with a later proposal) — only the built-in
+// ToolGroup tools are exposed, via the plugin.NewEinoTool adapter.
+func (r *Runner) buildTools(caps *plugin.AgentCapabilities) []tool.BaseTool {
+	if caps == nil {
+		return nil
+	}
+	var ts []plugin.Tool
+	for _, g := range caps.ToolGroups {
+		ts = append(ts, g.Tools...)
+	}
+	return plugin.NewEinoTools(ts)
+}
+
+// SetAgentBuilder overrides the eino agent construction (production uses
+// buildEinoAgent, which needs a live LLM). Tests inject a scripted agent to
+// exercise Execute without network calls. The factory receives the loaded
+// model + tools but may ignore them.
+func (r *Runner) SetAgentBuilder(b func(ctx context.Context, ag agent.AgentRow, cm model.EinoChatModel, tools []tool.BaseTool) (adkAgent, error)) {
+	r.agentBuilder = b
+}
+
+// buildAgent constructs the eino ChatModelAgent (or a test-substituted agent).
+func (r *Runner) buildAgent(ctx context.Context, ag agent.AgentRow, cm model.EinoChatModel, tools []tool.BaseTool) (adkAgent, error) {
+	if r.agentBuilder != nil {
+		return r.agentBuilder(ctx, ag, cm, tools)
+	}
+	return buildEinoAgent(ctx, ag, cm, tools, r.cfg)
+}
+
+// isSandbox reads metadata_json.sandbox. A sandbox run skips the published
+// status check (draft/disabled agents can run in the Web sandbox).
+func isSandbox(task Run) bool {
+	if len(task.MetadataJSON) == 0 {
+		return false
+	}
+	var meta map[string]any
+	if err := json.Unmarshal(task.MetadataJSON, &meta); err != nil {
+		return false
+	}
+	v, _ := meta["sandbox"].(bool)
+	return v
+}
+
+// decodeInput parses the runs.input JSONB ([]run.Message) into eino
+// schema.Messages. run.Message is the external-API shape (role/content); the
+// worker adapts it to eino's schema.Message.
+func decodeInput(input []byte) ([]*schema.Message, error) {
+	if len(input) == 0 {
+		return nil, errors.New("empty input")
+	}
+	var msgs []run.Message
+	if err := json.Unmarshal(input, &msgs); err != nil {
+		return nil, err
+	}
+	if len(msgs) == 0 {
+		return nil, errors.New("no messages in input")
+	}
+	out := make([]*schema.Message, 0, len(msgs))
+	for _, m := range msgs {
+		out = append(out, &schema.Message{Role: schema.RoleType(m.Role), Content: m.Content})
+	}
+	return out, nil
+}
+
+// errInterrupted marks a HITL-interrupted run (v0.1 treats it as a terminal
+// failure since no resume endpoint exists yet).
+var errInterrupted = errors.New("run interrupted (HITL)")
+
+// strPtr is a small helper for *string fields.
+func strPtr(s string) *string { return &s }
+
+// parseSeq extracts the seq field the converter stamped into the payload, so the
+// run_events flush preserves the per-run order. Returns 0 if absent/malformed
+// (the converter always sets it, so this is defensive).
+func parseSeq(data []byte) int64 {
+	var probe struct {
+		Seq int64 `json:"seq"`
+	}
+	if err := json.Unmarshal(data, &probe); err == nil {
+		return probe.Seq
+	}
+	return 0
+}

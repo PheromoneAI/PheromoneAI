@@ -70,6 +70,9 @@ var envBoundKeys = []string{
 	"redis.write_timeout",
 	"worker.concurrency",
 	"worker.probe_addr",
+	"worker.heartbeat_interval_seconds",
+	"worker.shutdown_timeout_seconds",
+	"worker.fetch_idle_sleep_ms",
 	"logging.level",
 	"logging.format",
 	"logging.output",
@@ -321,8 +324,12 @@ func setDefaults(v *viper.Viper) {
 	setHTTPInstanceDefaults(v, "http.gateway", ":8081")
 
 	// Worker probe server (net/http mux, no Gin). Default :8090 per the
-	// architecture's port allocation table.
+	// architecture's port allocation table. The pool/heartbeat/shutdown tuning
+	// matches the worker-eino spec (add-worker-with-eino).
 	v.SetDefault("worker.probe_addr", ":8090")
+	v.SetDefault("worker.heartbeat_interval_seconds", 5)
+	v.SetDefault("worker.shutdown_timeout_seconds", 30)
+	v.SetDefault("worker.fetch_idle_sleep_ms", 200)
 
 	// PostgreSQL pool defaults (see design.md "连接池默认值"). MaxConns=25 fits
 	// ~4 replicas against a 100-connection PG instance; StatementTimeout=30s

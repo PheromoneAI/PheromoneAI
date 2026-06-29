@@ -39,6 +39,12 @@ type Loader struct {
 	store Store
 	km    *KeyManager
 	cache *lru.Cache[string, cacheEntry]
+	// einoCache holds eino ChatModels built from the same team_models rows.
+	// Separate from cache so the legacy LLMProvider path (admin validation) and
+	// the eino path (worker execution) cannot evict each other; both share the
+	// same TTL. Built lazily so admin/cronjobs binaries that never load eino
+	// models pay nothing.
+	einoCache *lru.Cache[string, einoCacheEntry]
 }
 
 // NewLoader builds a Loader over the given store and key manager. The LRU is
@@ -46,7 +52,7 @@ type Loader struct {
 // and would only indicate a programming bug.
 func NewLoader(store Store, km *KeyManager) *Loader {
 	c, _ := lru.New[string, cacheEntry](providerCacheSize)
-	return &Loader{store: store, km: km, cache: c}
+	return &Loader{store: store, km: km, cache: c, einoCache: newEinoCache()}
 }
 
 // LoadModel resolves teamModelID into a cached LLMProvider. On a cache hit
@@ -62,23 +68,9 @@ func (l *Loader) LoadModel(ctx context.Context, teamModelID string) (LLMProvider
 		l.cache.Remove(teamModelID)
 	}
 
-	// teamID scoping is irrelevant for the worker's by-id lookup; pass empty to
-	// bypass the team filter. The admin store's GetModel scopes by team, so the
-	// loader uses a dedicated unscoped path via GetModelByID.
-	row, err := l.store.GetModelByID(ctx, teamModelID)
+	row, apiKey, err := l.loadRowAndKey(ctx, teamModelID)
 	if err != nil {
-		if errors.Is(err, ErrModelNotFound) {
-			return nil, ErrModelNotFound
-		}
 		return nil, err
-	}
-	if !row.Enabled {
-		return nil, ErrModelDisabled
-	}
-
-	apiKey, err := l.km.DecryptAPIKey(row.APIKeyEncrypted)
-	if err != nil {
-		return nil, ErrDecryptionFailed
 	}
 
 	factory, ok := GetProvider(row.Provider)
@@ -100,6 +92,76 @@ func (l *Loader) LoadModel(ctx context.Context, teamModelID string) (LLMProvider
 
 	l.cache.Add(teamModelID, cacheEntry{provider: provider, bornAt: time.Now()})
 	return provider, nil
+}
+
+// LoadEinoModel resolves teamModelID into a cached eino ChatModel plus the
+// provider name (the worker uses the name as a low-cardinality metrics label).
+// The row read + decryption path is shared with LoadModel; only the factory
+// differs (eino vs legacy). The worker's adk runner calls this per run; a cache
+// hit (within TTL) skips the DB read, decryption, and eino client construction.
+func (l *Loader) LoadEinoModel(ctx context.Context, teamModelID string) (EinoChatModel, string, error) {
+	if e, ok := l.einoCache.Get(teamModelID); ok {
+		if time.Since(e.bornAt) < providerCacheTTL {
+			return e.model, e.provider, nil
+		}
+		l.einoCache.Remove(teamModelID)
+	}
+
+	row, apiKey, err := l.loadRowAndKey(ctx, teamModelID)
+	if err != nil {
+		return nil, "", err
+	}
+
+	factory, ok := GetEinoProvider(row.Provider)
+	if !ok {
+		return nil, "", fmt.Errorf("%w: %s", ErrEinoProviderNotRegistered, row.Provider)
+	}
+
+	cm, err := factory(ctx, ProviderConfig{
+		APIKey:             apiKey,
+		BaseURL:            row.APIBaseURL,
+		ModelName:          row.ModelName,
+		DefaultMaxTokens:   int(row.DefaultMaxTokens),
+		DefaultTemperature: row.DefaultTemperature,
+		DefaultTopP:        row.DefaultTopP,
+	})
+	if err != nil {
+		return nil, "", err
+	}
+
+	l.einoCache.Add(teamModelID, einoCacheEntry{model: cm, provider: row.Provider, bornAt: time.Now()})
+	return cm, row.Provider, nil
+}
+
+// loadRowAndKey is the shared read+decrypt path for LoadModel and LoadEinoModel.
+// It reads the team_models row (unscoped by team — the worker has already
+// resolved agent → model), rejects disabled/missing rows, and decrypts the API
+// key. The plaintext key lives only in the returned value; callers hand it to a
+// factory and let it go out of scope.
+func (l *Loader) loadRowAndKey(ctx context.Context, teamModelID string) (ModelRow, string, error) {
+	row, err := l.store.GetModelByID(ctx, teamModelID)
+	if err != nil {
+		if errors.Is(err, ErrModelNotFound) {
+			return ModelRow{}, "", ErrModelNotFound
+		}
+		return ModelRow{}, "", err
+	}
+	if !row.Enabled {
+		return ModelRow{}, "", ErrModelDisabled
+	}
+
+	apiKey, err := l.km.DecryptAPIKey(row.APIKeyEncrypted)
+	if err != nil {
+		return ModelRow{}, "", ErrDecryptionFailed
+	}
+	return row, apiKey, nil
+}
+
+// InvalidateEino drops the cached eino model for teamModelID so the next
+// LoadEinoModel re-reads and rebuilds. Called alongside Invalidate by the
+// PATCH/DELETE handlers (via Redis Pub/Sub invalidation on the worker).
+func (l *Loader) InvalidateEino(teamModelID string) {
+	l.einoCache.Remove(teamModelID)
 }
 
 // Invalidate drops the cached provider for teamModelID so the next LoadModel

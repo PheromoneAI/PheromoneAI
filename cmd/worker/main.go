@@ -2,12 +2,16 @@
 //
 // worker runs the eino execution engine. It has no business HTTP entry point
 // (only /health, /ready, /metrics on a lightweight mux) and consumes the runs
-// table via Advisory Lock.
+// table via Advisory Lock. A pool of goroutines (semaphore-bounded) each build
+// an eino agent for a claimed run, stream events through the streambridge
+// Publisher, and persist the terminal state + run_events audit. A heartbeat
+// goroutine keeps live runs from looking stale to the reaper cronjob.
 package main
 
 import (
 	"log/slog"
 	"os"
+	"time"
 
 	"github.com/agentmesh/agentmesh/internal/bootstrap"
 	"github.com/agentmesh/agentmesh/internal/config"
@@ -19,6 +23,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/store/pg"
 	"github.com/agentmesh/agentmesh/internal/streambridge"
 	"github.com/agentmesh/agentmesh/internal/worker"
+	"github.com/agentmesh/agentmesh/internal/worker/checkpoint"
 )
 
 func main() {
@@ -31,15 +36,15 @@ func main() {
 	// not in the JWT domain). wantSigner=false.
 	cryptoDeps := bootstrap.OpenCrypto(res.Cfg, false)
 
-	// Register the built-in LLM providers and build the model loader. The
-	// eino runner (add-worker-with-eino) calls LoadModel to resolve each run's
-	// model; registering here makes the factories available before any run is
-	// picked up. The loader decrypts API keys with the shared crypto Cipher.
+	// Register the built-in LLM providers. The legacy registry backs the admin
+	// provider-name validation; the eino registry backs the worker's
+	// LoadEinoModel (real eino ChatModels for adk). The loader decrypts API keys
+	// with the shared crypto Cipher.
 	providers.RegisterAllBuiltinProviders()
+	providers.RegisterAllBuiltinEinoProviders()
 	modelStore := pg.NewTeamModelStore(stores.PG.Pool)
 	keyManager := model.NewKeyManager(cryptoDeps.Cipher)
 	modelLoader := model.NewLoader(modelStore, keyManager)
-	_ = modelLoader // wired into the eino runner by add-worker-with-eino
 
 	ctx, stop := bootstrap.SignalContext()
 	defer stop()
@@ -53,7 +58,6 @@ func main() {
 	objStore := bootstrap.OpenObjectStore(ctx, res.Cfg)
 	pluginStore := pg.NewPluginStore(stores.PG.Pool)
 	pluginLoader := plugin.NewLoader(pluginStore, objStore, cryptoDeps.Cipher)
-	_ = pluginLoader // wired into the eino runner by add-worker-with-eino; exercised by tests now
 	sub := plugin.NewInvalidationSubscriber(pluginLoader, stores.Redis, slog.Default())
 	go func() {
 		if err := sub.Run(ctx); err != nil {
@@ -61,25 +65,88 @@ func main() {
 		}
 	}()
 
-	// StreamBridge Publisher: the Worker emits run events (tokens/thinking/tool)
-	// through it; the eino runner (add-worker-with-eino) calls Publish during a
-	// run. Built here so a bad stream_bridge config fails fast at startup.
+	// StreamBridge: the Worker emits run events (tokens/thinking/tool) through
+	// the Publisher and watches the cancel channel through the Subscriber. Built
+	// here so a bad stream_bridge config fails fast at startup. The Subscriber's
+	// PG-status fallback is nil (the worker is the status writer, not a reader).
 	publisher, err := streambridge.NewPublisher(stores.Redis, publisherOptions(res.Cfg))
 	if err != nil {
 		slog.Error("open streambridge publisher", "error", err)
 		os.Exit(1)
 	}
 	defer func() { _ = publisher.Close() }()
-	_ = publisher // wired into the eino runner by add-worker-with-eino
 
-	// Worker has no business HTTP; only the probe mux on :8090. The eino pool
-	// (add-worker-with-eino) runs alongside this in a later proposal.
+	subscriber, err := streambridge.NewSubscriber(stores.Redis, subscriberOptions(res.Cfg))
+	if err != nil {
+		slog.Error("open streambridge subscriber", "error", err)
+		os.Exit(1)
+	}
+	defer func() { _ = subscriber.Close() }()
+
+	// Probe server: /health /ready /metrics on :8090. Business metrics register
+	// on its private registry before Run so /metrics serves them from the start.
 	deps := health.Deps{PG: stores.PG, Redis: stores.Redis}
 	probe := worker.New(res.Cfg.Worker.ProbeAddr, deps)
+	metrics := worker.NewMetrics(probe.Registry())
+
+	// Execution engine: PG CheckPointStore (adk resume), the worker store
+	// (FetchAndLock/UpdateRunStatus/heartbeat/run_events), and the runner that
+	// builds an eino agent per run. The agent store is the existing pg.AgentStore
+	// (GetAgentByID satisfies worker.AgentStore).
+	cpStore := checkpoint.NewPGStore(stores.PG.Pool)
+	workerStore := pg.NewWorkerStore(stores.PG.Pool)
+	agentStore := pg.NewAgentStore(stores.PG.Pool)
+	runner := worker.NewRunner(
+		agentStore, modelLoader, pluginLoader,
+		publisher, subscriber, cpStore, workerStore,
+		metrics, worker.DefaultRunnerConfig(),
+	)
+
+	workerID := worker.WorkerID()
+	pool := worker.NewPool(worker.PoolConfig{
+		Concurrency:     res.Cfg.Worker.Concurrency,
+		FetchIdleSleep:  time.Duration(res.Cfg.Worker.FetchIdleSleepMs) * time.Millisecond,
+		ShutdownTimeout: time.Duration(res.Cfg.Worker.ShutdownTimeoutSeconds) * time.Second,
+	}, workerID, workerStore, runner)
+
+	heartbeat := worker.NewHeartbeat(worker.HeartbeatConfig{
+		Interval: time.Duration(res.Cfg.Worker.HeartbeatIntervalSeconds) * time.Second,
+	}, workerID, workerStore)
+
+	// Run probe + heartbeat + pool. The probe runs on the main goroutine; the
+	// heartbeat and pool run alongside. On SIGTERM (ctx cancel) the pool drains
+	// in-flight runs (bounded by ShutdownTimeout), then we close the
+	// streambridge + DB/Redis (via deferred Shutdown) and exit 0.
+	go func() {
+		if err := heartbeat.Run(ctx); err != nil {
+			slog.Error("heartbeat exited", "error", err)
+		}
+	}()
+	go func() {
+		if err := pool.Run(ctx); err != nil {
+			slog.Error("pool exited", "error", err)
+			stop() // a fatal pool error tears the worker down so K8s restarts it
+		}
+	}()
 
 	if err := probe.Run(ctx); err != nil {
 		slog.Error("worker probe server exited with error", "error", err)
 		os.Exit(1)
 	}
+	// ctx cancelled (SIGTERM): probe.Run returned after shutdown. The pool's
+	// Run has also returned (ctx done) and drained. Defer chain closes
+	// publisher/subscriber/DB/Redis.
 	slog.Info("worker shut down")
+}
+
+// subscriberOptions maps the config.StreamBridgeConfig to SubscriberOptions. The
+// worker's subscriber only needs cancel-channel + event subscribe; the PG-status
+// fallback is disabled (nil) since the worker writes status, it does not poll
+// it. Reconnect tuning is shared with the publisher.
+func subscriberOptions(cfg *config.Config) streambridge.SubscriberOptions {
+	sb := cfg.StreamBridge
+	return streambridge.SubscriberOptions{
+		Backend:   backendOrDefault(sb.Backend),
+		Reconnect: reconnectOptions(sb),
+	}
 }

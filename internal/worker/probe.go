@@ -61,6 +61,13 @@ func New(addr string, deps health.Deps) *ProbeServer {
 	return ps
 }
 
+// Registry returns the probe server's private Prometheus registry. The worker
+// main registers its business metrics (NewMetrics) here so they appear on
+// /metrics alongside the Go runtime/process collectors.
+func (p *ProbeServer) Registry() *prometheus.Registry {
+	return p.registry
+}
+
 // Run serves probes until ctx is cancelled, then shuts down. A bind failure
 // (port in use) returns immediately — the worker MUST NOT silently fall back to
 // another port, per the spec.
