@@ -135,7 +135,7 @@
 - **THEN** Gateway 立即从 DB 读取结果构造 completed 事件 + 关闭
 - **AND** 不订阅 Pub/Sub（避免无限等待）
 
-### Requirement: 与生产隔离
+### Requirement: 评估运行隔离实现
 
 系统 SHALL 通过 thread_id 前缀 + metadata 标记隔离评估 run，不污染生产记忆与配额。
 
@@ -251,7 +251,7 @@
 - **THEN** 复制 templates.scenario_json → 新 eval_scenarios 行
 - **AND** template_id 记为来源 ID
 
-### Requirement: 分享链接
+### Requirement: 分享链接生成与访问
 
 系统 SHALL 提供分享端点生成 30 天 URL-safe token，可选密码保护，独立路由组不经过 JWT 鉴权。
 
@@ -283,7 +283,7 @@
 - **THEN** 异步 UPDATE access_count + 1, last_accessed_at=NOW()
 - **AND** 不阻塞响应
 
-### Requirement: 评估对比
+### Requirement: 评估对比聚合
 
 系统 SHALL 提供 `POST /api/agents/{name}/eval/compare` 聚合两次评估的差异，返回 suggestion 文字结论。
 

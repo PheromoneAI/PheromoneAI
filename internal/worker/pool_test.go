@@ -92,10 +92,11 @@ func (r *recordingRunner) Execute(ctx context.Context, run Run) error {
 	r.execN.Add(1)
 	r.mu.Lock()
 	r.runs = append(r.runs, run.RunID)
+	gate := r.gate // read under lock; r.gate is written by the test goroutine
 	r.mu.Unlock()
-	if r.gate != nil {
+	if gate != nil {
 		select {
-		case <-r.gate:
+		case <-gate:
 		case <-ctx.Done():
 		}
 	}
@@ -142,9 +143,9 @@ func TestPool_ConcurrencyOneSerializes(t *testing.T) {
 	if runner.execN.Load() != 1 {
 		t.Fatalf("in-flight = %d, want 1", runner.execN.Load())
 	}
-	// Release the first; the second then runs.
+	// Release the first; the second then runs. The gate is a closed channel,
+	// so the second task's Execute reads it (under lock) and returns immediately.
 	close(runner.gate)
-	runner.gate = nil
 	waitFor(t, func() bool { return runner.execN.Load() == 2 }, time.Second)
 	cancel()
 }

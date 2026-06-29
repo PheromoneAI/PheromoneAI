@@ -122,6 +122,21 @@ type Runner struct {
 	// agentBuilder is overridable in tests to skip the real eino agent build
 	// (which needs a live LLM). Production leaves it nil → buildEinoAgent.
 	agentBuilder func(ctx context.Context, ag agent.AgentRow, cm model.EinoChatModel, tools []tool.BaseTool) (adkAgent, error)
+	// evalEngine, when set, takes over a runs row whose metadata_json carries
+	// an eval_run_id (the Worker's dispatch hook in Execute). nil → eval runs
+	// fall through to the default eino runner (back-compat for older binaries).
+	// Declared as a consumer-side interface so tests can mock it without the
+	// concrete *eval.Engine (and to avoid a worker→eval import cycle at the
+	// field type level — the eval package is imported only by eval_executor.go).
+	evalEngine evalEngine
+}
+
+// evalEngine is the Worker-side surface of eval.Engine. The real *eval.Engine
+// satisfies it structurally (Run(ctx, evalRunID) error). Declared here (not
+// imported from eval) so the Runner can hold/mock it without every runner_test
+// pulling in the eval package; eval_executor.go wires the concrete type.
+type evalEngine interface {
+	Run(ctx context.Context, evalRunID string) error
 }
 
 // adkAgent is the eino agent surface the runner drives. It is an alias of
@@ -162,6 +177,20 @@ func NewRunner(
 // A load failure short-circuits to a failed terminal write + PublishEnd(failed).
 func (r *Runner) Execute(ctx context.Context, task Run) error {
 	start := r.now()
+
+	// Eval dispatch: a runs row carrying metadata_json.eval_run_id is an eval
+	// trigger run. Hand it to the eval Engine (which writes eval_runs, NOT the
+	// runs table), then mark the trigger run terminal. The trigger run is NOT
+	// run through the default eino agent (spec: "SHALL NOT 走默认 Agent
+	// runner.Execute"), does NOT PublishEnd (eval progress rides a separate
+	// Pub/Sub channel), and does NOT flush run_events — its only job was to
+	// surface the eval run to a worker.
+	if evalRunID := readEvalRunID(task.MetadataJSON); evalRunID != "" && r.evalEngine != nil {
+		err := r.evalEngine.Run(ctx, evalRunID)
+		r.finalizeEvalTriggerRun(ctx, task, start, err)
+		return nil
+	}
+
 	// Per-run ctx: cancelled by the cancel monitor OR the pool's ctx. The eino
 	// runner observes this ctx and exits on cancel.
 	runCtx, cancel := context.WithCancel(ctx)
@@ -497,6 +526,47 @@ func readAbortAction(metadataJSON []byte) string {
 	return v
 }
 
+// readEvalRunID extracts metadata_json.eval_run_id. A runs row carrying it is an
+// eval trigger run: the Worker hands it to eval.Engine instead of the default
+// eino runner. Empty/malformed/non-string → "" (treated as a normal run).
+func readEvalRunID(metadataJSON []byte) string {
+	if len(metadataJSON) == 0 {
+		return ""
+	}
+	var meta map[string]any
+	if err := json.Unmarshal(metadataJSON, &meta); err != nil {
+		return ""
+	}
+	v, _ := meta["eval_run_id"].(string)
+	return v
+}
+
+// finalizeEvalTriggerRun marks the eval trigger run (the runs-table row that
+// surfaced the eval run to this worker) terminal after eval.Engine.Run returns.
+// It writes status only (WHERE status='running', so a cancel that already moved
+// the row is a 0-row no-op) — it does NOT PublishEnd (eval progress rides the
+// eval:{eval_run_id}:progress channel) and does NOT flush run_events (the
+// trigger run produced no agent events). A nil Engine error → success; an
+// Engine error → failed with the error as the message. Engine.Run returns nil
+// even when the eval run itself was cancelled/failed (it records that in
+// eval_runs), so the trigger run is almost always completed.
+func (r *Runner) finalizeEvalTriggerRun(ctx context.Context, task Run, start time.Time, runErr error) {
+	status := StatusSuccess
+	var errMsg *string
+	if runErr != nil {
+		status = StatusFailed
+		m := runErr.Error()
+		errMsg = &m
+	}
+	_, _ = r.store.UpdateRunStatus(ctx, UpdateRunStatusParams{
+		RunID:        task.RunID,
+		Status:       status,
+		ErrorMessage: errMsg,
+		DurationMs:   r.now().Sub(start).Milliseconds(),
+	})
+	r.metrics.TaskCompleted(string(status), r.now().Sub(start).Milliseconds())
+}
+
 // usage is the token accounting extracted from the final assistant message's
 // ResponseMeta. eino populates ResponseMeta.Usage on the terminal message.
 type usage struct {
@@ -588,6 +658,14 @@ func (r *Runner) SetAgentBuilder(b func(ctx context.Context, ag agent.AgentRow, 
 // holds. nil disables the fallback (the main XREAD channel is the only path);
 // Execute is nil-safe on Register/Unregister.
 func (r *Runner) SetRegistry(reg *CancelRegistry) { r.registry = reg }
+
+// SetEvalEngine wires the eval Engine. A runs row carrying
+// metadata_json.eval_run_id dispatches to it instead of the default eino runner.
+// The cmd main constructs the Engine with the Runner as its StepExecutor (the
+// Runner satisfies eval.StepExecutor via ExecuteStep in eval_executor.go), then
+// injects the Engine back here — the cycle is broken by this setter. nil
+// disables eval dispatch (eval trigger runs fall through to the default runner).
+func (r *Runner) SetEvalEngine(e evalEngine) { r.evalEngine = e }
 
 // SetCallbackConfig wires the async-MCP-callback signer + base URL. The Worker
 // uses these (via mcp_callback.go helpers) to inject a callback URL into

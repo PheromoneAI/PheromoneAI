@@ -42,8 +42,10 @@ func TestHeartbeat_CancelFallbackCancelsInterruptedRuns(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { _ = hb.Run(ctx) }()
-	// Wait for at least one fallback scan to fire.
-	waitFor(t, func() bool { return interrupts.calls() >= 1 }, time.Second)
+	// Wait for the fallback scan to cancel BOTH runs. A single ListInterruptedRunsByWorker
+	// call returns both ids, but the scan may be mid-iteration when observed, so wait
+	// on the actual cancel effect rather than the call count.
+	waitFor(t, func() bool { return ctxA.Err() != nil && ctxB.Err() != nil }, time.Second)
 	cancel()
 
 	if ctxA.Err() == nil {

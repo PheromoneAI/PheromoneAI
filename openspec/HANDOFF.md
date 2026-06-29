@@ -363,23 +363,24 @@ A: OpenSpec archive 自动按 capability 拆分 delta 合入对应主 spec。无
 
 ---
 
+**Phase 8（高级能力）进度 1/3（eval）。** `add-eval-system` 落地评估面板：`internal/eval`（var_expander zip 展开 + `{{var}}` 替换、assertions 12 确定性断言 dispatch table、judge 5 LLM-as-Judge、share 32 字节 base64url token+bcrypt、comparator diff+suggestion+10min 内存缓存、mock_mcp 并发 /reset、metrics 5 指标、progress Pub/Sub 接口、engine 主循环、store 接口+DTO+错误码）+ `internal/eval/handler`（12 端点：场景 CRUD 6 + 模板 3 + 运行启动/列表/详情/cancel/SSE/export/report/share/compare，`/share/eval/:token` 公开独立路由组，`evalErrToHTTP` 把 6 sentinel 映射 httperr）+ `internal/store/pg/eval_store.go` + sqlc 生成（eval_scenarios/templates/runs/share_links）+ `internal/worker`（runner.Execute 分发 hook `metadata.eval_run_id`→`eval.Engine.Run` + `finalizeEvalTriggerRun` 仅 UpdateRunStatus 不 PublishEnd、Runner 实现 `eval.StepExecutor` ExecuteStep 复用 eino agent 构建 drainForEval 收 ToolCalls+usage、redisProgressPublisher `eval:{rid}:progress` Pub/Sub JSON envelope、noopJudgeClient v0.1 stub）+ cmd/admin 装配（evalRunLauncher 写触发 run source=eval metadata.eval_run_id）+ cmd/worker 装配 Engine + config EvalConfig+validateEval。**migration 0012** 补 `eval_runs.error_message`（0006 漏建，spec task 1.3 要求）。**11 个落地偏差**（tasks.md §21 标注）：① eval_runs.status 用 `completed` 非 `success`（0006 CHECK，spec 笔误）；② migration 0012 补 error_message 列（spec 假设"无新 migration"基于"6 表已建"，但 error_message 缺失是 schema gap）；③ handler 落 internal/eval/handler（非 internal/gateway/handler，不存在）；④ eval 进度独立 Pub/Sub（非 streambridge，Publisher 写 run stream 语义不符）；⑤ Engine 直接调 eino 经 StepExecutor（不写子 runs 进队列避 pool 槽位死锁，design 1.2 意图，production_run_ids 留空）；⑥ runner.Execute 分发 hook `evalEngine` 消费侧接口 + SetEvalEngine 注入（同 SetRegistry）；⑦ Judge noop stub（LLMProvider.Chat 是 Phase4 stub 返 ErrNotImplemented，真 judge 留后续）；⑧ runs.source='eval'（0005 CHECK 含）；⑨ StepOutcome 无 Error 字段（用 ExecuteStep 返回 error 避语义重复）；⑩ 修 2 个 pre-existing race/flaky（heartbeat waitFor 改等 ctxB.Err + recordingRunner.gate lock 下读局部变量）；⑪ httperr 不识别 eval sentinel 加 evalErrToHTTP helper。单测全过 + eval store 集成测试（testcontainers PG，6 表 CRUD+jsonb 往返+0012 列验证）+ lint 0（gocyclo<15 拆 dispatch table/executeTestCase/finalizeRun、gosec G115 ClampInt32、nilerr //nolint、noctx NewRequestWithContext、goimports、revive）+ openspec validate --strict 通过 + 已 archive（14 added，3 个冲突标题改名：与生产隔离/分享链接/评估对比 → 评估运行隔离实现/分享链接生成与访问/评估对比聚合）。**注意并行冲突**：eval/a2a/memory 都改 runner.go（分发 hook）+ cmd/worker/main.go，合并手工解。
+
 ## 上次会话遗留
 
-**Phase 8 第 1/3 完成（add-a2a-protocol）；Phase 7 全部完成；Phase 9.1 已 archive + commit。** 已 archive 的 change：
-- `add-a2a-protocol` ✅ — Agent Card + discover_agents + a2a_call + Service Token + external_event 异步回调
+**Phase 8 进度 2/3（a2a + eval 已 archive）；Phase 7 全部完成；Phase 9.1 已 archive + commit。** 已 archive 的 change：
+- `add-a2a-protocol` ✅ — Agent Card + discover_agents + a2a_call + Service Token + external_event 异步回调（Phase 8 一之三）
+- `add-eval-system` ✅ — 评估引擎 + 12 确定性断言 + 5 LLM Judge + SSE 进度 + 分享链接 + 对比（Phase 8 三之三）
 - `add-run-cancel-mechanism` ✅ — cancel 双通道（Stream 主 + 心跳兜底）+ interrupt/rollback 状态机
 - `add-async-mcp-callback` ✅ — ref_token JWT + inject run + 重复回调去重 + wait 同步
 - `add-web-auth-and-team-pages` ✅ — Phase 9 唯一可独立执行的前端 change（仅依赖 Phase 3-4 后端）
 
-下一步 **Phase 8 剩余（高级能力）**：
+下一步 **Phase 8 剩余（高级能力，解锁 Phase 9.2/9.3）**：
 - `add-memory-system` — MemoryMiddleware + Redis Sorted Set 防抖 + LLM 提取 + 三层去重 + RRF 混合检索
-- `add-eval-system` — 评估引擎 + 12 确定性断言 + 5 LLM Judge + SSE 进度 + 分享链接 + 对比
 - `add-rate-limit-quota` — QuotaMiddleware 4 维度 + Token 预占核账 + 软限模式（依赖前三的 metadata，最后做）
 
-memory / eval 可与已完成的 a2a 并行；rate-limit-quota 最后。三个 worktree 都改 internal/worker/runner.go（buildTools/Execute）+ cmd/worker/main.go + 可能 cmd/gateway/main.go，最后合并时手工解冲突（同 Phase 7 双并行模式）。Phase 9.2（add-web-agent-detail-tabs）部分被 Phase 8 阻塞（配额端点 + run 历史 + tool-groups 列表缺失）；9.3（add-web-eval-panel）几乎全被 Phase 8 add-eval-system 阻塞——建议先补 Phase 8 再回 9.2/9.3。剩余未 archive change 全部通过 `openspec validate --all --strict`。
+rate-limit-quota 最后（依赖 a2a/eval/memory 的 metadata 标记）。**eval/a2a 都已合并到 main**（runner.go 分发 hook 共存：a2a 注入 a2a tools + Service Token + maybeA2ACallback；eval 检测 metadata.eval_run_id 分发 Engine——两者改 Execute 不同位置，auto-merge 成功；cmd/worker/main.go 装配块手工合并）。memory worktree 仍待合并（改 runner.go buildTools/MemoryMiddleware + cmd/worker/main.go），合并时手工解。Phase 9.2（add-web-agent-detail-tabs）部分被 Phase 8 阻塞（配额端点 + run 历史 + tool-groups 列表缺失）；9.3（add-web-eval-panel）几乎全被 Phase 8 add-eval-system 阻塞——eval 后端已就绪，9.3 可做。剩余未 archive change 全部通过 `openspec validate --all --strict`。
 
-**已知预先存在的 flaky 测试（非本 change 引入）**：`internal/worker.TestHeartbeat_CancelFallbackCancelsInterruptedRuns`（时序竞态，clean main 也复现）+ `TestPool_ConcurrencyOneSerialize`（race，clean main 也复现）。本 change 未触碰其逻辑，单独运行可过。
-
+**已知预先存在的 flaky 测试**：`internal/worker.TestHeartbeat_CancelFallbackCancelsInterruptedRuns` + `TestPool_ConcurrencyOneSerializes` 曾是时序/race flaky（clean main 复现），**add-eval-system 已修复**（heartbeat waitFor 改等 ctxB.Err、recordingRunner.gate lock 下读局部变量），现 `-race` 稳定通过。
 
 ## Apply 进度
 
@@ -411,6 +412,7 @@ memory / eval 可与已完成的 a2a 并行；rate-limit-quota 最后。三个 w
 | 7 | add-async-mcp-callback | ✅ 已 archive + commit |
 | 9 | add-web-auth-and-team-pages | ✅ 已 archive + commit |
 | 8 | add-a2a-protocol | ✅ 已 archive + commit |
+| 8 | add-eval-system | ✅ 已 archive + commit |
 
 **Phase 3（认证与 RBAC）进度 3/3 ✅ 完成。** `add-rbac-middleware` 落地 Team/Agent 双层 RBAC：`internal/rbac`（`RequireTeamRole`/`RequireAgentRole`/`RequirePlatformAdmin`，决策树 平台Admin短路→Team Owner短路→role∈allowlist；agent name 解析 id vs name / team-scoped vs ambiguous；LRU 1024+30s TTL + `Invalidate{Team,Agent,All}`；403 仅返回错误码不泄露角色），`internal/store/pg` sqlc 生成 RBAC 查询 + `RBACStore`，admin main 实例化并暴露给后续业务 handler。无 migration（用 0002/0004 表）。单测全覆盖矩阵（admin/owner 短路、role 匹配/不匹配、非成员、缺 team_id、name 歧义、缓存命中、invalidate 刷新）+ testcontainers 集成（含端到端中间件矩阵跑真 PG）。lint 0，openspec 41/41。
 
