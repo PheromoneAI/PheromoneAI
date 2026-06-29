@@ -21,6 +21,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/memory"
 	"github.com/agentmesh/agentmesh/internal/model"
 	"github.com/agentmesh/agentmesh/internal/plugin"
+	"github.com/agentmesh/agentmesh/internal/ratelimit"
 	"github.com/agentmesh/agentmesh/internal/streambridge"
 )
 
@@ -136,6 +137,11 @@ type Runner struct {
 	// Both are nil when memory is disabled (no-op). Wired via SetMemoryDeps.
 	memoryRetriever  memory.Retriever
 	memoryMiddleware memory.Middleware
+	// quotaReconciler, when set, corrects the Gateway's token pre-allocation
+	// against the real run usage after a run reaches a terminal state. nil →
+	// no reconciliation (older binary / tests). Declared as a consumer-side
+	// interface so tests can mock it without the concrete *ratelimit.Reconciler.
+	quotaReconciler quotaReconciler
 }
 
 // evalEngine is the Worker-side surface of eval.Engine. The real *eval.Engine
@@ -144,6 +150,13 @@ type Runner struct {
 // pulling in the eval package; eval_executor.go wires the concrete type.
 type evalEngine interface {
 	Run(ctx context.Context, evalRunID string) error
+}
+
+// quotaReconciler is the Worker-side surface of ratelimit.Reconciler. The real
+// *ratelimit.Reconciler satisfies it structurally. Declared here so the Runner
+// can hold/mock it without pulling the ratelimit package into every test.
+type quotaReconciler interface {
+	Reconcile(ctx context.Context, in ratelimit.ReconcileInput)
 }
 
 // adkAgent is the eino agent surface the runner drives. It is an alias of
@@ -448,6 +461,7 @@ func (r *Runner) finishRun(
 	// Flush the run's events to run_events for audit/replay (Stream keeps its
 	// 1h TTL for reconnect; run_events is the long-term record).
 	threadID := task.ThreadID
+	collected = appendQuotaWarnEvent(collected, task.MetadataJSON)
 	if err := r.store.BatchInsertRunEvents(ctx, task.RunID, threadID, collected); err != nil {
 		r.logger.Warn("run_events_flush_failed", "run_id", task.RunID, "error", err)
 	}
@@ -462,6 +476,18 @@ func (r *Runner) finishRun(
 	// Memory enqueue (add-memory-system): on a successful production run, hand
 	// the dialogue to the MemoryMiddleware. Best-effort; see enqueueMemory.
 	r.enqueueMemory(ctx, task, status, output)
+
+	// Token-quota reconciliation: correct the Gateway's pre-allocation against
+	// the real usage (delta on success, full refund on failure). Best-effort;
+	// the Reconciler logs + metric's its own Redis errors and never blocks here.
+	if r.quotaReconciler != nil {
+		r.quotaReconciler.Reconcile(ctx, ratelimit.ReconcileInput{
+			AgentID:      task.AgentID,
+			Status:       string(status),
+			TotalTokens:  int64(u.total),
+			MetadataJSON: task.MetadataJSON,
+		})
+	}
 
 	r.metrics.TaskCompleted(string(status), durationMs)
 }
@@ -705,6 +731,10 @@ func (r *Runner) SetRegistry(reg *CancelRegistry) { r.registry = reg }
 // injects the Engine back here — the cycle is broken by this setter. nil
 // disables eval dispatch (eval trigger runs fall through to the default runner).
 func (r *Runner) SetEvalEngine(e evalEngine) { r.evalEngine = e }
+
+// SetReconciler wires the token-quota reconciler. nil disables reconciliation
+// (the Gateway's pre-allocation is left uncorrected; safe but less accurate).
+func (r *Runner) SetReconciler(rc quotaReconciler) { r.quotaReconciler = rc }
 
 // SetCallbackConfig wires the async-MCP-callback signer + base URL. The Worker
 // uses these (via mcp_callback.go helpers) to inject a callback URL into

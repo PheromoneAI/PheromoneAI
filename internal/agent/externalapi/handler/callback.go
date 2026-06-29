@@ -293,13 +293,13 @@ func (h *Handler) SetCallbackRegistry(reg *prometheus.Registry) {
 
 // RegisterCallback mounts the async-MCP-callback route onto g. The route is NOT
 // behind the Authenticator (external MCP servers hold no AK/SK; the ref_token
-// is the sole credential). The rate-limit middleware slot is intentionally
-// empty (v0.1 passthrough); add-rate-limit-quota (Phase 8) inserts
-// rateLimit.Middleware() here.
-func (h *Handler) RegisterCallback(g *gin.RouterGroup) {
+// is the sole credential). ipMW is the per-IP rate-limit middleware (nil =
+// passthrough, for tests). When non-nil it runs before the handler.
+func (h *Handler) RegisterCallback(g *gin.RouterGroup, ipMW gin.HandlerFunc) {
 	cb := g.Group("/api/v1/callbacks/mcp")
-	// TODO(add-rate-limit-quota): cb.Use(rateLimit.Middleware()) — per-IP /
-	// per-ref_token rate limiting to prevent abuse / probing.
+	if ipMW != nil {
+		cb.Use(ipMW)
+	}
 	cb.POST("/:thread_id/:run_id", h.HandleMCPCallback)
 }
 

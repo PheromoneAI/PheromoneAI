@@ -117,7 +117,7 @@ func newCallbackHandler(s *testStore, cb *testCallbackState) *Handler {
 // Authenticator, matching RegisterCallback).
 func callbackRouterReal(h *Handler) *gin.Engine {
 	r := gin.New()
-	h.RegisterCallback(r.Group(""))
+	h.RegisterCallback(r.Group(""), nil)
 	return r
 }
 

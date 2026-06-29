@@ -77,8 +77,22 @@ type EvalMockMCPServer struct {
 // BaseURL is the gateway's external base URL (no trailing slash) used to build
 // Agent Card url fields + the Worker's a2a_call GatewayClient target.
 type GatewayConfig struct {
-	SSE     GatewaySSEConfig `mapstructure:"sse"`
-	BaseURL string           `mapstructure:"base_url"`
+	SSE       GatewaySSEConfig `mapstructure:"sse"`
+	BaseURL   string           `mapstructure:"base_url"`
+	RateLimit GatewayRateLimit `mapstructure:"ratelimit"`
+}
+
+// GatewayRateLimit tunes the gateway QuotaMiddleware + callback IP limiter
+// (design §13). DefaultInputTokenEstimate is the flat token pre-allocation;
+// QuotaCacheTTLSeconds bounds the agent_quotas cache; CallbackIPRPMLimit is the
+// fixed per-IP limit on the async-MCP-callback route.
+type GatewayRateLimit struct {
+	Enabled                   bool  `mapstructure:"enabled"`
+	DefaultInputTokenEstimate int64 `mapstructure:"default_input_token_estimate"`
+	MinEstimate               int64 `mapstructure:"min_estimate"`
+	MaxEstimate               int64 `mapstructure:"max_estimate"`
+	QuotaCacheTTLSeconds      int   `mapstructure:"quota_cache_ttl_seconds"`
+	CallbackIPRPMLimit        int64 `mapstructure:"callback_ip_rpm_limit"`
 }
 
 // GatewaySSEConfig tunes the gateway SSE forwarding. Durations are integer

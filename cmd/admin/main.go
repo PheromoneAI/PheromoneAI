@@ -28,6 +28,8 @@ import (
 	"github.com/agentmesh/agentmesh/internal/model/providers"
 	pluginbuiltin "github.com/agentmesh/agentmesh/internal/plugin/builtin"
 	pluginhandler "github.com/agentmesh/agentmesh/internal/plugin/handler"
+	"github.com/agentmesh/agentmesh/internal/ratelimit"
+	rlhandler "github.com/agentmesh/agentmesh/internal/ratelimit/handler"
 	"github.com/agentmesh/agentmesh/internal/rbac"
 	"github.com/agentmesh/agentmesh/internal/store/pg"
 	"github.com/agentmesh/agentmesh/internal/streambridge"
@@ -160,6 +162,14 @@ func main() {
 	evalHandler := evalhandler.NewHandler(evalStore, rbacMW, rbacStore, stores.Redis, evalhandler.HandlerConfig{
 		Launcher: &evalRunLauncher{store: runStore},
 	})
+	// Quota management API (add-rate-limit-quota): GET/PUT/DELETE
+	// /api/agents/:name/quota + GET .../usage + GET .../history. The cache is the
+	// admin process's own 30s LRU (cross-process staleness with the gateway is
+	// bounded by the same TTL; PUT/DELETE invalidate this process's cache).
+	quotaStore := pg.NewQuotaStore(stores.PG.Pool)
+	quotaCache := ratelimit.NewQuotaCache(quotaStore)
+	quotaCounter := ratelimit.NewRedisCounter(stores.Redis.Client)
+	quotaHandler := rlhandler.NewHandler(quotaCache, quotaStore, quotaStore, quotaCounter, rbacMW, rbacStore)
 	mount := func(srv *httpserver.Server, g *gin.RouterGroup) {
 		// Register the cancel metrics on the server's registry (owned by the
 		// server, constructed after the handler).
@@ -181,6 +191,7 @@ func main() {
 		credHandler.Register(protected)
 		evalHandler.Register(protected)
 		memoryHandler.Register(protected, rbacMW)
+		quotaHandler.Register(protected)
 		// Sandbox + join mount on the JWT group; sandbox is guarded by
 		// RequireAgentRole(admin,write), join + cancel do their own inline RBAC.
 		sandboxHandler.RegisterSandbox(protected, rbacMW)

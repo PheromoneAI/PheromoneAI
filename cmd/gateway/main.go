@@ -23,6 +23,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/crypto"
 	"github.com/agentmesh/agentmesh/internal/httpserver"
 	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
+	"github.com/agentmesh/agentmesh/internal/ratelimit"
 	"github.com/agentmesh/agentmesh/internal/store/pg"
 	"github.com/agentmesh/agentmesh/internal/streambridge"
 )
@@ -94,6 +95,32 @@ func main() {
 		HeartbeatGap:        time.Duration(res.Cfg.Gateway.SSE.HeartbeatIntervalSeconds) * time.Second,
 	})
 
+	// Rate-limit / quota (add-rate-limit-quota). The QuotaCache wraps the
+	// agent_quotas store with a 30s TTL LRU so the middleware does not hit PG per
+	// request. The RedisCounter is the 4-dimension counter over the shared Redis
+	// pool. quotaMetrics is registered on the server's registry inside the mount
+	// closure (the registry is constructed with the server). When rate-limit is
+	// disabled in config, quotaMW is nil and the routes run passthrough.
+	quotaStore := pg.NewQuotaStore(stores.PG.Pool)
+	quotaCache := ratelimit.NewQuotaCache(quotaStore)
+	quotaCounter := ratelimit.NewRedisCounter(stores.Redis.Client)
+	quotaMetrics := ratelimit.NewPromMetrics(nil)
+	var quotaMW gin.HandlerFunc
+	var callbackIPMW gin.HandlerFunc
+	if res.Cfg.Gateway.RateLimit.Enabled {
+		quotaMW = ratelimit.QuotaMiddleware(ratelimit.MiddlewareDeps{
+			Store:   quotaCache,
+			Counter: quotaCounter,
+			Config: ratelimit.Config{
+				DefaultInputTokenEstimate: res.Cfg.Gateway.RateLimit.DefaultInputTokenEstimate,
+				MinEstimate:               res.Cfg.Gateway.RateLimit.MinEstimate,
+				MaxEstimate:               res.Cfg.Gateway.RateLimit.MaxEstimate,
+			},
+			Metrics: quotaMetrics,
+		})
+		callbackIPMW = ratelimit.CallbackIPMiddleware(quotaCounter, res.Cfg.Gateway.RateLimit.CallbackIPRPMLimit, nil, quotaMetrics)
+	}
+
 	// A2A protocol endpoints (/a2a/* + /.well-known/agent-card.json). The agent
 	// store backs the Agent Card read/write + discover catalog; the run store
 	// backs a2a task create/get + the async-callback caller lookup; the publisher
@@ -138,10 +165,11 @@ func main() {
 		// registry is owned by the server, constructed after the handler).
 		externalAPIHandler.SetCancelRegistry(srv.Registry())
 		externalAPIHandler.SetCallbackRegistry(srv.Registry())
-		externalAPIHandler.Register(g, authenticator.AuthMiddleware())
+		quotaMetrics.Register(srv.Registry())
+		externalAPIHandler.Register(g, authenticator.AuthMiddleware(), quotaMW)
 		// The callback route is NOT behind the Authenticator (external MCP
 		// servers hold no AK/SK); ref_token verification is the sole credential.
-		externalAPIHandler.RegisterCallback(g)
+		externalAPIHandler.RegisterCallback(g, callbackIPMW)
 		// A2A: wire the metrics on the server's registry, then mount the routes.
 		a2aHandler.SetMetrics(srv.Registry())
 		a2aHandler.Register(g, a2aAuth)
