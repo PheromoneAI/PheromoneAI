@@ -382,5 +382,6 @@ A: OpenSpec archive 自动按 capability 拆分 delta 合入对应主 spec。无
 | 2 | add-schema-runs-and-runtime | ✅ 已 archive + commit |
 | 2 | add-schema-eval-and-config | ✅ 已 archive + commit |
 | 3 | add-crypto-and-jwt-utilities | ✅ 已 archive + commit |
+| 3 | add-oidc-github-login | ✅ 已 archive + commit |
 
-**Phase 3（认证与 RBAC）进度 1/3。** `add-crypto-and-jwt-utilities` 落地加密与 JWT 工具层：`internal/crypto`（AES-256-GCM `Cipher` / HS256 `Signer` / HMAC 签名验签 / bcrypt / CSPRNG + base62 随机），`internal/config` 新增 `CryptoConfig` + 扩展 `JWTConfig`（issuer/audience/access_ttl），Validate 按 component 强制密钥存在性（admin/gateway 需 JWT+加密、worker 仅加密、cronjobs 都不要）+ 生产禁占位符；`internal/bootstrap.OpenCrypto` 启动期实例化（fail-fast exit 2）。纯工具包无 handler 无 migration。单测覆盖率 crypto 90.4% / config 91.6%，golangci-lint 0 issues，openspec 全量 43/43。下一步：`add-oidc-github-login`（迁移从 0008 起）。
+**Phase 3（认证与 RBAC）进度 2/3。** `add-oidc-github-login` 落地 GitHub OAuth2 登录全链路：`internal/auth`（`GitHubProvider` oauth2 + /user 端点 / `Binder` 含 Admin 首次绑定 guard / `Handler` start·callback·me·logout + state cookie CSRF / `UserRepository` 接口），`internal/store/pg` sqlc 生成用户查询 + `UserStore`（pgtype→domain 转换 + `IsPlatformAdmin`），`internal/httpserver/middleware.NewJWT`（Bearer HS256 验证 + is_platform_admin 60s 缓存 fail-closed），`internal/config.AuthConfig`/`OIDCConfig` + admin 强制 OIDC 校验。admin main 装配 MountFunc（公开 auth 路由 + JWT 保护 /me）。无 migration（用 0002 表）。spec delta 中"JWT 鉴权中间件"为 MODIFIED（主 spec 已有粗版，本 change 细化为含 cache + 错误码）。单测 + testcontainers 集成全绿，lint 0，openspec 42/42。下一步：`add-rbac-middleware`（Team/Agent 双层 RBAC + LRU 缓存）。
