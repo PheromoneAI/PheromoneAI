@@ -39,3 +39,10 @@ web/node_modules/
 web/dist/
 web/.umi/
 web/.umi-production/
+.codemap/
+.codemaker/codemap/
+.codemaker/codeindex/
+.mcp.json
+.claude/skills/codemap-*/
+.claude/skills/code-index-*/
+.claude/settings.local.json
