@@ -22,6 +22,8 @@ type memRunState struct {
 	events      []StreamEvent // append-only; index == entry id
 	subscribers []chan StreamEvent
 	cancelSubs  []chan struct{}
+	statusSubs  []chan string // a2a_call synchronous waiters (PublishStatus fires these)
+	lastStatus  string
 	mu          sync.Mutex
 }
 
@@ -101,6 +103,55 @@ func (b *MemoryBackend) PublishCancel(_ context.Context, runID string) error {
 		close(ch)
 	}
 	return nil
+}
+
+// PublishStatus records the terminal status and fires each status subscriber
+// (an a2a_call synchronous waiter) once. Mirrors the Redis backend's
+// run:{runID}:status Pub/Sub channel.
+func (b *MemoryBackend) PublishStatus(_ context.Context, runID, status string) error {
+	rs := b.getRun(runID)
+	rs.mu.Lock()
+	rs.lastStatus = status
+	subs := rs.statusSubs
+	rs.statusSubs = nil
+	rs.mu.Unlock()
+	for _, ch := range subs {
+		select {
+		case ch <- status:
+		default:
+		}
+	}
+	return nil
+}
+
+// SubscribeStatus registers a one-shot status channel for a2a_call synchronous
+// waits. PublishStatus (or ctx cancel) fires it once with the terminal status.
+// If the run already reached a terminal status, the channel receives it
+// immediately (the "poll before subscribe" guard, in-process).
+func (b *MemoryBackend) SubscribeStatus(ctx context.Context, runID string) (<-chan string, error) {
+	rs := b.getRun(runID)
+	ch := make(chan string, 1)
+	rs.mu.Lock()
+	if rs.lastStatus != "" {
+		ch <- rs.lastStatus
+		rs.mu.Unlock()
+		return ch, nil
+	}
+	rs.statusSubs = append(rs.statusSubs, ch)
+	rs.mu.Unlock()
+	go func() {
+		<-ctx.Done()
+		rs.mu.Lock()
+		for i, s := range rs.statusSubs {
+			if s == ch {
+				rs.statusSubs = append(rs.statusSubs[:i], rs.statusSubs[i+1:]...)
+				close(ch)
+				break
+			}
+		}
+		rs.mu.Unlock()
+	}()
+	return ch, nil
 }
 
 // Subscribe replays events after lastEventID, registers for live events, and

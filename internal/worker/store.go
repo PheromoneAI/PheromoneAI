@@ -40,6 +40,11 @@ type Run struct {
 	MetadataJSON []byte
 	Priority     int32
 	CreatedAt    time.Time
+	// A2A caller binding (nullable runs columns; nil when not an A2A run).
+	CallerAgentID *string
+	CallerRunID   *string
+	A2ASessionID  *string
+	A2AWaitMode   *bool
 }
 
 // TerminalStatus is the run status UpdateRunStatus writes. The runner passes

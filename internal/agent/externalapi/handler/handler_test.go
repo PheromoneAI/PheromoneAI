@@ -168,7 +168,8 @@ func (p *fakePublisher) PublishCancel(_ context.Context, runID string) error {
 	p.cancels = append(p.cancels, runID)
 	return p.pubErr
 }
-func (p *fakePublisher) Close() error { return nil }
+func (p *fakePublisher) PublishStatus(_ context.Context, _, _ string) error { return nil }
+func (p *fakePublisher) Close() error                                       { return nil }
 
 func (p *fakePublisher) cancelCount() int {
 	p.mu.Lock()

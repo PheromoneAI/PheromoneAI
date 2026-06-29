@@ -45,8 +45,11 @@ type Config struct {
 // GatewayConfig holds gateway-specific tuning. SSE drives the heartbeat cadence
 // and the wait-endpoint ceiling; CORS for the external API reuses
 // http.gateway.cors (the per-instance allowlist) rather than a duplicate here.
+// BaseURL is the gateway's external base URL (no trailing slash) used to build
+// Agent Card url fields + the Worker's a2a_call GatewayClient target.
 type GatewayConfig struct {
-	SSE GatewaySSEConfig `mapstructure:"sse"`
+	SSE     GatewaySSEConfig `mapstructure:"sse"`
+	BaseURL string           `mapstructure:"base_url"`
 }
 
 // GatewaySSEConfig tunes the gateway SSE forwarding. Durations are integer

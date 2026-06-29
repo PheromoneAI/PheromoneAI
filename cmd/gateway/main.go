@@ -12,6 +12,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/agentmesh/agentmesh/internal/a2a"
+	a2ahandler "github.com/agentmesh/agentmesh/internal/a2a/handler"
 	"github.com/agentmesh/agentmesh/internal/agent/callback"
 	"github.com/agentmesh/agentmesh/internal/agent/credentials"
 	"github.com/agentmesh/agentmesh/internal/agent/externalapi/handler"
@@ -20,6 +22,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/config"
 	"github.com/agentmesh/agentmesh/internal/crypto"
 	"github.com/agentmesh/agentmesh/internal/httpserver"
+	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
 	"github.com/agentmesh/agentmesh/internal/store/pg"
 	"github.com/agentmesh/agentmesh/internal/streambridge"
 )
@@ -91,6 +94,41 @@ func main() {
 		HeartbeatGap:        time.Duration(res.Cfg.Gateway.SSE.HeartbeatIntervalSeconds) * time.Second,
 	})
 
+	// A2A protocol endpoints (/a2a/* + /.well-known/agent-card.json). The agent
+	// store backs the Agent Card read/write + discover catalog; the run store
+	// backs a2a task create/get + the async-callback caller lookup; the publisher
+	// carries the cancel signal. The A2AAuth middleware accepts a Service Token
+	// (X-Service-Token, internal agent-to-agent), an external Bearer/HMAC
+	// credential, or a user JWT (direct user call).
+	agentStore := pg.NewAgentStore(stores.PG.Pool)
+	rbacStore := pg.NewRBACStore(stores.PG.Pool)
+	userStore := pg.NewUserStore(stores.PG.Pool)
+	serviceTokenSigner, err := a2a.NewServiceTokenSigner(crypto.SignerConfig{
+		Secret:   []byte(res.Cfg.JWT.Secret),
+		Issuer:   res.Cfg.JWT.Issuer,
+		Audience: res.Cfg.JWT.Audience,
+	})
+	if err != nil {
+		slog.Error("open a2a service token signer", "error", err)
+		os.Exit(1)
+	}
+	a2aHandler := a2ahandler.NewHandler(a2ahandler.HandlerConfig{
+		CardStore:     agentStore,
+		DiscoverStore: agentStore,
+		RunStore:      runStore,
+		CancelStore:   runStore,
+		Publisher:     publisher,
+		RBACStore:     rbacStore,
+		Creator:       run.NewCreator(runStore),
+		Metrics:       a2a.NoopMetrics(), // wired on the server's registry in mount
+		GatewayBase:   res.Cfg.Gateway.BaseURL,
+	})
+	a2aAuth := a2ahandler.A2AAuth(a2ahandler.AuthDeps{
+		ServiceToken: serviceTokenSigner,
+		JWT:          middleware.NewJWT(cryptoDeps.Signer, userStore),
+		External:     authenticator,
+	})
+
 	ctx, stop := bootstrap.SignalContext()
 	defer stop()
 
@@ -104,6 +142,9 @@ func main() {
 		// The callback route is NOT behind the Authenticator (external MCP
 		// servers hold no AK/SK); ref_token verification is the sole credential.
 		externalAPIHandler.RegisterCallback(g)
+		// A2A: wire the metrics on the server's registry, then mount the routes.
+		a2aHandler.SetMetrics(srv.Registry())
+		a2aHandler.Register(g, a2aAuth)
 	}
 	srv := httpserver.New(httpserver.Gateway, res.Cfg.HTTP.Gateway, res.Cfg.App.Env, deps, mount)
 

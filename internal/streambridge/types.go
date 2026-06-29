@@ -33,11 +33,15 @@ type StreamEvent struct {
 // Publish batches a normal event (token/thinking/tool_call/...) through the 20ms
 // window. PublishEnd flushes immediately and marks the run ended. PublishCancel
 // XADDs the cancel signal to run:{runID}:cancel (control-plane only, never the
-// event stream). Close drains buffers and releases Redis resources.
+// event stream). PublishStatus PUBLISHes the terminal status to
+// run:{runID}:status so an a2a_call synchronous waiter (SUBSCRIBEd to that
+// channel) wakes the moment the run ends. Close drains buffers and releases
+// Redis resources.
 type Publisher interface {
 	Publish(ctx context.Context, runID, eventType string, data []byte) error
 	PublishEnd(ctx context.Context, runID string, endData []byte) error
 	PublishCancel(ctx context.Context, runID string) error
+	PublishStatus(ctx context.Context, runID, status string) error
 	Close() error
 }
 
@@ -98,3 +102,8 @@ func streamKey(runID string) string     { return "run:" + runID + ":stream" }
 func notifyChannel(runID string) string { return "run:" + runID + ":notify" }
 func cancelChannel(runID string) string { return "run:" + runID + ":cancel" }
 func statusKey(runID string) string     { return "run:" + runID + ":status" }
+
+// statusChannel is the Pub/Sub channel an a2a_call synchronous waiter SUBSCRIBEs
+// to. The Worker PUBLISHes the terminal status here in PublishStatus (distinct
+// from statusKey, which is a SET key for late-read completion detection).
+func statusChannel(runID string) string { return "run:" + runID + ":status" }

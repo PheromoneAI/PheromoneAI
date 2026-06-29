@@ -58,6 +58,13 @@ func (h *Handler) publishAgent(c *gin.Context) {
 			resp.DefaultBearerToken = bearer
 			resp.DisplayOnce = true
 		}
+		// Rebuild the A2A Agent Card now that the agent is published (the card
+		// is the .well-known payload + the discover_agents catalog source).
+		// Best-effort: a failure is WARN'd inside RebuildCard and does not roll
+		// back the publish (spec: 失败不阻塞).
+		if h.cardRebuild != nil {
+			h.cardRebuild.RebuildCard(c.Request.Context(), row.AgentID)
+		}
 		return resp, nil
 	})
 }

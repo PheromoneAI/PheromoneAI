@@ -49,6 +49,18 @@ type ToolGroupLister interface {
 	ListGroupNames() []string
 }
 
+// CardRebuilder rebuilds + persists an Agent's A2A Agent Card. Defined here
+// (the consumer) so this package does not import internal/a2a; a thin adapter
+// wraps a2a.MaybeRebuildAgentCard + CardEndpointStore.UpdateAgentCard in
+// cmd/admin. nil → no card rebuild (admin pre-A2A, or tests).
+type CardRebuilder interface {
+	// RebuildCard rebuilds the card for agentID and persists it. It must NOT
+	// block the caller on failure (spec: 失败不阻塞主流程) — log a WARN and
+	// keep the old card. The handler calls it after publish / PATCH of card-
+	// bearing fields / PUT skills.
+	RebuildCard(ctx context.Context, agentID string)
+}
+
 // Handler serves all /api/agents and /api/teams/:tid/agents routes. rbac guards
 // the sub-groups (shared cache); rbacStore resolves agent name→id (the rbac
 // middleware resolves internally and does not expose agent_id). invalidator is
@@ -63,6 +75,7 @@ type Handler struct {
 	groups      ToolGroupLister
 	rdb         *redisstore.Client
 	creds       agent.CredentialsHook
+	cardRebuild CardRebuilder          // nil → no A2A card rebuild (admin pre-A2A / tests)
 	idGen       func() (string, error) // overridable in tests
 	logger      *slog.Logger
 }
@@ -75,6 +88,9 @@ type HandlerConfig struct {
 	// Groups validates PATCH tool_groups; nil skips the check (admin wires the
 	// real lister; tests may omit it).
 	Groups ToolGroupLister
+	// CardRebuilder rebuilds + persists the A2A Agent Card after publish / PATCH
+	// of card-bearing fields. nil → no rebuild.
+	CardRebuilder CardRebuilder
 	// Logger defaults to slog.Default().
 	Logger *slog.Logger
 }
@@ -84,12 +100,13 @@ type HandlerConfig struct {
 // plugin loader (nil on admin is fine — admin has no loader, worker owns it,
 // and the PATCH tool_groups path still publishes cross-process invalidation);
 // rdb publishes cross-process invalidation; creds is the first-publish hook
-// (nil → NoopCredentialsHook).
+// (nil → NoopCredentialsHook); cfg.CardRebuilder rebuilds the A2A card (nil →
+// no rebuild).
 func NewHandler(store agent.Store, r *rbac.RBAC, rbacStore rbac.Store, invalidator Invalidator, rdb *redisstore.Client, creds agent.CredentialsHook, cfg HandlerConfig) *Handler {
 	h := &Handler{
 		store: store, rbac: r, rbacStore: rbacStore,
 		invalidator: invalidator, groups: cfg.Groups, rdb: rdb,
-		creds: creds, idGen: cfg.IDGen, logger: cfg.Logger,
+		creds: creds, cardRebuild: cfg.CardRebuilder, idGen: cfg.IDGen, logger: cfg.Logger,
 	}
 	if h.idGen == nil {
 		h.idGen = defaultAgentIDGen

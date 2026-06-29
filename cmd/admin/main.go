@@ -104,7 +104,7 @@ func main() {
 	// registry; capability invalidation is published to the worker via Redis.
 	// The real credentials.Hook is wired so first publish mints AK/SK + default
 	// bearer inside the publish transaction.
-	agentHandler := newAgentHandler(stores.PG.Pool, rbacMW, rbacStore, stores.Redis, cryptoDeps.Cipher)
+	agentHandler := newAgentHandler(stores.PG.Pool, rbacMW, rbacStore, stores.Redis, cryptoDeps.Cipher, res.Cfg.Gateway.BaseURL)
 
 	// Credential management subdomain: Bearer Token CRUD + AK/SK view/reveal/
 	// reset + /api/auth/verification-token second factor. Routes mount on the
