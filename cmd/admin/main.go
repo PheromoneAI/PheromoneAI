@@ -34,6 +34,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/store/pg"
 	"github.com/agentmesh/agentmesh/internal/streambridge"
 	teamhandler "github.com/agentmesh/agentmesh/internal/team/handler"
+	"github.com/agentmesh/agentmesh/internal/upload"
 )
 
 func main() {
@@ -111,6 +112,13 @@ func main() {
 	objStore := bootstrap.OpenObjectStore(ctx, res.Cfg)
 	pluginStore := pg.NewPluginStore(stores.PG.Pool)
 	pluginHandler := pluginhandler.NewHandler(pluginStore, rbacMW, rbacStore, objStore, cryptoDeps.Cipher, nil, stores.Redis, pluginhandler.HandlerConfig{})
+
+	// Avatar upload subdomain (add-avatar-uploads): POST /api/uploads (JWT)
+	// writes to an isolated uploads bucket; GET /api/uploads/:key is public so
+	// login/share pages render avatars without a session. The handler depends
+	// on the ObjectStore interface (not the concrete MinIOStore) so it stays
+	// testable without a real S3.
+	uploadHandler := upload.NewHandler(objStore, res.Cfg.ObjectStore.UploadsBucket, upload.HandlerConfig{})
 
 	// Agent subdomain: CRUD + lifecycle + duplicate + import/export. The team
 	// list shell (GET /api/teams/:tid/agents) is owned here and replaces the
@@ -195,6 +203,10 @@ func main() {
 		// here and guard their sub-groups with rbacMW.
 		protected := g.Group("")
 		protected.Use(jwtMW)
+		// Avatar uploads: POST is JWT-protected, GET is public (login/share
+		// pages render avatars without a session). Both mount on admin so they
+		// share the ObjectStore wired above.
+		uploadHandler.Register(protected, g)
 		authHandler.MeRoute(protected)
 		teamHandler.Register(protected)
 		modelHandler.Register(protected)
