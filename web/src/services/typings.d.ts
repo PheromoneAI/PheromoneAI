@@ -460,6 +460,259 @@ declare namespace API {
     total: number;
   };
 
+  // --- Eval（评估面板，add-web-eval-panel）---------------------------------
+  // 后端契约：internal/eval/store.go（DTO）+ internal/eval/handler（端点）。
+  // 注意：eval_runs.status 用 completed 非 success（0006 CHECK，spec 笔误）。
+
+  /** 断言类型（12 确定性 + 5 LLM-judge，共 17 种） */
+  type AssertionType =
+    | 'tool_called'
+    | 'tool_not_called'
+    | 'tool_sequence'
+    | 'tool_call_count'
+    | 'tool_arg_match'
+    | 'text_contains'
+    | 'text_not_contains'
+    | 'text_regex'
+    | 'is_json'
+    | 'latency_max'
+    | 'token_max'
+    | 'cost_max'
+    | 'llm_judge'
+    | 'similarity'
+    | 'factuality'
+    | 'soul_compliance'
+    | 'refusal_check';
+
+  /** 断言定义（eval.Assertion） */
+  type Assertion = {
+    type: AssertionType;
+    config?: Record<string, unknown>;
+  };
+
+  /** 断言结果（eval.AssertionResult） */
+  type AssertionResult = {
+    type: string;
+    status: 'pass' | 'fail' | 'error';
+    expected?: string;
+    actual?: string;
+    message?: string;
+    score?: number;
+  };
+
+  /** 工具调用事件（eval.ToolCallEvent） */
+  type ToolCallEvent = {
+    name: string;
+    args?: Record<string, unknown>;
+    index: number;
+  };
+
+  /** 场景步骤定义（eval.StepDef） */
+  type StepDef = {
+    order: number;
+    description: string;
+    user_message: string;
+    assertions: Assertion[];
+  };
+
+  /** eval 状态（eval_runs.status，completed 非 success） */
+  type EvalRunStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+
+  /** 单步结果状态（eval_step_results.status） */
+  type EvalStepStatus = 'pending' | 'running' | 'passed' | 'failed' | 'error';
+
+  /** 场景 DTO（eval.ScenarioDTO） */
+  type EvalScenario = {
+    scenario_id: string;
+    agent_id: string;
+    name: string;
+    description: string;
+    template_id?: string;
+    eval_config: Record<string, unknown>;
+    var_sets: Record<string, unknown>[];
+    steps: StepDef[];
+    created_by: string;
+    created_at: string;
+    updated_at: string;
+  };
+
+  /** 模板 DTO（eval.TemplateDTO） */
+  type EvalTemplate = {
+    template_id: string;
+    name: string;
+    description: string;
+    category: string;
+    source: string;
+    created_by?: string;
+    scenario_json: Record<string, unknown>;
+    usage_count: number;
+  };
+
+  /** eval 运行 DTO（eval.EvalRunDTO） */
+  type EvalRun = {
+    eval_run_id: string;
+    scenario_id: string;
+    agent_id: string;
+    snapshot_config: Record<string, unknown>;
+    status: EvalRunStatus;
+    total_test_cases: number;
+    passed_test_cases: number;
+    failed_test_cases: number;
+    error_test_cases: number;
+    total_steps: number;
+    passed_steps: number;
+    failed_steps: number;
+    total_tokens: number;
+    total_duration_ms: number;
+    avg_latency_ms: number;
+    started_at?: string;
+    completed_at?: string;
+    created_by: string;
+    created_at: string;
+    error_message?: string;
+  };
+
+  /** 单 test_case 结果（eval.RunResultDTO） */
+  type EvalRunResult = {
+    result_id: string;
+    eval_run_id: string;
+    test_index: number;
+    input_vars: Record<string, unknown>;
+    status: EvalStepStatus;
+    total_steps: number;
+    passed_steps: number;
+    failed_steps: number;
+    total_tokens: number;
+    duration_ms: number;
+    thread_id?: string;
+  };
+
+  /** 单步结果（eval.StepResultDTO） */
+  type EvalStepResult = {
+    step_result_id: string;
+    result_id: string;
+    step_order: number;
+    step_description: string;
+    user_message: string;
+    tool_calls: ToolCallEvent[];
+    ai_output: string;
+    input_tokens: number;
+    output_tokens: number;
+    total_tokens: number;
+    latency_ms: number;
+    llm_judge_scores: Record<string, number>;
+    assertion_results: AssertionResult[];
+    status: EvalStepStatus;
+    error_message?: string;
+  };
+
+  /** GET /runs/:rid 响应（resultWithSteps：result 内嵌 steps） */
+  type EvalRunDetail = {
+    run: EvalRun;
+    results: (EvalRunResult & { steps: EvalStepResult[] })[];
+  };
+
+  /** GET /runs 列表响应 */
+  type EvalRunListResponse = {
+    items: EvalRun[];
+    total: number;
+    page: number;
+    page_size: number;
+  };
+
+  /** 场景列表响应（gin.H{items}） */
+  type EvalScenarioListResponse = {
+    items: EvalScenario[];
+  };
+
+  /** 模板列表响应（gin.H{items}） */
+  type EvalTemplateListResponse = {
+    items: EvalTemplate[];
+  };
+
+  /** 场景创建/更新请求体（scenarioRequest） */
+  type EvalScenarioRequest = {
+    name: string;
+    description?: string;
+    var_sets?: Record<string, unknown>[];
+    steps: StepDef[];
+    eval_config?: Record<string, unknown>;
+  };
+
+  /** POST /scenarios/:sid/runs 响应 */
+  type EvalRunStartResponse = {
+    eval_run_id: string;
+  };
+
+  /** POST /runs/:rid/share 响应 */
+  type EvalShareCreateResponse = {
+    share_token: string;
+    share_url: string;
+    expires_at: string;
+  };
+
+  /** 分享链接 DTO（eval.ShareLinkDTO，公开端点返回 run+results+steps） */
+  type EvalShareReport = {
+    run: EvalRun;
+    results: EvalRunResult[];
+    steps: EvalStepResult[];
+  };
+
+  /** 对比摘要（eval.RunSummary） */
+  type EvalRunSummary = {
+    pass_rate: number;
+    total_tokens: number;
+    duration_ms: number;
+    tool_accuracy: number;
+    judge_score_avg: number;
+  };
+
+  /** 对比差异（eval.SummaryDiff，B - A） */
+  type EvalSummaryDiff = {
+    pass_rate_diff: number;
+    total_tokens_diff: number;
+    duration_ms_diff: number;
+    tool_accuracy_diff: number;
+    judge_score_avg_diff: number;
+  };
+
+  /** 对比建议（eval.Suggestion*） */
+  type EvalSuggestion =
+    | 'recommended_to_switch'
+    | 'neutral'
+    | 'not_recommended';
+
+  /** 单 test_case 对齐（eval.TestCaseDiff） */
+  type EvalTestCaseDiff = {
+    test_index: number;
+    status_a: string;
+    status_b: string;
+    tokens_a: number;
+    tokens_b: number;
+  };
+
+  /** 对比结果（eval.Comparison） */
+  type EvalComparison = {
+    comparison_id: string;
+    summary: EvalSummaryDiff;
+    suggestion: EvalSuggestion;
+    test_cases_diff: EvalTestCaseDiff[];
+  };
+
+  /** eval 进度 SSE 事件（eval.Progress* 类型） */
+  type EvalProgressEvent = {
+    event:
+      | 'started'
+      | 'test_case_started'
+      | 'step_started'
+      | 'step_completed'
+      | 'test_case_completed'
+      | 'completed'
+      | 'error';
+    data: Record<string, unknown>;
+  };
+
+
   // --- 通用 ----------------------------------------------------------------
 
   /** SSE run 事件（沙盒 / 外部执行流） */

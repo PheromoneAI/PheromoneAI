@@ -50,8 +50,8 @@ describe('useSSE named events', () => {
     expect(result.current.events).toHaveLength(5);
     expect(result.current.events[0]).toEqual({ event: 'pending', data: { run_id: 'run-1' }, id: undefined });
     expect(result.current.events[1]).toEqual({ event: 'token', data: { content: 'hel' }, id: undefined });
-    expect(result.current.events[4].event).toBe('end');
-    expect((result.current.events[4].data as { total_tokens: number }).total_tokens).toBe(5);
+    expect(result.current.events[4]!.event).toBe('end');
+    expect((result.current.events[4]!.data as { total_tokens: number }).total_tokens).toBe(5);
   });
 
   it('未订阅的具名事件被忽略（不累积）', () => {
@@ -65,7 +65,7 @@ describe('useSSE named events', () => {
       es.emitNamed('token', JSON.stringify({ content: 'a' }));
     });
     expect(result.current.events).toHaveLength(1);
-    expect(result.current.events[0].event).toBe('token');
+    expect(result.current.events[0]!.event).toBe('token');
   });
 
   it('无 events 参数时走默认 onmessage（向后兼容）', () => {

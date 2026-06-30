@@ -1,25 +1,30 @@
-import { Button, Empty, Card } from 'antd';
+import { useEffect } from 'react';
 import { history } from '@umijs/max';
-import { t } from '@/locales/zh-CN';
+import { Spin } from 'antd';
 
 interface EvalTabProps {
   name: string;
 }
 
 /**
- * 评估 Tab 占位壳。
+ * Agent 详情「评估」Tab。
  *
- * 真实评估 UI 由 add-web-eval-panel 接管（替换此 Empty）。
- * 「打开评估面板」按钮跳 /agents/:name/eval/scenarios（9.3 落地后生效）。
+ * add-web-eval-panel：把 add-web-agent-detail-tabs 的占位替换为 redirect。
+ * 评估面板是一组独立页面（/agents/:name/eval/scenarios 等），不在 Tab 内嵌
+ * 多级路由；进入 Tab 时直接 replace 到场景列表，URL 干净。
+ *
+ * 由 add-web-agent-detail-tabs 在 Agent 详情 ProTabs 中以 <EvalTab name={...} />
+ * 挂载，故通过 prop 接收 agent name（兼容调用方）。
  */
 export default function EvalTab({ name }: EvalTabProps) {
+  useEffect(() => {
+    // replace 不留 /eval 这一层历史栈（spec scenario）
+    history.replace(`/agents/${name}/eval/scenarios`);
+  }, [name]);
+
   return (
-    <Card>
-      <Empty description={t.agentDetail.evalPlaceholder}>
-        <Button type="primary" onClick={() => history.push(`/agents/${name}/eval/scenarios`)}>
-          {t.agentDetail.openEvalPanel}
-        </Button>
-      </Empty>
-    </Card>
+    <div style={{ textAlign: 'center', padding: 48 }}>
+      <Spin />
+    </div>
   );
 }

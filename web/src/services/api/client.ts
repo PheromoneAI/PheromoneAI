@@ -19,11 +19,11 @@ export const api = {
   post<T>(url: string, data?: unknown): Promise<T> {
     return request<T>(url, { method: 'POST', data });
   },
-  patch<T>(url: string, data?: unknown): Promise<T> {
-    return request<T>(url, { method: 'PATCH', data });
-  },
   put<T>(url: string, data?: unknown): Promise<T> {
     return request<T>(url, { method: 'PUT', data });
+  },
+  patch<T>(url: string, data?: unknown): Promise<T> {
+    return request<T>(url, { method: 'PATCH', data });
   },
   delete<T>(url: string): Promise<T> {
     return request<T>(url, { method: 'DELETE' });
