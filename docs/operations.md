@@ -603,3 +603,60 @@ cancel 采用双通道（Redis Stream 主 + 心跳兜底），健康度靠以下
 | 事件不到 SSE 客户端 | 查 Redis Stream `XLEN run:{id}:stream`；`run:{id}:status` 是否 "ended"；Gateway Subscriber 重连日志 |
 | cancel 不生效 | 查 `run:{id}:cancel` Stream（`XLEN run:{id}:cancel`，应有 1 条 `action=interrupt`）；Worker watchCancel XREAD 日志 `cancel_received`；兜底通道查 `cancel_via_heartbeat_total` 是否在涨（涨说明主通道漏了）；run 是否已 `interrupted` 但 Worker 未消费（Worker 崩溃 → cronjob 重置） |
 | Worker 退出码非 0 | `pg.Open`/`streambridge.NewPublisher` 启动校验失败 → exit 1；pool 致命错误 → stop() 触发 shutdown |
+
+## CronJobs（定时清理任务）
+
+agentmesh 的 7 个定时维护任务由独立 `cronjobs` binary 执行，K8s CronJob 调度（`-task=<name>` 单任务），PG Advisory Lock 保证多副本至多一个执行。任务跑完 push 指标到 Pushgateway（短任务，Prometheus 抓取窗口可能错过）。
+
+### 任务清单
+
+| 任务 | 调度 (CronJob) | lock_id | 作用 |
+|------|:----:|:---:|------|
+| `worker_heartbeat_timeout` | `* * * * *`（每分钟） | 1001 | 重置 `status='running'` 且心跳超 30s 的 run 为 pending（失联 Worker 兜底） |
+| `eval_share_cleanup` | `0 2 * * *`（02:00） | 1006 | 物理删 `expires_at < NOW() - 7d` 的 eval 分享链接 |
+| `a2a_session_gc` | `30 2 * * *`（02:30） | 1007 | 清 30 天未更新的 a2a session 的 checkpoints（runs 保留审计） |
+| `memory_retention` | `0 3 * * *`（03:00） | 1004 | fact 数量上限淘汰（默认 100/组）+ 时效淘汰（低 confidence + 90 天）+ 显式过期 |
+| `memory_vector_dedup` | `30 3 * * *`（03:30） | 1005 | 每 (uid,agent_id) 组 fact 两两 cosine > 0.95 去重，保留 confidence 高的 |
+| `agent_purge` | `0 4 * * *`（04:00） | 1002 | 物理删 30 天前软删 Agent（事务级联清 runs/run_events/agent_memories + CASCADE 子表） |
+| `team_purge` | `15 4 * * *`（04:15） | 1003 | 物理删 30 天前软删 Team（前提：Team 下无 agents，由 agent_purge 先跑保证） |
+
+所有 `concurrencyPolicy: Forbid`。凌晨 02:00-04:15 低峰错峰；team_purge 在 agent_purge 之后（依赖前者清完 agents）。
+
+### 配置（`cronjobs:` 段）
+
+| 键 | 默认 | 说明 |
+|----|:---:|------|
+| `worker_heartbeat_timeout_seconds` | 30 | running run 心跳超时阈值 |
+| `agent_purge_after_days` | 30 | Agent 软删后保留天数 |
+| `team_purge_after_days` | 30 | Team 软删后保留天数 |
+| `memory_max_per_user_agent` | 100 | 每 (uid,agent_id) fact 上限 |
+| `memory_age_days` | 90 | fact 时效淘汰窗口 |
+| `memory_min_confidence` | 0.7 | 时效淘汰的 confidence 下限 |
+| `memory_vector_dedup_threshold` | 0.95 | 向量去重 cosine 相似度阈值 |
+| `share_link_purge_after_days` | 7 | 分享链接过期后保留天数 |
+| `a2a_session_gc_after_days` | 30 | a2a session 未更新阈值 |
+| `batch_size` | 1000 | 每批处理行数 |
+| `pushgateway_url` | "" | Pushgateway 地址（空=不 push） |
+
+### 监控指标
+
+| 指标 | 说明 |
+|------|------|
+| `cronjob_runs_total{task,status}` | 任务执行计数，status ∈ success/error/skipped（advisory lock 未拿到） |
+| `cronjob_duration_seconds{task}` | 任务耗时直方图 |
+| `cronjob_runs_reset_total` | 心跳重置的 run 数 |
+| `cronjob_agents_purged_total` / `cronjob_teams_purged_total` | 物理清理的 Agent/Team 数 |
+| `cronjob_memories_pruned_total{reason}` | fact 淘汰数，reason ∈ count/age/explicit |
+| `cronjob_memory_dedup_removed_total` | 向量去重删除数 |
+| `cronjob_share_links_purged_total` | 分享链接清理数 |
+| `cronjob_a2a_sessions_cleared_total` | a2a session checkpoint 清理数 |
+
+### 告警阈值
+
+| 条件 | 告警级别 |
+|------|---------|
+| `cronjob_runs_total{status="error"} increases`（连续 2 次失败） | P2 |
+| `cronjob_runs_total{status="skipped"} / cronjob_runs_total > 0.5`（5min） | P3 | skipped 偶发正常（多副本竞争），持续高比例说明调度重叠或任务跑太久 |
+| `kube_job_failed` (kube-state-metrics) | P2 | K8s Job 失败（exit 1） |
+
+详见 `docs/runbook/cronjob-troubleshooting.md`。
