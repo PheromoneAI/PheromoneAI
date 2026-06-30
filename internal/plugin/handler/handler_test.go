@@ -50,7 +50,7 @@ func (s *fakeStore) CreateSkill(_ context.Context, p plugin.CreateSkillParams) (
 		SkillID: p.SkillID, Name: p.Name, Description: p.Description, Version: p.Version,
 		SkillSource: p.SkillSource, StorageURL: p.StorageURL, StorageSize: p.StorageSize,
 		StorageSHA256: p.StorageSHA256, AllowedTools: p.AllowedTools, Enabled: p.Enabled,
-		CreatedBy: p.CreatedBy,
+		Status: p.Status, CreatedBy: p.CreatedBy,
 	}
 	s.skills[p.SkillID] = row
 	return row, nil
@@ -74,7 +74,7 @@ func (s *fakeStore) GetSkillByName(_ context.Context, name string) (plugin.Skill
 	}
 	return plugin.SkillRow{}, plugin.ErrSkillNotFound
 }
-func (s *fakeStore) ListSkills(_ context.Context, _ bool) ([]plugin.SkillRow, error) {
+func (s *fakeStore) ListSkills(_ context.Context, _ plugin.ListScope, _ string) ([]plugin.SkillRow, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]plugin.SkillRow, 0, len(s.skills))
@@ -128,6 +128,27 @@ func (s *fakeStore) ListAgentsUsingSkill(_ context.Context, skillID string) ([]p
 	return []plugin.AgentRef{{AgentID: "agent-x", Name: "x"}}, nil
 }
 func (s *fakeStore) DeleteAgentSkills(_ context.Context, skillID string) error { return nil }
+func (s *fakeStore) ReviewSkill(_ context.Context, id, _, action, _ string) (plugin.SkillRow, error) {
+	row, err := s.GetSkill(context.Background(), id)
+	if err != nil {
+		return plugin.SkillRow{}, err
+	}
+	switch action {
+	case "approve":
+		row.Status = plugin.StatusPublished
+	case "reject":
+		row.Status = plugin.StatusRejected
+	}
+	return row, nil
+}
+func (s *fakeStore) SetSkillVisibility(_ context.Context, id string, enabled bool) (plugin.SkillRow, error) {
+	row, err := s.GetSkill(context.Background(), id)
+	if err != nil {
+		return plugin.SkillRow{}, err
+	}
+	row.Enabled = enabled
+	return row, nil
+}
 func (s *fakeStore) CreateMCPServer(_ context.Context, p plugin.CreateMCPServerParams) (plugin.MCPServerRow, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -136,6 +157,7 @@ func (s *fakeStore) CreateMCPServer(_ context.Context, p plugin.CreateMCPServerP
 		TransportType: p.TransportType, Command: p.Command, Args: p.Args, Env: p.Env,
 		ServerURL: p.ServerURL, Headers: p.Headers, CallbackEnabled: p.CallbackEnabled,
 		CallbackParam: p.CallbackParam, ToolSearchEnabled: p.ToolSearchEnabled, Enabled: p.Enabled,
+		Status: p.Status, CreatedBy: p.CreatedBy,
 	}
 	s.mcps[p.McpServerID] = row
 	return row, nil
@@ -159,7 +181,7 @@ func (s *fakeStore) GetMCPServerByName(_ context.Context, name string) (plugin.M
 	}
 	return plugin.MCPServerRow{}, plugin.ErrMCPNotFound
 }
-func (s *fakeStore) ListMCPServers(_ context.Context, _ bool) ([]plugin.MCPServerRow, error) {
+func (s *fakeStore) ListMCPServers(_ context.Context, _ plugin.ListScope, _ string) ([]plugin.MCPServerRow, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]plugin.MCPServerRow, 0, len(s.mcps))
@@ -210,6 +232,27 @@ func (s *fakeStore) ListAgentsUsingMCPServer(_ context.Context, mcpID string) ([
 	return []plugin.AgentRef{{AgentID: "agent-x", Name: "x"}}, nil
 }
 func (s *fakeStore) DeleteAgentMCPServers(_ context.Context, mcpID string) error { return nil }
+func (s *fakeStore) ReviewMCPServer(_ context.Context, id, _, action, _ string) (plugin.MCPServerRow, error) {
+	row, err := s.GetMCPServer(context.Background(), id)
+	if err != nil {
+		return plugin.MCPServerRow{}, err
+	}
+	switch action {
+	case "approve":
+		row.Status = plugin.StatusPublished
+	case "reject":
+		row.Status = plugin.StatusRejected
+	}
+	return row, nil
+}
+func (s *fakeStore) SetMCPVisibility(_ context.Context, id string, enabled bool) (plugin.MCPServerRow, error) {
+	row, err := s.GetMCPServer(context.Background(), id)
+	if err != nil {
+		return plugin.MCPServerRow{}, err
+	}
+	row.Enabled = enabled
+	return row, nil
+}
 func (s *fakeStore) ReplaceAgentSkills(_ context.Context, agentID string, skillIDs []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -437,12 +480,15 @@ func TestCreateSkill_SourceByAdmin(t *testing.T) {
 		if row.SkillSource != plugin.SkillSourceBuiltin {
 			t.Fatalf("admin skill source = %q, want builtin", row.SkillSource)
 		}
+		if row.Status != plugin.StatusPublished {
+			t.Fatalf("admin skill status = %q, want published", row.Status)
+		}
 		if row.CreatedBy != nil {
 			t.Fatal("builtin skill should have nil created_by")
 		}
 	}
 
-	// Non-admin → organization + created_by.
+	// Non-admin → organization + created_by + pending.
 	h2, store2, _ := newTestHandler(t, false)
 	r2 := router(h2, "u_alice", false)
 	body2, ct2 := multipartSkillBody(t, map[string]string{"name": "o1"}, "SKILL.md", "---\nname: o1\ndescription: d\n---\nx")
@@ -453,6 +499,9 @@ func TestCreateSkill_SourceByAdmin(t *testing.T) {
 	for _, row := range store2.skills {
 		if row.SkillSource != plugin.SkillSourceOrganization {
 			t.Fatalf("org skill source = %q, want organization", row.SkillSource)
+		}
+		if row.Status != plugin.StatusPending {
+			t.Fatalf("org skill status = %q, want pending", row.Status)
 		}
 		if row.CreatedBy == nil || *row.CreatedBy != "u_alice" {
 			t.Fatalf("org skill created_by = %v, want u_alice", row.CreatedBy)
@@ -539,18 +588,41 @@ func TestCreateMCPServer_EncryptsHeaders(t *testing.T) {
 	}
 }
 
-// Scenario: POST MCP 非 platform admin → 403（RequirePlatformAdmin）。
-func TestCreateMCPServer_NonAdminForbidden(t *testing.T) {
-	h, _, _ := newTestHandler(t, false)
+// Scenario: POST MCP 非 platform admin → 201 pending（写权限放开，admin 直发 published）。
+func TestCreateMCPServer_NonAdminPending(t *testing.T) {
+	h, store, _ := newTestHandler(t, false)
 	r := router(h, "u_alice", false)
 	body, _ := json.Marshal(plugin.CreateMCPServerRequest{Name: "x", TransportType: plugin.TransportStdio, Command: ptrString("run")})
 	w := doReq(t, r, http.MethodPost, "/api/mcp-servers", "application/json", bytes.NewBuffer(body))
-	if w.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want 403", w.Code)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body=%s", w.Code, w.Body.String())
+	}
+	var resp plugin.CreateMCPServerResponse
+	json.Unmarshal(w.Body.Bytes(), &resp)
+	row := store.mcps[resp.McpServerID]
+	if row.Status != plugin.StatusPending {
+		t.Fatalf("non-admin upload status = %q, want pending", row.Status)
+	}
+	if row.CreatedBy == nil || *row.CreatedBy != "u_alice" {
+		t.Fatalf("non-admin created_by = %v, want u_alice", row.CreatedBy)
+	}
+
+	// Admin upload → published.
+	h2, store2, _ := newTestHandler(t, true)
+	r2 := router(h2, "u_admin", true)
+	body2, _ := json.Marshal(plugin.CreateMCPServerRequest{Name: "y", TransportType: plugin.TransportStdio, Command: ptrString("run")})
+	w2 := doReq(t, r2, http.MethodPost, "/api/mcp-servers", "application/json", bytes.NewBuffer(body2))
+	if w2.Code != http.StatusCreated {
+		t.Fatalf("admin upload status = %d, want 201", w2.Code)
+	}
+	for _, row := range store2.mcps {
+		if row.Status != plugin.StatusPublished {
+			t.Fatalf("admin upload status = %q, want published", row.Status)
+		}
 	}
 }
 
-// Scenario: POST MCP 非法 transport → 400 mcp_invalid_transport。
+// Scenario: POST MCP 非法 transport → 400 invalid_transport_config。
 func TestCreateMCPServer_InvalidTransport(t *testing.T) {
 	h, _, _ := newTestHandler(t, true)
 	r := router(h, "u_admin", true)
@@ -559,12 +631,12 @@ func TestCreateMCPServer_InvalidTransport(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", w.Code)
 	}
-	if c := errCode(t, w.Body.Bytes()); c != "mcp_invalid_transport" {
-		t.Fatalf("error = %q, want mcp_invalid_transport", c)
+	if c := errCode(t, w.Body.Bytes()); c != "invalid_transport_config" {
+		t.Fatalf("error = %q, want invalid_transport_config", c)
 	}
 }
 
-// Scenario: POST MCP sse 无 server_url → 400 mcp_invalid_url。
+// Scenario: POST MCP sse 无 server_url → 400 invalid_transport_config。
 func TestCreateMCPServer_SSEMissingURL(t *testing.T) {
 	h, _, _ := newTestHandler(t, true)
 	r := router(h, "u_admin", true)
@@ -573,8 +645,8 @@ func TestCreateMCPServer_SSEMissingURL(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", w.Code)
 	}
-	if c := errCode(t, w.Body.Bytes()); c != "mcp_invalid_url" {
-		t.Fatalf("error = %q, want mcp_invalid_url", c)
+	if c := errCode(t, w.Body.Bytes()); c != "invalid_transport_config" {
+		t.Fatalf("error = %q, want invalid_transport_config", c)
 	}
 }
 
@@ -621,7 +693,7 @@ func TestPutAgentSkills_NotFound(t *testing.T) {
 func TestPutAgentSkills_OK(t *testing.T) {
 	h, store, _ := newTestHandler(t, true)
 	r := router(h, "u_admin", true)
-	store.skills["skl-1"] = plugin.SkillRow{SkillID: "skl-1", Name: "s1", Enabled: true}
+	store.skills["skl-1"] = plugin.SkillRow{SkillID: "skl-1", Name: "s1", Enabled: true, Status: plugin.StatusPublished}
 	body, _ := json.Marshal(plugin.PutAgentSkillsRequest{"skl-1"})
 	w := doReq(t, r, http.MethodPut, "/api/teams/t1/agents/writer/skills", "application/json", bytes.NewBuffer(body))
 	if w.Code != http.StatusNoContent {
@@ -666,3 +738,150 @@ func ptrString(s string) *string { return &s }
 
 // keep httperr import referenced for the test helper error mapping.
 var _ = httperr.ErrNotFound
+
+// --- §3.7 review / visibility / admin-full tests ---
+
+// Scenario: 非 admin GET 别人的 pending skill → 404；本人 GET 自己的 pending → 200；
+// admin GET 任意 pending → 200。
+func TestGetSkill_VisibilityMatrix(t *testing.T) {
+	h, store, os := newTestHandler(t, false)
+	alice := "u_alice"
+	store.skills["sk_pen"] = plugin.SkillRow{
+		SkillID: "sk_pen", Name: "pen", SkillSource: plugin.SkillSourceOrganization,
+		StorageURL: "s3://skills/sk_pen/SKILL.md", Enabled: true, Status: plugin.StatusPending, CreatedBy: &alice,
+	}
+	os.data["sk_pen/SKILL.md"] = []byte("body")
+
+	// Bob (non-admin, not creator) → 404.
+	rBob := router(h, "u_bob", false)
+	w := doReq(t, rBob, http.MethodGet, "/api/skills/sk_pen", "", nil)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("bob GET pending = %d, want 404", w.Code)
+	}
+
+	// Alice (creator) → 200.
+	rAlice := router(h, "u_alice", false)
+	w = doReq(t, rAlice, http.MethodGet, "/api/skills/sk_pen", "", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("alice GET own pending = %d, want 200; body=%s", w.Code, w.Body.String())
+	}
+
+	// Admin → 200.
+	rAdmin := router(h, "u_admin", true)
+	w = doReq(t, rAdmin, http.MethodGet, "/api/skills/sk_pen", "", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("admin GET pending = %d, want 200", w.Code)
+	}
+}
+
+// Scenario: admin review approve/reject/invalid_state。
+func TestAdminReviewSkill(t *testing.T) {
+	h, store, _ := newTestHandler(t, true)
+	store.skills["sk1"] = plugin.SkillRow{SkillID: "sk1", Name: "s1", Status: plugin.StatusPending}
+	store.skills["sk2"] = plugin.SkillRow{SkillID: "sk2", Name: "s2", Status: plugin.StatusPublished}
+	r := router(h, "u_admin", true)
+
+	// approve pending → 200 published.
+	body, _ := json.Marshal(plugin.ReviewRequest{Action: "approve"})
+	w := doReq(t, r, http.MethodPost, "/api/admin/skills/sk1/review", "application/json", bytes.NewBuffer(body))
+	if w.Code != http.StatusOK {
+		t.Fatalf("approve = %d, want 200; body=%s", w.Code, w.Body.String())
+	}
+	var resp plugin.SkillResponse
+	json.Unmarshal(w.Body.Bytes(), &resp)
+	if resp.Status != plugin.StatusPublished {
+		t.Fatalf("after approve status = %q, want published", resp.Status)
+	}
+
+	// reject pending → 200 rejected.
+	store.skills["sk3"] = plugin.SkillRow{SkillID: "sk3", Name: "s3", Status: plugin.StatusPending}
+	body, _ = json.Marshal(plugin.ReviewRequest{Action: "reject", Reason: "dangerous"})
+	w = doReq(t, r, http.MethodPost, "/api/admin/skills/sk3/review", "application/json", bytes.NewBuffer(body))
+	if w.Code != http.StatusOK {
+		t.Fatalf("reject = %d, want 200; body=%s", w.Code, w.Body.String())
+	}
+	json.Unmarshal(w.Body.Bytes(), &resp)
+	if resp.Status != plugin.StatusRejected {
+		t.Fatalf("after reject status = %q, want rejected", resp.Status)
+	}
+
+	// review non-pending → 409 invalid_state.
+	body, _ = json.Marshal(plugin.ReviewRequest{Action: "approve"})
+	w = doReq(t, r, http.MethodPost, "/api/admin/skills/sk2/review", "application/json", bytes.NewBuffer(body))
+	if w.Code != http.StatusConflict {
+		t.Fatalf("review published = %d, want 409", w.Code)
+	}
+	if c := errCode(t, w.Body.Bytes()); c != "invalid_state" {
+		t.Fatalf("error = %q, want invalid_state", c)
+	}
+}
+
+// Scenario: admin PATCH visibility 下架；非 admin 访问 admin 端点 → 403。
+func TestAdminSkillVisibility(t *testing.T) {
+	h, store, _ := newTestHandler(t, true)
+	store.skills["sk1"] = plugin.SkillRow{SkillID: "sk1", Name: "s1", Status: plugin.StatusPublished, Enabled: true}
+	r := router(h, "u_admin", true)
+
+	body, _ := json.Marshal(plugin.VisibilityRequest{Enabled: false})
+	w := doReq(t, r, http.MethodPatch, "/api/admin/skills/sk1/visibility", "application/json", bytes.NewBuffer(body))
+	if w.Code != http.StatusOK {
+		t.Fatalf("visibility = %d, want 200; body=%s", w.Code, w.Body.String())
+	}
+	var resp plugin.SkillResponse
+	json.Unmarshal(w.Body.Bytes(), &resp)
+	if resp.Enabled {
+		t.Fatal("after disable enabled=true, want false")
+	}
+
+	// Non-admin → 403 (RequirePlatformAdmin).
+	rNonAdmin := router(h, "u_alice", false)
+	w = doReq(t, rNonAdmin, http.MethodPatch, "/api/admin/skills/sk1/visibility", "application/json", bytes.NewBuffer(body))
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("non-admin visibility = %d, want 403", w.Code)
+	}
+}
+
+// Scenario: admin GET /mcp-servers/:id/full 返回解密 headers；普通 GET redacted。
+func TestAdminGetMCPFull_DecryptsHeaders(t *testing.T) {
+	h, store, _ := newTestHandler(t, true)
+	// Encrypt a secret header so the cipher can decrypt it.
+	cipher, err := crypto.NewCipher(make([]byte, 32))
+	if err != nil {
+		t.Fatalf("cipher: %v", err)
+	}
+	ct, err := cipher.EncryptString("Bearer secret-token")
+	if err != nil {
+		t.Fatalf("encrypt: %v", err)
+	}
+	store.mcps["mcp1"] = plugin.MCPServerRow{
+		McpServerID: "mcp1", Name: "n", TransportType: plugin.TransportSSE,
+		Enabled: true, Status: plugin.StatusPending,
+		Headers: map[string]any{
+			"Authorization": map[string]any{plugin.EncryptedMarker: true, "value": ct},
+			"Content-Type":  "application/json",
+		},
+	}
+
+	// Public detail (admin) → redacted.
+	r := router(h, "u_admin", true)
+	w := doReq(t, r, http.MethodGet, "/api/mcp-servers/mcp1", "", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("public get = %d", w.Code)
+	}
+	var pub plugin.MCPServerResponse
+	json.Unmarshal(w.Body.Bytes(), &pub)
+	if pub.Headers["Authorization"] != "<redacted>" {
+		t.Fatalf("public Authorization = %v, want <redacted>", pub.Headers["Authorization"])
+	}
+
+	// Admin full → decrypted plaintext in headers_full.
+	w = doReq(t, r, http.MethodGet, "/api/admin/mcp-servers/mcp1/full", "", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("admin full = %d; body=%s", w.Code, w.Body.String())
+	}
+	var full plugin.MCPServerFullResponse
+	json.Unmarshal(w.Body.Bytes(), &full)
+	if full.HeadersFull["Authorization"] != "Bearer secret-token" {
+		t.Fatalf("full Authorization = %v, want plaintext", full.HeadersFull["Authorization"])
+	}
+}

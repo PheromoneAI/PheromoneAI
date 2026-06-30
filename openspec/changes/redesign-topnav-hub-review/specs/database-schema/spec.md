@@ -17,9 +17,9 @@
   - `created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL`
   - `last_login_at TIMESTAMPTZ`
 
-#### Scenario: 封禁与软删列（migration 0014）
+#### Scenario: 封禁与软删列（migration 0016）
 
-- **WHEN** 迁移 `0014_hub_review_and_user_ban.up.sql` 执行
+- **WHEN** 迁移 `0016_hub_review_and_user_ban.up.sql` 执行
 - **THEN** SHALL 给 `users` 表加列：
   - `is_banned BOOLEAN DEFAULT FALSE NOT NULL`
   - `banned_at TIMESTAMPTZ`
@@ -49,21 +49,21 @@
 
 系统 SHALL 使用 `skills_registry` 表作为全局 Skill Hub，存储 Skill 元数据。系统 SHALL 通过 `status` 字段表达审核生命周期，与 `enabled`（下架开关）分离。
 
-#### Scenario: 表结构（migration 0004 + 0014）
+#### Scenario: 表结构（migration 0004 + 0016）
 
 - **WHEN** 迁移执行
 - **THEN** SHALL 创建 `skills_registry` 表，含 `skill_id`/`name`(UNIQUE)/`description`/`version`/`skill_source`/`storage_url`/`storage_size`/`storage_sha256`/`license`/`compatibility`/`allowed_tools`/`enabled`/`created_by`/`created_at`/`updated_at` 字段
-- **AND** migration 0014 SHALL 加列：`status VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','published','rejected'))`、`reviewed_by VARCHAR(64)`、`reviewed_at TIMESTAMPTZ`、`reject_reason TEXT`
+- **AND** migration 0016 SHALL 加列：`status VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','published','rejected'))`、`reviewed_by VARCHAR(64)`、`reviewed_at TIMESTAMPTZ`、`reject_reason TEXT`
 
 #### Scenario: 存量数据回填
 
-- **WHEN** migration 0014 执行
+- **WHEN** migration 0016 执行
 - **THEN** 存量 `enabled=TRUE` 的行 SHALL 置 `status='published'`
 - **AND** 存量 `skill_source='builtin'` 的行 SHALL 置 `status='published'`
 
 #### Scenario: down 迁移
 
-- **WHEN** migration 0014 down 执行
+- **WHEN** migration 0016 down 执行
 - **THEN** SHALL DROP 新增的 4 列（status 回填不可逆，down 仅删列）
 
 ---
@@ -72,19 +72,19 @@
 
 系统 SHALL 使用 `mcp_servers` 表作为全局 MCP Server Hub。系统 SHALL 通过 `status` 字段表达审核生命周期，`pending` 状态 SHALL NOT 被 Worker 加载。
 
-#### Scenario: 表结构（migration 0004 + 0014）
+#### Scenario: 表结构（migration 0004 + 0016）
 
 - **WHEN** 迁移执行
 - **THEN** SHALL 创建 `mcp_servers` 表，含 `mcp_server_id`/`name`(UNIQUE)/`description`/`transport_type`/`command`/`args`/`env`/`server_url`/`headers`/`oauth_config`/`callback_enabled`/`callback_param_name`/`tool_search_enabled`/`enabled`/`created_by`/`created_at`/`updated_at` 字段
-- **AND** migration 0014 SHALL 加列：`status VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','published','rejected'))`、`reviewed_by VARCHAR(64)`、`reviewed_at TIMESTAMPTZ`、`reject_reason TEXT`
-- **AND** migration 0014 SHALL 加 `created_by VARCHAR(64)` 列（若 0004 未建）
+- **AND** migration 0016 SHALL 加列：`status VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','published','rejected'))`、`reviewed_by VARCHAR(64)`、`reviewed_at TIMESTAMPTZ`、`reject_reason TEXT`
+- **AND** migration 0016 SHALL 加 `created_by VARCHAR(64)` 列（若 0004 未建）
 
 #### Scenario: 存量数据回填
 
-- **WHEN** migration 0014 执行
+- **WHEN** migration 0016 执行
 - **THEN** 存量 `enabled=TRUE` 的行 SHALL 置 `status='published'`
 
 #### Scenario: down 迁移
 
-- **WHEN** migration 0014 down 执行
+- **WHEN** migration 0016 down 执行
 - **THEN** SHALL DROP 新增列

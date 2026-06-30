@@ -12,6 +12,7 @@ import {
 } from 'antd';
 import { useState } from 'react';
 import { useAdminTeams, useAppointOwner } from '@/services/api/admin';
+import AdminTabNav from '@/components/AdminTabNav';
 import { t } from '@/locales/zh-CN';
 
 /**
@@ -92,6 +93,7 @@ export default function AdminTeams() {
 
   return (
     <PageContainer header={{ title: t.admin.teams, breadcrumb: {} }}>
+      <AdminTabNav active="teams" />
       <div style={{ marginBottom: 16, display: 'flex', gap: 12, alignItems: 'center' }}>
         <Input.Search
           placeholder={t.admin.search}

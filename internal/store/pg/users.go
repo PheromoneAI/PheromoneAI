@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/agentmesh/agentmesh/internal/auth"
@@ -48,7 +49,7 @@ func (s *UserStore) GetUserByID(ctx context.Context, userID string) (auth.User, 
 		}
 		return auth.User{}, err
 	}
-	return toAuthUser(u.UserID, u.DisplayName, u.AvatarUrl, u.IsPlatformAdmin, u.Username, u.PasswordHash), nil
+	return toAuthUser(u.UserID, u.DisplayName, u.AvatarUrl, u.IsPlatformAdmin, u.Username, u.PasswordHash, u.IsBanned, u.BannedReason, u.DeletedAt), nil
 }
 
 // GetUserByUsername resolves a user by their password-login username for
@@ -66,7 +67,7 @@ func (s *UserStore) GetUserByUsername(ctx context.Context, username string) (aut
 		}
 		return auth.User{}, err
 	}
-	return toAuthUser(u.UserID, u.DisplayName, u.AvatarUrl, u.IsPlatformAdmin, u.Username, u.PasswordHash), nil
+	return toAuthUser(u.UserID, u.DisplayName, u.AvatarUrl, u.IsPlatformAdmin, u.Username, u.PasswordHash, u.IsBanned, u.BannedReason, u.DeletedAt), nil
 }
 
 // FindUserByIdentity resolves a user by their (provider, subject) binding.
@@ -81,7 +82,7 @@ func (s *UserStore) FindUserByIdentity(ctx context.Context, provider, subject st
 		}
 		return auth.User{}, err
 	}
-	return toAuthUser(u.UserID, u.DisplayName, u.AvatarUrl, u.IsPlatformAdmin, u.Username, u.PasswordHash), nil
+	return toAuthUser(u.UserID, u.DisplayName, u.AvatarUrl, u.IsPlatformAdmin, u.Username, u.PasswordHash, u.IsBanned, u.BannedReason, u.DeletedAt), nil
 }
 
 // CreateUser inserts a new user and returns the stored row.
@@ -95,7 +96,7 @@ func (s *UserStore) CreateUser(ctx context.Context, p auth.CreateUserParams) (au
 	if err != nil {
 		return auth.User{}, err
 	}
-	return toAuthUser(u.UserID, u.DisplayName, u.AvatarUrl, u.IsPlatformAdmin, u.Username, u.PasswordHash), nil
+	return toAuthUser(u.UserID, u.DisplayName, u.AvatarUrl, u.IsPlatformAdmin, u.Username, u.PasswordHash, u.IsBanned, u.BannedReason, u.DeletedAt), nil
 }
 
 // CreateIdentity binds a (provider, subject) onto userID.
@@ -166,7 +167,7 @@ func (s *UserStore) UpdateUserProfile(ctx context.Context, p auth.UpdateUserProf
 		}
 		return auth.User{}, err
 	}
-	return toAuthUser(u.UserID, u.DisplayName, u.AvatarUrl, u.IsPlatformAdmin, u.Username, u.PasswordHash), nil
+	return toAuthUser(u.UserID, u.DisplayName, u.AvatarUrl, u.IsPlatformAdmin, u.Username, u.PasswordHash, u.IsBanned, u.BannedReason, u.DeletedAt), nil
 }
 
 // ListIdentities returns all identities bound to userID.
@@ -190,15 +191,23 @@ func (s *UserStore) ListIdentities(ctx context.Context, userID string) ([]auth.I
 // toAuthUser maps the nullable columns shared by gen.User, GetUserByUsernameRow,
 // and UpdateUserProfileRow into the auth-layer User. Username/PasswordHash
 // flatten to "" when NULL (the user has not enabled password login).
-func toAuthUser(userID string, displayName, avatarURL *string, isPlatformAdmin bool, username, passwordHash *string) auth.User {
-	return auth.User{
+// isBanned/bannedReason/deletedAt carry the admin ban / soft-delete state.
+func toAuthUser(userID string, displayName, avatarURL *string, isPlatformAdmin bool, username, passwordHash *string, isBanned bool, bannedReason *string, deletedAt pgtype.Timestamptz) auth.User {
+	u := auth.User{
 		UserID:          userID,
 		DisplayName:     valOrEmpty(displayName),
 		AvatarURL:       valOrEmpty(avatarURL),
 		IsPlatformAdmin: isPlatformAdmin,
 		Username:        valOrEmpty(username),
 		PasswordHash:    valOrEmpty(passwordHash),
+		IsBanned:        isBanned,
+		BannedReason:    valOrEmpty(bannedReason),
 	}
+	if deletedAt.Valid {
+		t := deletedAt.Time
+		u.DeletedAt = &t
+	}
+	return u
 }
 
 func ptrIfSet(s string) *string {
@@ -213,4 +222,89 @@ func valOrEmpty(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+// --- admin user management (§5) ---
+//
+// These methods back the /api/admin/users console. They are defined on
+// *UserStore (which already implements auth.UserRepository) rather than a new
+// type, since they share the same users table + sqlc Queries. The admin
+// handler depends on the consumer-side admin.UserStore interface, which
+// *UserStore also satisfies.
+
+// ListAllUsers returns every non-soft-deleted user (or every user incl. deleted
+// when includeDeleted). Newest first.
+func (s *UserStore) ListAllUsers(ctx context.Context, includeDeleted bool) ([]auth.User, error) {
+	rows, err := s.q.ListAllUsers(ctx, includeDeleted)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]auth.User, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, toAuthUser(r.UserID, r.DisplayName, r.AvatarUrl, r.IsPlatformAdmin, r.Username, nil, r.IsBanned, r.BannedReason, r.DeletedAt))
+	}
+	return out, nil
+}
+
+// SetUserPlatformAdmin grants/revokes the platform-admin flag. Returns the
+// updated user, or auth.ErrUserNotFound when the user_id is missing.
+func (s *UserStore) SetUserPlatformAdmin(ctx context.Context, userID string, isAdmin bool) (auth.User, error) {
+	u, err := s.q.SetUserPlatformAdmin(ctx, gen.SetUserPlatformAdminParams{
+		UserID:          userID,
+		IsPlatformAdmin: isAdmin,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return auth.User{}, auth.ErrUserNotFound
+		}
+		return auth.User{}, err
+	}
+	return toAuthUser(u.UserID, u.DisplayName, u.AvatarUrl, u.IsPlatformAdmin, u.Username, nil, u.IsBanned, u.BannedReason, u.DeletedAt), nil
+}
+
+// BanUser marks the user banned (is_banned=TRUE) with an optional reason.
+func (s *UserStore) BanUser(ctx context.Context, userID, reason string) (auth.User, error) {
+	var reasonPtr *string
+	if reason != "" {
+		reasonPtr = &reason
+	}
+	u, err := s.q.BanUser(ctx, gen.BanUserParams{
+		UserID:       userID,
+		BannedReason: reasonPtr,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return auth.User{}, auth.ErrUserNotFound
+		}
+		return auth.User{}, err
+	}
+	return toAuthUser(u.UserID, u.DisplayName, u.AvatarUrl, u.IsPlatformAdmin, u.Username, nil, u.IsBanned, u.BannedReason, u.DeletedAt), nil
+}
+
+// SoftDeleteUser soft-deletes the user (deleted_at=NOW()). References from
+// team/skill/mcp/agent are preserved (created_by is audit-only, no FK).
+func (s *UserStore) SoftDeleteUser(ctx context.Context, userID string) (auth.User, error) {
+	u, err := s.q.SoftDeleteUser(ctx, userID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return auth.User{}, auth.ErrUserNotFound
+		}
+		return auth.User{}, err
+	}
+	return toAuthUser(u.UserID, u.DisplayName, u.AvatarUrl, u.IsPlatformAdmin, u.Username, nil, u.IsBanned, u.BannedReason, u.DeletedAt), nil
+}
+
+// UserStatus returns the user's access status (admin flag + banned + deleted)
+// for the JWT middleware. Satisfies middleware.UserStatusChecker. Unknown users
+// resolve to (false, false, true, nil) — fail closed (deleted=true denies) so a
+// stale JWT for a removed user is rejected rather than 500ing.
+func (s *UserStore) UserStatus(ctx context.Context, userID string) (isAdmin, isBanned, deleted bool, err error) {
+	u, err := s.GetUserByID(ctx, userID)
+	if err != nil {
+		if errors.Is(err, auth.ErrUserNotFound) {
+			return false, false, true, nil
+		}
+		return false, false, true, err
+	}
+	return u.IsPlatformAdmin, u.IsBanned, u.DeletedAt != nil, nil
 }

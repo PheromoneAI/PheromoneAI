@@ -549,10 +549,12 @@ func ListGroups() []ToolGroup { ... }
   - `skill_invalid` (400)
   - `skill_too_large` (413)
   - `skill_not_found` (404)
-  - `mcp_invalid_transport` (400)
-  - `mcp_invalid_url` (400)
+  - `invalid_transport_config` (400) — MCP transport 配置缺失/非法（含 command 缺失、server_url 非法）
   - `mcp_not_found` (404)
   - `resource_in_use` (409)
+  - `invalid_state` (409) — 审核非 `pending` 状态的项
+  - `cannot_modify_self` (403) — 封禁/删除自己或撤销自己的 platform admin
+  - `user_banned` (403) — 封禁用户携带 JWT 访问
   - `tool_group_unknown` (400)
   - `path_escape_denied` (400) — 仅出现在 file tool 内部
   - `fetch_url_blocked` (400) — 仅出现在 web tool 内部

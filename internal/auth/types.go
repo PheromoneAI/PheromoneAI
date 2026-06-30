@@ -28,6 +28,10 @@ type RemoteUser struct {
 // when the user has not set a password — GitHub OIDC users stay empty until
 // they set one via PATCH /api/auth/me. PasswordHash is the bcrypt hash, never
 // the plaintext password.
+//
+// IsBanned/DeletedAt carry the admin ban / soft-delete state. Banned or
+// soft-deleted users cannot log in and their existing JWTs are rejected by the
+// middleware (403 user_banned).
 type User struct {
 	UserID          string
 	DisplayName     string
@@ -35,6 +39,15 @@ type User struct {
 	IsPlatformAdmin bool
 	Username        string
 	PasswordHash    string
+	IsBanned        bool
+	BannedReason    string
+	DeletedAt       *time.Time
+}
+
+// IsBannedOrDeleted reports whether the user is currently denied access (banned
+// or soft-deleted). Used by the login + JWT middleware paths.
+func (u User) IsBannedOrDeleted() bool {
+	return u.IsBanned || u.DeletedAt != nil
 }
 
 // Identity is one provider binding owned by a user.

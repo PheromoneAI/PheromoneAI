@@ -26,6 +26,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/model"
 	modelhandler "github.com/agentmesh/agentmesh/internal/model/handler"
 	"github.com/agentmesh/agentmesh/internal/model/providers"
+	adminhandler "github.com/agentmesh/agentmesh/internal/admin/handler"
 	pluginbuiltin "github.com/agentmesh/agentmesh/internal/plugin/builtin"
 	pluginhandler "github.com/agentmesh/agentmesh/internal/plugin/handler"
 	"github.com/agentmesh/agentmesh/internal/ratelimit"
@@ -190,6 +191,10 @@ func main() {
 	quotaCache := ratelimit.NewQuotaCache(quotaStore)
 	quotaCounter := ratelimit.NewRedisCounter(stores.Redis.Client)
 	quotaHandler := rlhandler.NewHandler(quotaCache, quotaStore, quotaStore, quotaCounter, rbacMW, rbacStore)
+	// Admin user console (§5): /api/admin/users (list/grant-revoke/ban/soft-delete).
+	// *pg.UserStore satisfies admin.UserStore; rbacMW guards the group with
+	// RequirePlatformAdmin.
+	adminUserHandler := adminhandler.NewHandler(userStore, rbacMW)
 	mount := func(srv *httpserver.Server, g *gin.RouterGroup) {
 		// Register the cancel metrics on the server's registry (owned by the
 		// server, constructed after the handler).
@@ -216,6 +221,7 @@ func main() {
 		evalHandler.Register(protected)
 		memoryHandler.Register(protected, rbacMW)
 		quotaHandler.Register(protected)
+		adminUserHandler.Register(protected)
 		// Sandbox + join mount on the JWT group; sandbox is guarded by
 		// RequireAgentRole(admin,write), join + cancel do their own inline RBAC.
 		sandboxHandler.RegisterSandbox(protected, rbacMW)

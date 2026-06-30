@@ -11,6 +11,57 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const banUser = `-- name: BanUser :one
+UPDATE users
+SET is_banned     = TRUE,
+    banned_at     = NOW(),
+    banned_reason = $2
+WHERE user_id = $1
+RETURNING user_id, display_name, avatar_url, is_platform_admin, username,
+          is_banned, banned_at, banned_reason, deleted_at, created_at, last_login_at
+`
+
+type BanUserParams struct {
+	UserID       string  `json:"user_id"`
+	BannedReason *string `json:"banned_reason"`
+}
+
+type BanUserRow struct {
+	UserID          string             `json:"user_id"`
+	DisplayName     *string            `json:"display_name"`
+	AvatarUrl       *string            `json:"avatar_url"`
+	IsPlatformAdmin bool               `json:"is_platform_admin"`
+	Username        *string            `json:"username"`
+	IsBanned        bool               `json:"is_banned"`
+	BannedAt        pgtype.Timestamptz `json:"banned_at"`
+	BannedReason    *string            `json:"banned_reason"`
+	DeletedAt       pgtype.Timestamptz `json:"deleted_at"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	LastLoginAt     pgtype.Timestamptz `json:"last_login_at"`
+}
+
+// Ban a user (POST /api/admin/users/:uid/ban). reason is optional (NULL allowed).
+// The JWT middleware reads is_banned on subsequent requests and returns 403
+// user_banned.
+func (q *Queries) BanUser(ctx context.Context, arg BanUserParams) (BanUserRow, error) {
+	row := q.db.QueryRow(ctx, banUser, arg.UserID, arg.BannedReason)
+	var i BanUserRow
+	err := row.Scan(
+		&i.UserID,
+		&i.DisplayName,
+		&i.AvatarUrl,
+		&i.IsPlatformAdmin,
+		&i.Username,
+		&i.IsBanned,
+		&i.BannedAt,
+		&i.BannedReason,
+		&i.DeletedAt,
+		&i.CreatedAt,
+		&i.LastLoginAt,
+	)
+	return i, err
+}
+
 const countAdminIdentities = `-- name: CountAdminIdentities :one
 SELECT count(*) FROM user_identities WHERE user_id = 'u_admin'
 `
@@ -52,7 +103,8 @@ func (q *Queries) CreateIdentity(ctx context.Context, arg CreateIdentityParams) 
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (user_id, display_name, avatar_url, is_platform_admin)
 VALUES ($1, $2, $3, $4)
-RETURNING user_id, display_name, avatar_url, is_platform_admin, username, password_hash, created_at, last_login_at
+RETURNING user_id, display_name, avatar_url, is_platform_admin, username, password_hash,
+          is_banned, banned_at, banned_reason, deleted_at, created_at, last_login_at
 `
 
 type CreateUserParams struct {
@@ -69,6 +121,10 @@ type CreateUserRow struct {
 	IsPlatformAdmin bool               `json:"is_platform_admin"`
 	Username        *string            `json:"username"`
 	PasswordHash    *string            `json:"password_hash"`
+	IsBanned        bool               `json:"is_banned"`
+	BannedAt        pgtype.Timestamptz `json:"banned_at"`
+	BannedReason    *string            `json:"banned_reason"`
+	DeletedAt       pgtype.Timestamptz `json:"deleted_at"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	LastLoginAt     pgtype.Timestamptz `json:"last_login_at"`
 }
@@ -76,6 +132,7 @@ type CreateUserRow struct {
 // Insert a brand-new user (non-admin first login). display_name/avatar come from
 // the GitHub profile; is_platform_admin defaults to FALSE for normal users.
 // username/password_hash stay NULL until set via PATCH /api/auth/me.
+// is_banned/deleted_at default to FALSE/NULL (active).
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error) {
 	row := q.db.QueryRow(ctx, createUser,
 		arg.UserID,
@@ -91,6 +148,10 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 		&i.IsPlatformAdmin,
 		&i.Username,
 		&i.PasswordHash,
+		&i.IsBanned,
+		&i.BannedAt,
+		&i.BannedReason,
+		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.LastLoginAt,
 	)
@@ -98,7 +159,8 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 }
 
 const findUserByIdentity = `-- name: FindUserByIdentity :one
-SELECT u.user_id, u.display_name, u.avatar_url, u.is_platform_admin, u.username, u.password_hash, u.created_at, u.last_login_at
+SELECT u.user_id, u.display_name, u.avatar_url, u.is_platform_admin, u.username, u.password_hash,
+       u.is_banned, u.banned_at, u.banned_reason, u.deleted_at, u.created_at, u.last_login_at
 FROM users u
 JOIN user_identities i ON i.user_id = u.user_id
 WHERE i.provider = $1 AND i.subject = $2
@@ -116,6 +178,10 @@ type FindUserByIdentityRow struct {
 	IsPlatformAdmin bool               `json:"is_platform_admin"`
 	Username        *string            `json:"username"`
 	PasswordHash    *string            `json:"password_hash"`
+	IsBanned        bool               `json:"is_banned"`
+	BannedAt        pgtype.Timestamptz `json:"banned_at"`
+	BannedReason    *string            `json:"banned_reason"`
+	DeletedAt       pgtype.Timestamptz `json:"deleted_at"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	LastLoginAt     pgtype.Timestamptz `json:"last_login_at"`
 }
@@ -133,6 +199,10 @@ func (q *Queries) FindUserByIdentity(ctx context.Context, arg FindUserByIdentity
 		&i.IsPlatformAdmin,
 		&i.Username,
 		&i.PasswordHash,
+		&i.IsBanned,
+		&i.BannedAt,
+		&i.BannedReason,
+		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.LastLoginAt,
 	)
@@ -141,7 +211,8 @@ func (q *Queries) FindUserByIdentity(ctx context.Context, arg FindUserByIdentity
 
 const getUserByID = `-- name: GetUserByID :one
 
-SELECT user_id, display_name, avatar_url, is_platform_admin, username, password_hash, created_at, last_login_at
+SELECT user_id, display_name, avatar_url, is_platform_admin, username, password_hash,
+       is_banned, banned_at, banned_reason, deleted_at, created_at, last_login_at
 FROM users
 WHERE user_id = $1
 `
@@ -153,6 +224,10 @@ type GetUserByIDRow struct {
 	IsPlatformAdmin bool               `json:"is_platform_admin"`
 	Username        *string            `json:"username"`
 	PasswordHash    *string            `json:"password_hash"`
+	IsBanned        bool               `json:"is_banned"`
+	BannedAt        pgtype.Timestamptz `json:"banned_at"`
+	BannedReason    *string            `json:"banned_reason"`
+	DeletedAt       pgtype.Timestamptz `json:"deleted_at"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	LastLoginAt     pgtype.Timestamptz `json:"last_login_at"`
 }
@@ -172,6 +247,10 @@ func (q *Queries) GetUserByID(ctx context.Context, userID string) (GetUserByIDRo
 		&i.IsPlatformAdmin,
 		&i.Username,
 		&i.PasswordHash,
+		&i.IsBanned,
+		&i.BannedAt,
+		&i.BannedReason,
+		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.LastLoginAt,
 	)
@@ -179,7 +258,8 @@ func (q *Queries) GetUserByID(ctx context.Context, userID string) (GetUserByIDRo
 }
 
 const getUserByUsername = `-- name: GetUserByUsername :one
-SELECT user_id, display_name, avatar_url, is_platform_admin, username, password_hash, created_at, last_login_at
+SELECT user_id, display_name, avatar_url, is_platform_admin, username, password_hash,
+       is_banned, banned_at, banned_reason, deleted_at, created_at, last_login_at
 FROM users
 WHERE username = $1
 `
@@ -191,6 +271,10 @@ type GetUserByUsernameRow struct {
 	IsPlatformAdmin bool               `json:"is_platform_admin"`
 	Username        *string            `json:"username"`
 	PasswordHash    *string            `json:"password_hash"`
+	IsBanned        bool               `json:"is_banned"`
+	BannedAt        pgtype.Timestamptz `json:"banned_at"`
+	BannedReason    *string            `json:"banned_reason"`
+	DeletedAt       pgtype.Timestamptz `json:"deleted_at"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	LastLoginAt     pgtype.Timestamptz `json:"last_login_at"`
 }
@@ -209,10 +293,70 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username *string) (GetU
 		&i.IsPlatformAdmin,
 		&i.Username,
 		&i.PasswordHash,
+		&i.IsBanned,
+		&i.BannedAt,
+		&i.BannedReason,
+		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.LastLoginAt,
 	)
 	return i, err
+}
+
+const listAllUsers = `-- name: ListAllUsers :many
+SELECT user_id, display_name, avatar_url, is_platform_admin, username,
+       is_banned, banned_at, banned_reason, deleted_at, created_at, last_login_at
+FROM users
+WHERE deleted_at IS NULL OR $1::bool
+ORDER BY created_at DESC
+`
+
+type ListAllUsersRow struct {
+	UserID          string             `json:"user_id"`
+	DisplayName     *string            `json:"display_name"`
+	AvatarUrl       *string            `json:"avatar_url"`
+	IsPlatformAdmin bool               `json:"is_platform_admin"`
+	Username        *string            `json:"username"`
+	IsBanned        bool               `json:"is_banned"`
+	BannedAt        pgtype.Timestamptz `json:"banned_at"`
+	BannedReason    *string            `json:"banned_reason"`
+	DeletedAt       pgtype.Timestamptz `json:"deleted_at"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	LastLoginAt     pgtype.Timestamptz `json:"last_login_at"`
+}
+
+// Admin user console (GET /api/admin/users). include_deleted=TRUE keeps
+// soft-deleted rows (deleted_at IS NOT NULL); default hides them. Newest first.
+func (q *Queries) ListAllUsers(ctx context.Context, dollar_1 bool) ([]ListAllUsersRow, error) {
+	rows, err := q.db.Query(ctx, listAllUsers, dollar_1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAllUsersRow
+	for rows.Next() {
+		var i ListAllUsersRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.DisplayName,
+			&i.AvatarUrl,
+			&i.IsPlatformAdmin,
+			&i.Username,
+			&i.IsBanned,
+			&i.BannedAt,
+			&i.BannedReason,
+			&i.DeletedAt,
+			&i.CreatedAt,
+			&i.LastLoginAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listIdentitiesByUser = `-- name: ListIdentitiesByUser :many
@@ -250,6 +394,99 @@ func (q *Queries) ListIdentitiesByUser(ctx context.Context, userID string) ([]Us
 	return items, nil
 }
 
+const setUserPlatformAdmin = `-- name: SetUserPlatformAdmin :one
+UPDATE users
+SET is_platform_admin = $2
+WHERE user_id = $1
+RETURNING user_id, display_name, avatar_url, is_platform_admin, username,
+          is_banned, banned_at, banned_reason, deleted_at, created_at, last_login_at
+`
+
+type SetUserPlatformAdminParams struct {
+	UserID          string `json:"user_id"`
+	IsPlatformAdmin bool   `json:"is_platform_admin"`
+}
+
+type SetUserPlatformAdminRow struct {
+	UserID          string             `json:"user_id"`
+	DisplayName     *string            `json:"display_name"`
+	AvatarUrl       *string            `json:"avatar_url"`
+	IsPlatformAdmin bool               `json:"is_platform_admin"`
+	Username        *string            `json:"username"`
+	IsBanned        bool               `json:"is_banned"`
+	BannedAt        pgtype.Timestamptz `json:"banned_at"`
+	BannedReason    *string            `json:"banned_reason"`
+	DeletedAt       pgtype.Timestamptz `json:"deleted_at"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	LastLoginAt     pgtype.Timestamptz `json:"last_login_at"`
+}
+
+// Grant/revoke platform admin (PATCH /api/admin/users/:uid). updated implicitly
+// via last_login_at semantics (users has no updated_at). No deleted_at check —
+// the handler guards against operating on soft-deleted users.
+func (q *Queries) SetUserPlatformAdmin(ctx context.Context, arg SetUserPlatformAdminParams) (SetUserPlatformAdminRow, error) {
+	row := q.db.QueryRow(ctx, setUserPlatformAdmin, arg.UserID, arg.IsPlatformAdmin)
+	var i SetUserPlatformAdminRow
+	err := row.Scan(
+		&i.UserID,
+		&i.DisplayName,
+		&i.AvatarUrl,
+		&i.IsPlatformAdmin,
+		&i.Username,
+		&i.IsBanned,
+		&i.BannedAt,
+		&i.BannedReason,
+		&i.DeletedAt,
+		&i.CreatedAt,
+		&i.LastLoginAt,
+	)
+	return i, err
+}
+
+const softDeleteUser = `-- name: SoftDeleteUser :one
+UPDATE users
+SET deleted_at = NOW()
+WHERE user_id = $1
+RETURNING user_id, display_name, avatar_url, is_platform_admin, username,
+          is_banned, banned_at, banned_reason, deleted_at, created_at, last_login_at
+`
+
+type SoftDeleteUserRow struct {
+	UserID          string             `json:"user_id"`
+	DisplayName     *string            `json:"display_name"`
+	AvatarUrl       *string            `json:"avatar_url"`
+	IsPlatformAdmin bool               `json:"is_platform_admin"`
+	Username        *string            `json:"username"`
+	IsBanned        bool               `json:"is_banned"`
+	BannedAt        pgtype.Timestamptz `json:"banned_at"`
+	BannedReason    *string            `json:"banned_reason"`
+	DeletedAt       pgtype.Timestamptz `json:"deleted_at"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	LastLoginAt     pgtype.Timestamptz `json:"last_login_at"`
+}
+
+// Soft-delete a user (DELETE /api/admin/users/:uid). References from
+// team/skill/mcp/agent are preserved (created_by audit-only, no FK). The user
+// can no longer log in and is hidden from ListAllUsers.
+func (q *Queries) SoftDeleteUser(ctx context.Context, userID string) (SoftDeleteUserRow, error) {
+	row := q.db.QueryRow(ctx, softDeleteUser, userID)
+	var i SoftDeleteUserRow
+	err := row.Scan(
+		&i.UserID,
+		&i.DisplayName,
+		&i.AvatarUrl,
+		&i.IsPlatformAdmin,
+		&i.Username,
+		&i.IsBanned,
+		&i.BannedAt,
+		&i.BannedReason,
+		&i.DeletedAt,
+		&i.CreatedAt,
+		&i.LastLoginAt,
+	)
+	return i, err
+}
+
 const updateLastLogin = `-- name: UpdateLastLogin :exec
 UPDATE users
 SET last_login_at = NOW(),
@@ -278,7 +515,8 @@ SET username      = COALESCE($2, username),
     display_name  = COALESCE($4, display_name),
     avatar_url    = COALESCE($5, avatar_url)
 WHERE user_id = $1
-RETURNING user_id, display_name, avatar_url, is_platform_admin, username, password_hash, created_at, last_login_at
+RETURNING user_id, display_name, avatar_url, is_platform_admin, username, password_hash,
+          is_banned, banned_at, banned_reason, deleted_at, created_at, last_login_at
 `
 
 type UpdateUserProfileParams struct {
@@ -296,6 +534,10 @@ type UpdateUserProfileRow struct {
 	IsPlatformAdmin bool               `json:"is_platform_admin"`
 	Username        *string            `json:"username"`
 	PasswordHash    *string            `json:"password_hash"`
+	IsBanned        bool               `json:"is_banned"`
+	BannedAt        pgtype.Timestamptz `json:"banned_at"`
+	BannedReason    *string            `json:"banned_reason"`
+	DeletedAt       pgtype.Timestamptz `json:"deleted_at"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	LastLoginAt     pgtype.Timestamptz `json:"last_login_at"`
 }
@@ -321,6 +563,10 @@ func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfilePa
 		&i.IsPlatformAdmin,
 		&i.Username,
 		&i.PasswordHash,
+		&i.IsBanned,
+		&i.BannedAt,
+		&i.BannedReason,
+		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.LastLoginAt,
 	)

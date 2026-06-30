@@ -29,15 +29,15 @@ const createSkill = `-- name: CreateSkill :one
 INSERT INTO skills_registry (
     skill_id, name, description, version, skill_source,
     storage_url, storage_size, storage_sha256,
-    license, compatibility, allowed_tools, enabled, created_by,
+    license, compatibility, allowed_tools, enabled, status, created_by,
     created_at, updated_at
 ) VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8,
-    $9, $10, $11, $12, $13,
+    $9, $10, $11, $12, $13, $14,
     NOW(), NOW()
 )
-RETURNING skill_id, name, description, version, skill_source, storage_url, storage_size, storage_sha256, license, compatibility, allowed_tools, enabled, created_by, created_at, updated_at
+RETURNING skill_id, name, description, version, skill_source, storage_url, storage_size, storage_sha256, license, compatibility, allowed_tools, enabled, created_by, created_at, updated_at, status, reviewed_by, reviewed_at, reject_reason
 `
 
 type CreateSkillParams struct {
@@ -53,6 +53,7 @@ type CreateSkillParams struct {
 	Compatibility *string `json:"compatibility"`
 	AllowedTools  []byte  `json:"allowed_tools"`
 	Enabled       bool    `json:"enabled"`
+	Status        string  `json:"status"`
 	CreatedBy     *string `json:"created_by"`
 }
 
@@ -63,8 +64,9 @@ type CreateSkillParams struct {
 // (platform admin) or 'organization' (team admin, created_by tracked); 'custom'
 // is CHECK-allowed but unused in v0.1.
 // Insert a skills_registry row. storage_url/size/sha256 come from the
-// ObjectStore Put + validator. skill_source decided by the handler from
-// is_platform_admin. created_by is NULL for builtin (platform-owned).
+// ObjectStore Put + validator. skill_source + status decided by the handler
+// (platform admin → builtin/published; else organization/pending). created_by
+// is NULL for builtin (platform-owned).
 func (q *Queries) CreateSkill(ctx context.Context, arg CreateSkillParams) (SkillsRegistry, error) {
 	row := q.db.QueryRow(ctx, createSkill,
 		arg.SkillID,
@@ -79,6 +81,7 @@ func (q *Queries) CreateSkill(ctx context.Context, arg CreateSkillParams) (Skill
 		arg.Compatibility,
 		arg.AllowedTools,
 		arg.Enabled,
+		arg.Status,
 		arg.CreatedBy,
 	)
 	var i SkillsRegistry
@@ -98,6 +101,10 @@ func (q *Queries) CreateSkill(ctx context.Context, arg CreateSkillParams) (Skill
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Status,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.RejectReason,
 	)
 	return i, err
 }
@@ -127,7 +134,7 @@ func (q *Queries) DeleteSkill(ctx context.Context, skillID string) error {
 
 const getEnabledSkillByName = `-- name: GetEnabledSkillByName :one
 SELECT skill_id, name, version FROM skills_registry
-WHERE name = $1 AND enabled = TRUE
+WHERE name = $1 AND enabled = TRUE AND status = 'published'
 `
 
 type GetEnabledSkillByNameRow struct {
@@ -136,8 +143,8 @@ type GetEnabledSkillByNameRow struct {
 	Version string `json:"version"`
 }
 
-// Import validation: resolve a skill by name (enabled) to its id, so an import
-// can link the new agent to the target team's skill. No rows → 422
+// Import validation: resolve a skill by name (published + enabled) to its id,
+// so an import can link the new agent to the target team's skill. No rows → 422
 // skill_not_found. skills_registry.name is UNIQUE.
 func (q *Queries) GetEnabledSkillByName(ctx context.Context, name string) (GetEnabledSkillByNameRow, error) {
 	row := q.db.QueryRow(ctx, getEnabledSkillByName, name)
@@ -147,7 +154,7 @@ func (q *Queries) GetEnabledSkillByName(ctx context.Context, name string) (GetEn
 }
 
 const getSkillByID = `-- name: GetSkillByID :one
-SELECT skill_id, name, description, version, skill_source, storage_url, storage_size, storage_sha256, license, compatibility, allowed_tools, enabled, created_by, created_at, updated_at FROM skills_registry WHERE skill_id = $1
+SELECT skill_id, name, description, version, skill_source, storage_url, storage_size, storage_sha256, license, compatibility, allowed_tools, enabled, created_by, created_at, updated_at, status, reviewed_by, reviewed_at, reject_reason FROM skills_registry WHERE skill_id = $1
 `
 
 func (q *Queries) GetSkillByID(ctx context.Context, skillID string) (SkillsRegistry, error) {
@@ -169,12 +176,16 @@ func (q *Queries) GetSkillByID(ctx context.Context, skillID string) (SkillsRegis
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Status,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.RejectReason,
 	)
 	return i, err
 }
 
 const getSkillByName = `-- name: GetSkillByName :one
-SELECT skill_id, name, description, version, skill_source, storage_url, storage_size, storage_sha256, license, compatibility, allowed_tools, enabled, created_by, created_at, updated_at FROM skills_registry WHERE name = $1
+SELECT skill_id, name, description, version, skill_source, storage_url, storage_size, storage_sha256, license, compatibility, allowed_tools, enabled, created_by, created_at, updated_at, status, reviewed_by, reviewed_at, reject_reason FROM skills_registry WHERE name = $1
 `
 
 // Used for name-collision detection at upload (skills_registry.name is UNIQUE).
@@ -197,6 +208,10 @@ func (q *Queries) GetSkillByName(ctx context.Context, name string) (SkillsRegist
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Status,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.RejectReason,
 	)
 	return i, err
 }
@@ -236,15 +251,16 @@ func (q *Queries) ListAgentsUsingSkill(ctx context.Context, skillID string) ([]L
 }
 
 const listEnabledSkillsForAgent = `-- name: ListEnabledSkillsForAgent :many
-SELECT s.skill_id, s.name, s.description, s.version, s.skill_source, s.storage_url, s.storage_size, s.storage_sha256, s.license, s.compatibility, s.allowed_tools, s.enabled, s.created_by, s.created_at, s.updated_at FROM agent_skills a
+SELECT s.skill_id, s.name, s.description, s.version, s.skill_source, s.storage_url, s.storage_size, s.storage_sha256, s.license, s.compatibility, s.allowed_tools, s.enabled, s.created_by, s.created_at, s.updated_at, s.status, s.reviewed_by, s.reviewed_at, s.reject_reason FROM agent_skills a
 JOIN skills_registry s ON s.skill_id = a.skill_id
-WHERE a.agent_id = $1 AND s.enabled = TRUE
+WHERE a.agent_id = $1 AND s.enabled = TRUE AND s.status = 'published'
 ORDER BY a.created_at ASC
 `
 
-// Worker capability load: enabled skills linked to the agent, joined for
-// metadata (storage_url etc.). The loader fetches SKILL.md content from the
-// object store in parallel using storage_url.
+// Worker capability load: published + enabled skills linked to the agent,
+// joined for metadata (storage_url etc.). pending/rejected are never loaded.
+// The loader fetches SKILL.md content from the object store in parallel using
+// storage_url.
 func (q *Queries) ListEnabledSkillsForAgent(ctx context.Context, agentID string) ([]SkillsRegistry, error) {
 	rows, err := q.db.Query(ctx, listEnabledSkillsForAgent, agentID)
 	if err != nil {
@@ -270,6 +286,10 @@ func (q *Queries) ListEnabledSkillsForAgent(ctx context.Context, agentID string)
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Status,
+			&i.ReviewedBy,
+			&i.ReviewedAt,
+			&i.RejectReason,
 		); err != nil {
 			return nil, err
 		}
@@ -281,16 +301,16 @@ func (q *Queries) ListEnabledSkillsForAgent(ctx context.Context, agentID string)
 	return items, nil
 }
 
-const listSkills = `-- name: ListSkills :many
-SELECT skill_id, name, description, version, skill_source, storage_url, storage_size, storage_sha256, license, compatibility, allowed_tools, enabled, created_by, created_at, updated_at FROM skills_registry
-WHERE enabled = TRUE OR $1::bool
+const listPublishedSkills = `-- name: ListPublishedSkills :many
+SELECT skill_id, name, description, version, skill_source, storage_url, storage_size, storage_sha256, license, compatibility, allowed_tools, enabled, created_by, created_at, updated_at, status, reviewed_by, reviewed_at, reject_reason FROM skills_registry
+WHERE status = 'published' AND enabled = TRUE
 ORDER BY created_at DESC
 `
 
-// Enabled skills by default. include_disabled=TRUE (platform admin) adds the
-// disabled rows. Newest first.
-func (q *Queries) ListSkills(ctx context.Context, dollar_1 bool) ([]SkillsRegistry, error) {
-	rows, err := q.db.Query(ctx, listSkills, dollar_1)
+// Hub default view: published AND enabled. Visible to all logged-in users.
+// Newest first.
+func (q *Queries) ListPublishedSkills(ctx context.Context) ([]SkillsRegistry, error) {
+	rows, err := q.db.Query(ctx, listPublishedSkills)
 	if err != nil {
 		return nil, err
 	}
@@ -314,6 +334,10 @@ func (q *Queries) ListSkills(ctx context.Context, dollar_1 bool) ([]SkillsRegist
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Status,
+			&i.ReviewedBy,
+			&i.ReviewedAt,
+			&i.RejectReason,
 		); err != nil {
 			return nil, err
 		}
@@ -323,6 +347,195 @@ func (q *Queries) ListSkills(ctx context.Context, dollar_1 bool) ([]SkillsRegist
 		return nil, err
 	}
 	return items, nil
+}
+
+const listSkills = `-- name: ListSkills :many
+SELECT skill_id, name, description, version, skill_source, storage_url, storage_size, storage_sha256, license, compatibility, allowed_tools, enabled, created_by, created_at, updated_at, status, reviewed_by, reviewed_at, reject_reason FROM skills_registry
+ORDER BY created_at DESC
+`
+
+// Admin view: every skill regardless of status/enabled (RequirePlatformAdmin).
+// Newest first.
+func (q *Queries) ListSkills(ctx context.Context) ([]SkillsRegistry, error) {
+	rows, err := q.db.Query(ctx, listSkills)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SkillsRegistry
+	for rows.Next() {
+		var i SkillsRegistry
+		if err := rows.Scan(
+			&i.SkillID,
+			&i.Name,
+			&i.Description,
+			&i.Version,
+			&i.SkillSource,
+			&i.StorageUrl,
+			&i.StorageSize,
+			&i.StorageSha256,
+			&i.License,
+			&i.Compatibility,
+			&i.AllowedTools,
+			&i.Enabled,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Status,
+			&i.ReviewedBy,
+			&i.ReviewedAt,
+			&i.RejectReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSkillsByOwner = `-- name: ListSkillsByOwner :many
+SELECT skill_id, name, description, version, skill_source, storage_url, storage_size, storage_sha256, license, compatibility, allowed_tools, enabled, created_by, created_at, updated_at, status, reviewed_by, reviewed_at, reject_reason FROM skills_registry
+WHERE created_by = $1
+ORDER BY created_at DESC
+`
+
+// scope=mine: every status owned by the given user (pending/published/rejected).
+func (q *Queries) ListSkillsByOwner(ctx context.Context, createdBy *string) ([]SkillsRegistry, error) {
+	rows, err := q.db.Query(ctx, listSkillsByOwner, createdBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SkillsRegistry
+	for rows.Next() {
+		var i SkillsRegistry
+		if err := rows.Scan(
+			&i.SkillID,
+			&i.Name,
+			&i.Description,
+			&i.Version,
+			&i.SkillSource,
+			&i.StorageUrl,
+			&i.StorageSize,
+			&i.StorageSha256,
+			&i.License,
+			&i.Compatibility,
+			&i.AllowedTools,
+			&i.Enabled,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Status,
+			&i.ReviewedBy,
+			&i.ReviewedAt,
+			&i.RejectReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reviewSkill = `-- name: ReviewSkill :one
+UPDATE skills_registry
+SET status        = $2,
+    reviewed_by   = $3,
+    reviewed_at   = NOW(),
+    reject_reason = $4,
+    updated_at    = NOW()
+WHERE skill_id = $1
+RETURNING skill_id, name, description, version, skill_source, storage_url, storage_size, storage_sha256, license, compatibility, allowed_tools, enabled, created_by, created_at, updated_at, status, reviewed_by, reviewed_at, reject_reason
+`
+
+type ReviewSkillParams struct {
+	SkillID      string  `json:"skill_id"`
+	Status       string  `json:"status"`
+	ReviewedBy   *string `json:"reviewed_by"`
+	RejectReason *string `json:"reject_reason"`
+}
+
+// Admin review: flip status pending→published/rejected, stamp reviewer + time +
+// reject_reason. Guarded at the handler layer (only pending rows reviewable;
+// non-pending → 409 invalid_state). updated_at bumped.
+func (q *Queries) ReviewSkill(ctx context.Context, arg ReviewSkillParams) (SkillsRegistry, error) {
+	row := q.db.QueryRow(ctx, reviewSkill,
+		arg.SkillID,
+		arg.Status,
+		arg.ReviewedBy,
+		arg.RejectReason,
+	)
+	var i SkillsRegistry
+	err := row.Scan(
+		&i.SkillID,
+		&i.Name,
+		&i.Description,
+		&i.Version,
+		&i.SkillSource,
+		&i.StorageUrl,
+		&i.StorageSize,
+		&i.StorageSha256,
+		&i.License,
+		&i.Compatibility,
+		&i.AllowedTools,
+		&i.Enabled,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Status,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.RejectReason,
+	)
+	return i, err
+}
+
+const setSkillVisibility = `-- name: SetSkillVisibility :one
+UPDATE skills_registry
+SET enabled    = $2,
+    updated_at = NOW()
+WHERE skill_id = $1
+RETURNING skill_id, name, description, version, skill_source, storage_url, storage_size, storage_sha256, license, compatibility, allowed_tools, enabled, created_by, created_at, updated_at, status, reviewed_by, reviewed_at, reject_reason
+`
+
+type SetSkillVisibilityParams struct {
+	SkillID string `json:"skill_id"`
+	Enabled bool   `json:"enabled"`
+}
+
+// Admin take-down switch: enabled TRUE/FALSE. Only meaningful for published
+// rows (pending/rejected are never loaded anyway). updated_at bumped.
+func (q *Queries) SetSkillVisibility(ctx context.Context, arg SetSkillVisibilityParams) (SkillsRegistry, error) {
+	row := q.db.QueryRow(ctx, setSkillVisibility, arg.SkillID, arg.Enabled)
+	var i SkillsRegistry
+	err := row.Scan(
+		&i.SkillID,
+		&i.Name,
+		&i.Description,
+		&i.Version,
+		&i.SkillSource,
+		&i.StorageUrl,
+		&i.StorageSize,
+		&i.StorageSha256,
+		&i.License,
+		&i.Compatibility,
+		&i.AllowedTools,
+		&i.Enabled,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Status,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.RejectReason,
+	)
+	return i, err
 }
 
 const updateSkill = `-- name: UpdateSkill :one
@@ -338,7 +551,7 @@ SET description     = $2,
     enabled         = $10,
     updated_at      = NOW()
 WHERE skill_id = $1
-RETURNING skill_id, name, description, version, skill_source, storage_url, storage_size, storage_sha256, license, compatibility, allowed_tools, enabled, created_by, created_at, updated_at
+RETURNING skill_id, name, description, version, skill_source, storage_url, storage_size, storage_sha256, license, compatibility, allowed_tools, enabled, created_by, created_at, updated_at, status, reviewed_by, reviewed_at, reject_reason
 `
 
 type UpdateSkillParams struct {
@@ -356,8 +569,9 @@ type UpdateSkillParams struct {
 
 // Full-row patch (handler loads current + substitutes changed fields). Mutable:
 // description, version, storage_url/size/sha256 (re-upload), license,
-// compatibility, allowed_tools, enabled. name/skill_source/created_by are
-// immutable here (rename = delete + create). updated_at bumped.
+// compatibility, allowed_tools, enabled. name/skill_source/created_by/status
+// are immutable here (rename = delete + create; status via ReviewSkill).
+// updated_at bumped.
 func (q *Queries) UpdateSkill(ctx context.Context, arg UpdateSkillParams) (SkillsRegistry, error) {
 	row := q.db.QueryRow(ctx, updateSkill,
 		arg.SkillID,
@@ -388,6 +602,10 @@ func (q *Queries) UpdateSkill(ctx context.Context, arg UpdateSkillParams) (Skill
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Status,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.RejectReason,
 	)
 	return i, err
 }

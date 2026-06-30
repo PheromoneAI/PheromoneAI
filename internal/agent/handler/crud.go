@@ -165,6 +165,17 @@ func (h *Handler) getAgent(c *gin.Context) {
 	}
 	resp := toAgentResponse(row)
 	resp.CurrentUserRole = h.resolveCallerRole(c, row)
+	// Echo bound capability refs so the Web ConfigTab can pre-fill selections.
+	if skills, err := h.store.ListSkillRefs(c.Request.Context(), row.AgentID); err == nil {
+		resp.Skills = skills
+	} else {
+		h.logger.Warn("list skill refs failed", "agent_id", row.AgentID, "error", err)
+	}
+	if mcps, err := h.store.ListMCPRefs(c.Request.Context(), row.AgentID); err == nil {
+		resp.MCPServers = mcps
+	} else {
+		h.logger.Warn("list mcp refs failed", "agent_id", row.AgentID, "error", err)
+	}
 	respond(c, http.StatusOK, resp)
 }
 

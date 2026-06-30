@@ -72,4 +72,13 @@ export function useDeleteTeam(tid: string) {
   });
 }
 
+/** GET /api/teams/:tid/usage — Team 用量聚合（add-team-usage-aggregation，member+ 可见） */
+export function useTeamUsage(tid: string | undefined, days = 30) {
+  return useQuery<API.TeamUsageResponse>({
+    queryKey: ['team', tid ?? '', 'usage', days] as const,
+    queryFn: () => api.get<API.TeamUsageResponse>(`/api/teams/${tid}/usage`, { days }),
+    enabled: !!tid,
+  });
+}
+
 export { TEAMS_KEY, teamKey };

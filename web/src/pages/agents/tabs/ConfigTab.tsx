@@ -8,13 +8,20 @@ import {
   ProFormDependency,
 } from '@ant-design/pro-components';
 import { App, Card, Space, Button } from 'antd';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import SoulEditor from '@/components/agent/SoulEditor';
 import CapabilitiesSelector from '@/components/agent/CapabilitiesSelector';
 import AdvancedSection from '@/components/AdvancedSection';
 import AvatarUploader from '@/components/AvatarUploader';
-import { useUpdateAgent, usePublishAgent } from '@/services/api/agent';
+import {
+  useUpdateAgent,
+  usePublishAgent,
+  usePutAgentSkills,
+  usePutAgentMCPServers,
+} from '@/services/api/agent';
 import { useTeamModels } from '@/services/api/teamModel';
+import { useSkillList } from '@/services/api/skill';
+import { useMCPList } from '@/services/api/mcp';
 import OneTimeSecretModal from '@/components/agent/OneTimeSecretModal';
 
 interface ConfigTabProps {
@@ -79,11 +86,57 @@ export default function ConfigTab({ name, agent, canWrite }: ConfigTabProps) {
   const { data: models } = useTeamModels(agent.team_id);
   const updateAgent = useUpdateAgent(name);
   const publishAgent = usePublishAgent(name);
+  const putSkills = usePutAgentSkills(agent.team_id, name);
+  const putMCPServers = usePutAgentMCPServers(agent.team_id, name);
+  const { data: skills } = useSkillList();
+  const { data: mcps } = useMCPList();
   const [credModal, setCredModal] = useState<string | null>(null);
+  const [form] = ProForm.useForm();
 
   const modelOptions = (models ?? [])
     .filter((m) => m.enabled)
     .map((m) => ({ label: `${m.name}（${m.provider}/${m.model_name}）`, value: m.name }));
+
+  // name → id 映射：AgentResponse.skills/mcp_servers 回显的是 {Name}（无 id），
+  // 绑定端点要 id 数组，故从 published+enabled list 反查。
+  const skillNameToId = useMemo(() => {
+    const m = new Map<string, string>();
+    (skills ?? []).forEach((s) => m.set(s.name, s.skill_id));
+    return m;
+  }, [skills]);
+  const mcpNameToId = useMemo(() => {
+    const m = new Map<string, string>();
+    (mcps ?? []).forEach((mc) => m.set(mc.name, mc.mcp_server_id));
+    return m;
+  }, [mcps]);
+
+  // 回显：从 agent.skills/agent.mcp_servers（ref {Name}）反查 id
+  const initialSkillIds = useMemo(
+    () =>
+      (agent.skills ?? [])
+        .map((ref) => skillNameToId.get(ref.Name))
+        .filter((id): id is string => !!id),
+    [agent.skills, skillNameToId],
+  );
+  const initialMcpIds = useMemo(
+    () =>
+      (agent.mcp_servers ?? [])
+        .map((ref) => mcpNameToId.get(ref.Name))
+        .filter((id): id is string => !!id),
+    [agent.mcp_servers, mcpNameToId],
+  );
+
+  // skill/mcp list 异步加载完成后，把反查到的 id 回填到 capabilities 字段。
+  // 仅在用户尚未手动编辑该字段时回填（isFieldTouched=false），避免 list
+  // refetch 产生新数组身份时覆盖用户正在进行的编辑。
+  useEffect(() => {
+    if (!form.isFieldTouched(['capabilities', 'skills'])) {
+      form.setFieldValue(['capabilities', 'skills'], initialSkillIds);
+    }
+    if (!form.isFieldTouched(['capabilities', 'mcp_servers'])) {
+      form.setFieldValue(['capabilities', 'mcp_servers'], initialMcpIds);
+    }
+  }, [form, initialSkillIds, initialMcpIds]);
 
   const buildPayload = (values: Record<string, unknown>): API.UpdateAgentRequest => {
     const caps = values.capabilities as
@@ -108,7 +161,28 @@ export default function ConfigTab({ name, agent, canWrite }: ConfigTabProps) {
 
   const handleSave = async (values: Record<string, unknown>) => {
     await updateAgent.mutateAsync(buildPayload(values));
-    message.success('配置已保存');
+    // 绑定 skill / mcp（全量替换；端点要 id 数组）
+    const caps = values.capabilities as
+      | { skills?: string[]; mcp_servers?: string[] }
+      | undefined;
+    const skillIds = caps?.skills ?? [];
+    const mcpItems = (caps?.mcp_servers ?? []).map((id) => ({ mcp_server_id: id }));
+    let bindFailed = false;
+    try {
+      await Promise.all([
+        putSkills.mutateAsync(skillIds),
+        putMCPServers.mutateAsync(mcpItems),
+      ]);
+    } catch {
+      // 绑定失败（如引用了已下架项 → 400 skill_not_found/mcp_not_found）。
+      // onError 已全局提示具体错误；标记以便区分提示文案。
+      bindFailed = true;
+    }
+    if (bindFailed) {
+      message.warning('配置已保存，但 Skill / MCP 绑定失败，请检查所选项是否已下架');
+    } else {
+      message.success('配置已保存');
+    }
   };
 
   const handleSaveAndPublish = async (values: Record<string, unknown>) => {
@@ -124,6 +198,7 @@ export default function ConfigTab({ name, agent, canWrite }: ConfigTabProps) {
 
   return (
     <ProForm
+      form={form}
       layout="vertical"
       disabled={!canWrite}
       initialValues={{
@@ -140,8 +215,8 @@ export default function ConfigTab({ name, agent, canWrite }: ConfigTabProps) {
         capabilities: {
           tool_groups: agent.tool_groups,
           tool_groups_all: agent.tool_groups_all,
-          skills: agent.skills,
-          mcp_servers: agent.mcp_servers,
+          skills: [],
+          mcp_servers: [],
         },
       }}
       onFinish={handleSave}
@@ -210,7 +285,7 @@ export default function ConfigTab({ name, agent, canWrite }: ConfigTabProps) {
 
         <Card title="能力" size="small" style={{ marginBottom: 16 }}>
           <ProForm.Item name="capabilities" label="Skills / MCP / Tool Groups">
-            <CapabilitiesSelector />
+            <CapabilitiesSelector mode="edit" />
           </ProForm.Item>
         </Card>
 

@@ -83,10 +83,10 @@ func (h *Handler) Register(g *gin.RouterGroup) {
 
 	mcps := g.Group("/api/mcp-servers")
 	mcps.GET("", h.listMCPServers)
-	mcps.POST("", h.rbac.RequirePlatformAdmin(), h.createMCPServer)
+	mcps.POST("", h.createMCPServer) // any logged-in user uploads (pending); admin → published
 	mcps.GET("/:id", h.getMCPServer)
-	mcps.PUT("/:id", h.rbac.RequirePlatformAdmin(), h.updateMCPServer)
-	mcps.DELETE("/:id", h.rbac.RequirePlatformAdmin(), h.deleteMCPServer)
+	mcps.PUT("/:id", h.updateMCPServer)    // creator (pending) or admin
+	mcps.DELETE("/:id", h.deleteMCPServer) // creator (pending) or admin
 
 	// Agent capability links use team/name two-segment naming (GitHub owner/repo
 	// style): name is unique within a team, so resolution is unambiguous.
@@ -94,6 +94,21 @@ func (h *Handler) Register(g *gin.RouterGroup) {
 	agentCaps.PUT("/skills", h.rbac.RequireAgentRole(rbac.AgentRoleAdmin, rbac.AgentRoleWrite), h.putAgentSkills)
 	agentCaps.PUT("/mcp-servers", h.rbac.RequireAgentRole(rbac.AgentRoleAdmin, rbac.AgentRoleWrite), h.putAgentMCPServers)
 	agentCaps.PATCH("/tool-groups", h.rbac.RequireAgentRole(rbac.AgentRoleAdmin, rbac.AgentRoleWrite), h.patchAgentToolGroups)
+
+	// Admin review console: every route requires platform admin. Review/visibility
+	// operate on the registry's status/enabled; admin delete force-removes links.
+	adminSkills := g.Group("/api/admin/skills", h.rbac.RequirePlatformAdmin())
+	adminSkills.GET("", h.adminListSkills)
+	adminSkills.POST("/:sid/review", h.adminReviewSkill)
+	adminSkills.PATCH("/:sid/visibility", h.adminSkillVisibility)
+	adminSkills.DELETE("/:sid", h.adminDeleteSkill)
+
+	adminMCPs := g.Group("/api/admin/mcp-servers", h.rbac.RequirePlatformAdmin())
+	adminMCPs.GET("", h.adminListMCPs)
+	adminMCPs.GET("/:id/full", h.adminGetMCPFull)
+	adminMCPs.POST("/:id/review", h.adminReviewMCP)
+	adminMCPs.PATCH("/:id/visibility", h.adminMCPVisibility)
+	adminMCPs.DELETE("/:id", h.adminDeleteMCP)
 }
 
 // --- helpers -------------------------------------------------------------
@@ -180,8 +195,8 @@ func isValidHTTPURL(s string) bool {
 // --- Skill CRUD ----------------------------------------------------------
 
 func (h *Handler) listSkills(c *gin.Context) {
-	includeDisabled := h.isAdmin(c) && c.Query("include_disabled") == "true"
-	rows, err := h.store.ListSkills(c.Request.Context(), includeDisabled)
+	scope, owner := listScope(c, h)
+	rows, err := h.store.ListSkills(c.Request.Context(), scope, owner)
 	if err != nil {
 		httperr.Respond(c, err)
 		return
@@ -199,6 +214,13 @@ func (h *Handler) getSkill(c *gin.Context) {
 		httperr.Respond(c, err)
 		return
 	}
+	// Non-published items are visible only to their creator + platform admin.
+	if row.Status != plugin.StatusPublished && !h.isAdmin(c) {
+		if row.CreatedBy == nil || *row.CreatedBy != h.userID(c) {
+			httperr.Respond(c, plugin.ErrSkillNotFound)
+			return
+		}
+	}
 	content, err := h.os.Get(c.Request.Context(), row.StorageURL)
 	if err != nil {
 		httperr.Respond(c, httperr.New(http.StatusInternalServerError, "skill_content_unavailable", "failed to fetch skill content"))
@@ -214,21 +236,24 @@ func (h *Handler) createSkill(c *gin.Context) {
 		return
 	}
 
-	// Decide source: platform admin → builtin (no created_by); else organization.
+	// Decide source + status: platform admin → builtin/published (no created_by);
+	// else → organization/pending (created_by tracked, awaits review).
 	source := plugin.SkillSourceOrganization
+	status := plugin.StatusPending
 	var createdBy *string
 	if h.isAdmin(c) {
 		source = plugin.SkillSourceBuiltin
+		status = plugin.StatusPublished
 	} else {
 		uid := h.userID(c)
 		createdBy = &uid
 	}
 
-	row, ok := h.createSkillWithRetry(c, upload, source, createdBy)
+	row, ok := h.createSkillWithRetry(c, upload, source, status, createdBy)
 	if !ok {
 		return
 	}
-	h.logger.Info("skill_created", "skill_id", row.SkillID, "name", upload.name, "source", source, "operator", h.userID(c))
+	h.logger.Info("skill_created", "skill_id", row.SkillID, "name", upload.name, "source", source, "status", status, "operator", h.userID(c))
 	c.JSON(http.StatusCreated, plugin.CreateSkillResponse{SkillID: row.SkillID})
 }
 
@@ -300,7 +325,7 @@ func (h *Handler) parseSkillUpload(c *gin.Context) (skillUpload, bool) {
 
 // createSkillWithRetry uploads the SKILL.md and inserts the row, retrying once
 // on an id collision. On error it responds and returns ok=false.
-func (h *Handler) createSkillWithRetry(c *gin.Context, u skillUpload, source string, createdBy *string) (plugin.SkillRow, bool) {
+func (h *Handler) createSkillWithRetry(c *gin.Context, u skillUpload, source, status string, createdBy *string) (plugin.SkillRow, bool) {
 	var row plugin.SkillRow
 	var err error
 	for attempt := 0; attempt < 2; attempt++ {
@@ -325,6 +350,7 @@ func (h *Handler) createSkillWithRetry(c *gin.Context, u skillUpload, source str
 			StorageSize:   &u.size,
 			StorageSHA256: &u.sha,
 			Enabled:       true,
+			Status:        status,
 			CreatedBy:     createdBy,
 		})
 		if err == nil {
@@ -414,6 +440,10 @@ func (h *Handler) deleteSkill(c *gin.Context) {
 		httperr.Respond(c, err)
 		return
 	}
+	if !h.canModifySkill(c, row) {
+		httperr.Respond(c, httperr.New(http.StatusForbidden, "skill_forbidden", "only the creator (pending) or a platform admin can delete this skill"))
+		return
+	}
 	force := c.Query("force") == "true"
 	count, err := h.store.CountAgentSkills(c.Request.Context(), row.SkillID)
 	if err != nil {
@@ -449,12 +479,16 @@ func (h *Handler) deleteSkill(c *gin.Context) {
 }
 
 // canModifySkill reports whether the current user may modify the skill: platform
-// admin always; organization skill only its creator.
+// admin always; otherwise only the creator AND only while the skill is still
+// pending (once published, edits require an admin — see review/visibility).
 func (h *Handler) canModifySkill(c *gin.Context, row plugin.SkillRow) bool {
 	if h.isAdmin(c) {
 		return true
 	}
 	if row.SkillSource == plugin.SkillSourceBuiltin {
+		return false
+	}
+	if row.Status != plugin.StatusPending {
 		return false
 	}
 	return row.CreatedBy != nil && *row.CreatedBy == h.userID(c)

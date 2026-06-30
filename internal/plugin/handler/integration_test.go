@@ -315,3 +315,69 @@ func registerTestGroup(t *testing.T, name string) {
 }
 
 func strPtr(s string) *string { return &s }
+
+// Scenario (§4.4): 绑定 pending / 下架 skill 被拒 → 400 skill_not_found；
+// 绑定 published+enabled 成功 → 204。
+func TestPluginHandler_BindRejectsUnpublishable(t *testing.T) {
+	engine, c, _, _, _, cleanup := pluginIntegrationEnv(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	store := pg.NewPluginStore(c.Pool)
+	// pending skill — not bindable.
+	if _, err := store.CreateSkill(ctx, plugin.CreateSkillParams{
+		SkillID: "skl-pending", Name: "pending", SkillSource: plugin.SkillSourceOrganization,
+		StorageURL: "s3://p", Enabled: true, Status: plugin.StatusPending,
+	}); err != nil {
+		t.Fatalf("create pending: %v", err)
+	}
+	// published but disabled — not bindable.
+	if _, err := store.CreateSkill(ctx, plugin.CreateSkillParams{
+		SkillID: "skl-disabled", Name: "disabled", SkillSource: plugin.SkillSourceOrganization,
+		StorageURL: "s3://d", Enabled: false, Status: plugin.StatusPublished,
+	}); err != nil {
+		t.Fatalf("create disabled: %v", err)
+	}
+	// published + enabled — bindable.
+	if _, err := store.CreateSkill(ctx, plugin.CreateSkillParams{
+		SkillID: "skl-ok", Name: "ok", SkillSource: plugin.SkillSourceBuiltin,
+		StorageURL: "s3://ok", Enabled: true, Status: plugin.StatusPublished,
+	}); err != nil {
+		t.Fatalf("create ok: %v", err)
+	}
+
+	// Bind pending → 400.
+	body, _ := json.Marshal(plugin.PutAgentSkillsRequest{"skl-pending"})
+	req := httptest.NewRequest(http.MethodPut, "/api/teams/t1/agents/writer/skills", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	engine.ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("bind pending = %d, want 400; body=%s", w.Code, w.Body.String())
+	}
+	var errBody map[string]any
+	json.Unmarshal(w.Body.Bytes(), &errBody)
+	if errBody["error"] != "skill_not_found" {
+		t.Fatalf("bind pending error = %v, want skill_not_found", errBody["error"])
+	}
+
+	// Bind disabled → 400.
+	body, _ = json.Marshal(plugin.PutAgentSkillsRequest{"skl-disabled"})
+	req = httptest.NewRequest(http.MethodPut, "/api/teams/t1/agents/writer/skills", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	engine.ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("bind disabled = %d, want 400", w.Code)
+	}
+
+	// Bind published+enabled → 204.
+	body, _ = json.Marshal(plugin.PutAgentSkillsRequest{"skl-ok"})
+	req = httptest.NewRequest(http.MethodPut, "/api/teams/t1/agents/writer/skills", bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	engine.ServeHTTP(w, req)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("bind ok = %d, want 204; body=%s", w.Code, w.Body.String())
+	}
+}

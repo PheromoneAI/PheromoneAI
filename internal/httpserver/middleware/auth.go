@@ -5,6 +5,7 @@ package middleware
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +31,20 @@ type AdminChecker interface {
 	IsPlatformAdmin(ctx context.Context, userID string) (bool, error)
 }
 
+// UserStatusChecker is an optional extension of AdminChecker that also reports
+// the ban / soft-delete state. When the checker implements this interface, the
+// JWT middleware rejects banned or soft-deleted users with 403 user_banned
+// (accepting up to adminCacheTTL of skew — the status is cached alongside the
+// admin flag). internal/store/pg.UserStore satisfies this via UserStatus.
+type UserStatusChecker interface {
+	AdminChecker
+	UserStatus(ctx context.Context, userID string) (isAdmin, isBanned, deleted bool, err error)
+}
+
+// ErrUserBanned is returned by the JWT middleware when the authenticated user
+// is banned or soft-deleted (their existing JWT is no longer honored).
+var ErrUserBanned = httperr.New(http.StatusForbidden, "user_banned", "user is banned or deleted")
+
 // jwtMiddleware verifies the Bearer JWT and loads user identity into the gin
 // context. is_platform_admin is cached per user for adminCacheTTL so a request
 // storm does not hammer the users table.
@@ -46,8 +61,10 @@ type jwtMiddleware struct {
 const adminCacheTTL = 60 * time.Second
 
 type adminCacheEntry struct {
-	isAdmin bool
-	expires time.Time
+	isAdmin  bool
+	isBanned bool
+	deleted  bool
+	expires  time.Time
 }
 
 // NewJWT returns a gin middleware that verifies HS256 JWTs from the
@@ -83,11 +100,19 @@ func (m *jwtMiddleware) handle(c *gin.Context) {
 	c.Set(CtxTokenClaims, claims)
 
 	if m.checker != nil && claims.UserID != "" {
-		isAdmin, err := m.cachedIsAdmin(c.Request.Context(), claims.UserID)
+		isAdmin, isBanned, deleted, err := m.cachedUserStatus(c.Request.Context(), claims.UserID)
 		if err != nil {
-			// Fail closed: on lookup error treat as non-admin rather than 500ing
-			// every request. The decision is auditable via logs.
+			// Fail closed: on lookup error treat as non-admin (and not banned) rather
+			// than 500ing every request. The decision is auditable via logs.
 			isAdmin = false
+		}
+		// Banned or soft-deleted users' existing JWTs are rejected immediately.
+		// The status is cached for adminCacheTTL, so a fresh ban takes effect
+		// within that window (accepted trade-off, see redesign-topnav-hub-review).
+		if isBanned || deleted {
+			httperr.Respond(c, ErrUserBanned)
+			c.Abort()
+			return
 		}
 		c.Set(CtxIsAdmin, isAdmin)
 	} else {
@@ -96,22 +121,29 @@ func (m *jwtMiddleware) handle(c *gin.Context) {
 	c.Next()
 }
 
-func (m *jwtMiddleware) cachedIsAdmin(ctx context.Context, userID string) (bool, error) {
+func (m *jwtMiddleware) cachedUserStatus(ctx context.Context, userID string) (isAdmin, isBanned, deleted bool, err error) {
 	m.mu.Lock()
 	if e, ok := m.cache[userID]; ok && time.Now().Before(e.expires) {
 		m.mu.Unlock()
-		return e.isAdmin, nil
+		return e.isAdmin, e.isBanned, e.deleted, nil
 	}
 	m.mu.Unlock()
 
-	isAdmin, err := m.checker.IsPlatformAdmin(ctx, userID)
+	// Prefer the combined UserStatus call (one DB hit carries admin + ban +
+	// delete); fall back to IsPlatformAdmin for checkers that have not been
+	// upgraded yet (no ban enforcement in that case).
+	if sc, ok := m.checker.(UserStatusChecker); ok {
+		isAdmin, isBanned, deleted, err = sc.UserStatus(ctx, userID)
+	} else {
+		isAdmin, err = m.checker.IsPlatformAdmin(ctx, userID)
+	}
 	if err != nil {
-		return false, err
+		return false, false, false, err
 	}
 	m.mu.Lock()
-	m.cache[userID] = adminCacheEntry{isAdmin: isAdmin, expires: time.Now().Add(adminCacheTTL)}
+	m.cache[userID] = adminCacheEntry{isAdmin: isAdmin, isBanned: isBanned, deleted: deleted, expires: time.Now().Add(adminCacheTTL)}
 	m.mu.Unlock()
-	return isAdmin, nil
+	return isAdmin, isBanned, deleted, nil
 }
 
 // ParseUserID reads the authenticated user id from the gin context. Returns

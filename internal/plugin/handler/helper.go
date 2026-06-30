@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/agentmesh/agentmesh/internal/crypto"
@@ -120,4 +121,28 @@ func formatTime(t time.Time) string {
 		return ""
 	}
 	return t.UTC().Format(time.RFC3339)
+}
+
+// formatPtrTime renders a *time.Time as RFC3339 (empty string for nil/zero).
+func formatPtrTime(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return formatTime(*t)
+}
+
+// listScope resolves the hub list scope from query params + caller identity:
+//   - admin with ?include_deleted=true → ScopeAll (every status, admin console)
+//   - ?scope=mine → ScopeMine (caller's own uploads, every status)
+//   - default → ScopePublished (published AND enabled, the hub default)
+//
+// owner is the caller's user_id, read only for ScopeMine.
+func listScope(c *gin.Context, h *Handler) (plugin.ListScope, string) {
+	if c.Query("scope") == "mine" {
+		return plugin.ScopeMine, h.userID(c)
+	}
+	if h.isAdmin(c) && c.Query("include_deleted") == "true" {
+		return plugin.ScopeAll, ""
+	}
+	return plugin.ScopePublished, ""
 }

@@ -14,6 +14,13 @@ const (
 	SkillSourceCustom       = "custom" // CHECK-allowed, unused in v0.1
 )
 
+// Skill / MCP review lifecycle statuses (CHECK-constrained in 0016).
+const (
+	StatusPending   = "pending"
+	StatusPublished = "published"
+	StatusRejected  = "rejected"
+)
+
 // MCP transport types (CHECK-constrained in 0004).
 const (
 	TransportStdio          = "stdio"
@@ -27,6 +34,18 @@ const (
 	LoadStrategyPreload  = "preload"
 )
 
+// ListScope selects which rows a hub list call returns.
+type ListScope string
+
+const (
+	// ScopePublished returns status='published' AND enabled=TRUE (hub default).
+	ScopePublished ListScope = "published"
+	// ScopeMine returns every status owned by the caller (scope=mine).
+	ScopeMine ListScope = "mine"
+	// ScopeAll returns every row regardless of status/enabled (admin only).
+	ScopeAll ListScope = "all"
+)
+
 // Error sentinels for the plugin subdomain. The JSON error body field is
 // "error" (see pkg/httperr); tests assert on these codes.
 var (
@@ -34,9 +53,10 @@ var (
 	ErrSkillTooLarge       = httperr.New(413, "skill_too_large", "skill markdown exceeds 1MB")
 	ErrSkillNotFound       = httperr.New(404, "skill_not_found", "skill not found")
 	ErrMCPNotFound         = httperr.New(404, "mcp_not_found", "mcp server not found")
-	ErrMCPInvalidTransport = httperr.New(400, "mcp_invalid_transport", "transport_type must be stdio, sse, or streamable_http")
-	ErrMCPInvalidURL       = httperr.New(400, "mcp_invalid_url", "server_url is not a valid http(s) url")
+	ErrMCPInvalidTransport = httperr.New(400, "invalid_transport_config", "transport_type must be stdio, sse, or streamable_http")
+	ErrMCPInvalidURL       = httperr.New(400, "invalid_transport_config", "server_url is not a valid http(s) url")
 	ErrResourceInUse       = httperr.New(409, "resource_in_use", "resource is referenced by agents")
+	ErrInvalidState        = httperr.New(409, "invalid_state", "resource is not in a reviewable state")
 	ErrToolGroupUnknown    = httperr.New(400, "tool_group_unknown", "tool group is not registered")
 	// ErrAgentNotFound is returned by the worker-facing capability reads when
 	// the agent row does not exist (or is soft-deleted). It is not an HTTP
@@ -66,6 +86,10 @@ type SkillRow struct {
 	Compatibility *string
 	AllowedTools  []string
 	Enabled       bool
+	Status        string
+	ReviewedBy    *string
+	ReviewedAt    *time.Time
+	RejectReason  *string
 	CreatedBy     *string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
@@ -92,6 +116,11 @@ type MCPServerRow struct {
 	CallbackParam     *string
 	ToolSearchEnabled bool
 	Enabled           bool
+	Status            string
+	ReviewedBy        *string
+	ReviewedAt        *time.Time
+	RejectReason      *string
+	CreatedBy         *string
 	OverrideConfig    map[string]any
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
@@ -118,6 +147,7 @@ type CreateSkillParams struct {
 	Compatibility *string
 	AllowedTools  []string
 	Enabled       bool
+	Status        string
 	CreatedBy     *string
 }
 
@@ -153,6 +183,8 @@ type CreateMCPServerParams struct {
 	CallbackParam     *string
 	ToolSearchEnabled bool
 	Enabled           bool
+	Status            string
+	CreatedBy         *string
 }
 
 // UpdateMCPServerParams is the handler→store patch payload for an MCP server.
@@ -180,23 +212,36 @@ type Store interface {
 	CreateSkill(ctx context.Context, p CreateSkillParams) (SkillRow, error)
 	GetSkill(ctx context.Context, skillID string) (SkillRow, error)
 	GetSkillByName(ctx context.Context, name string) (SkillRow, error)
-	ListSkills(ctx context.Context, includeDisabled bool) ([]SkillRow, error)
+	// ListSkills returns skills by scope. ScopePublished = published AND enabled
+	// (hub default); ScopeMine = every status owned by ownerUserID; ScopeAll =
+	// every row (admin only). ownerUserID is read only for ScopeMine.
+	ListSkills(ctx context.Context, scope ListScope, ownerUserID string) ([]SkillRow, error)
 	UpdateSkill(ctx context.Context, skillID string, p UpdateSkillParams) (SkillRow, error)
 	DeleteSkill(ctx context.Context, skillID string) error
 	CountAgentSkills(ctx context.Context, skillID string) (int64, error)
 	ListAgentsUsingSkill(ctx context.Context, skillID string) ([]AgentRef, error)
 	DeleteAgentSkills(ctx context.Context, skillID string) error // force-delete path
+	// ReviewSkill flips status pending→published/rejected (admin). The handler
+	// guards: only pending rows are reviewable (non-pending → 409 invalid_state).
+	ReviewSkill(ctx context.Context, skillID, reviewerUserID, action, rejectReason string) (SkillRow, error)
+	// SetSkillVisibility toggles enabled (admin take-down switch).
+	SetSkillVisibility(ctx context.Context, skillID string, enabled bool) (SkillRow, error)
 
 	// --- MCP registry ---
 	CreateMCPServer(ctx context.Context, p CreateMCPServerParams) (MCPServerRow, error)
 	GetMCPServer(ctx context.Context, mcpServerID string) (MCPServerRow, error)
 	GetMCPServerByName(ctx context.Context, name string) (MCPServerRow, error)
-	ListMCPServers(ctx context.Context, includeDisabled bool) ([]MCPServerRow, error)
+	// ListMCPServers returns MCP servers by scope (same semantics as ListSkills).
+	ListMCPServers(ctx context.Context, scope ListScope, ownerUserID string) ([]MCPServerRow, error)
 	UpdateMCPServer(ctx context.Context, mcpServerID string, p UpdateMCPServerParams) (MCPServerRow, error)
 	DeleteMCPServer(ctx context.Context, mcpServerID string) error
 	CountAgentMCPServers(ctx context.Context, mcpServerID string) (int64, error)
 	ListAgentsUsingMCPServer(ctx context.Context, mcpServerID string) ([]AgentRef, error)
 	DeleteAgentMCPServers(ctx context.Context, mcpServerID string) error // force-delete path
+	// ReviewMCPServer flips status pending→published/rejected (admin).
+	ReviewMCPServer(ctx context.Context, mcpServerID, reviewerUserID, action, rejectReason string) (MCPServerRow, error)
+	// SetMCPVisibility toggles enabled (admin take-down switch).
+	SetMCPVisibility(ctx context.Context, mcpServerID string, enabled bool) (MCPServerRow, error)
 
 	// --- Agent capability links (full-replace, transactional) ---
 	// ReplaceAgentSkills atomically sets the agent's skill set (DELETE + INSERT).

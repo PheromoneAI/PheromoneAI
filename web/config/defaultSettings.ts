@@ -19,6 +19,9 @@ const defaultSettings: ProLayoutProps = {
   navTheme: 'light',
   layout: 'mix',
   splitMenus: false,
+  // 顶部 3 项均为叶子路由无 children，sider 默认空；空时自动隐藏 sider，
+  // 仅 /teams/:tid/* 下由 app.tsx 的 menuRender 注入工作空间侧栏。
+  suppressSiderWhenMenuEmpty: true,
   colorPrimary: '#1677FF',
   contentWidth: 'Fluid',
   fixedHeader: true,

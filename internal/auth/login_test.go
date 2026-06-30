@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/bcrypt"
@@ -409,4 +410,57 @@ func extractJSONString(t *testing.T, body, key string) string {
 		t.Fatalf("body %q has unterminated value for %q", body, key)
 	}
 	return body[start : start+end]
+}
+
+// Scenario (§5.3): 封禁用户登录 → 403 user_banned（非 401）。
+func TestHandler_LoginBannedRejected(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := newFakeRepo()
+	u, err := repo.CreateUser(context.Background(), CreateUserParams{UserID: "u_banned", DisplayName: "Banned"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Username = "banned"
+	u.PasswordHash = hashPassword(t, "secret")
+	u.IsBanned = true
+	repo.users[u.UserID] = u
+
+	h, _ := newAuthHandler(t, &stubProvider{}, repo)
+	r := newLoginRouter(h)
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/auth/login", strings.NewReader(`{"username":"banned","password":"secret"}`)))
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403; body: %s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "user_banned") {
+		t.Errorf("body %q should contain user_banned", w.Body.String())
+	}
+}
+
+// Scenario (§5.3): 软删用户登录 → 403 user_banned。
+func TestHandler_LoginDeletedRejected(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := newFakeRepo()
+	u, err := repo.CreateUser(context.Background(), CreateUserParams{UserID: "u_del", DisplayName: "Deleted"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Username = "deleted"
+	u.PasswordHash = hashPassword(t, "secret")
+	deletedAt := time.Now()
+	u.DeletedAt = &deletedAt
+	repo.users[u.UserID] = u
+
+	h, _ := newAuthHandler(t, &stubProvider{}, repo)
+	r := newLoginRouter(h)
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/auth/login", strings.NewReader(`{"username":"deleted","password":"secret"}`)))
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403; body: %s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "user_banned") {
+		t.Errorf("body %q should contain user_banned", w.Body.String())
+	}
 }

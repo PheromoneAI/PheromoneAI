@@ -83,11 +83,11 @@
 
 ## Migration Plan
 
-1. migration `0014_hub_review_and_user_ban.up.sql`：
+1. migration `0016_hub_review_and_user_ban.up.sql`：
    - `skills_registry` 加 `status`/`reviewed_by`/`reviewed_at`/`reject_reason` + CHECK + 回填 published。
    - `mcp_servers` 同上。
    - `users` 加 `is_banned`/`banned_at`/`banned_reason`/`deleted_at`。
-2. down `0014_hub_review_and_user_ban.down.sql`：DROP 各列（status 回填不可逆，down 仅删列）。
+2. down `0016_hub_review_and_user_ban.down.sql`：DROP 各列（status 回填不可逆，down 仅删列）。
 3. 部署顺序：先 migration（加列 + 回填不影响现有），再后端（审核端点 + 写权限放开 + 绑定修复），再前端。
 4. 回滚：down migration 删列；后端回滚写权限（MCP 回 admin-only）；前端回滚导航。
 

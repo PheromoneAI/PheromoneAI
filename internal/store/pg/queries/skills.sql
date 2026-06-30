@@ -7,17 +7,18 @@
 
 -- name: CreateSkill :one
 -- Insert a skills_registry row. storage_url/size/sha256 come from the
--- ObjectStore Put + validator. skill_source decided by the handler from
--- is_platform_admin. created_by is NULL for builtin (platform-owned).
+-- ObjectStore Put + validator. skill_source + status decided by the handler
+-- (platform admin → builtin/published; else organization/pending). created_by
+-- is NULL for builtin (platform-owned).
 INSERT INTO skills_registry (
     skill_id, name, description, version, skill_source,
     storage_url, storage_size, storage_sha256,
-    license, compatibility, allowed_tools, enabled, created_by,
+    license, compatibility, allowed_tools, enabled, status, created_by,
     created_at, updated_at
 ) VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8,
-    $9, $10, $11, $12, $13,
+    $9, $10, $11, $12, $13, $14,
     NOW(), NOW()
 )
 RETURNING *;
@@ -29,18 +30,31 @@ SELECT * FROM skills_registry WHERE skill_id = $1;
 -- Used for name-collision detection at upload (skills_registry.name is UNIQUE).
 SELECT * FROM skills_registry WHERE name = $1;
 
--- name: ListSkills :many
--- Enabled skills by default. include_disabled=TRUE (platform admin) adds the
--- disabled rows. Newest first.
+-- name: ListPublishedSkills :many
+-- Hub default view: published AND enabled. Visible to all logged-in users.
+-- Newest first.
 SELECT * FROM skills_registry
-WHERE enabled = TRUE OR $1::bool
+WHERE status = 'published' AND enabled = TRUE
+ORDER BY created_at DESC;
+
+-- name: ListSkillsByOwner :many
+-- scope=mine: every status owned by the given user (pending/published/rejected).
+SELECT * FROM skills_registry
+WHERE created_by = $1
+ORDER BY created_at DESC;
+
+-- name: ListSkills :many
+-- Admin view: every skill regardless of status/enabled (RequirePlatformAdmin).
+-- Newest first.
+SELECT * FROM skills_registry
 ORDER BY created_at DESC;
 
 -- name: UpdateSkill :one
 -- Full-row patch (handler loads current + substitutes changed fields). Mutable:
 -- description, version, storage_url/size/sha256 (re-upload), license,
--- compatibility, allowed_tools, enabled. name/skill_source/created_by are
--- immutable here (rename = delete + create). updated_at bumped.
+-- compatibility, allowed_tools, enabled. name/skill_source/created_by/status
+-- are immutable here (rename = delete + create; status via ReviewSkill).
+-- updated_at bumped.
 UPDATE skills_registry
 SET description     = $2,
     version         = $3,
@@ -52,6 +66,28 @@ SET description     = $2,
     allowed_tools   = $9,
     enabled         = $10,
     updated_at      = NOW()
+WHERE skill_id = $1
+RETURNING *;
+
+-- name: ReviewSkill :one
+-- Admin review: flip status pending→published/rejected, stamp reviewer + time +
+-- reject_reason. Guarded at the handler layer (only pending rows reviewable;
+-- non-pending → 409 invalid_state). updated_at bumped.
+UPDATE skills_registry
+SET status        = $2,
+    reviewed_by   = $3,
+    reviewed_at   = NOW(),
+    reject_reason = $4,
+    updated_at    = NOW()
+WHERE skill_id = $1
+RETURNING *;
+
+-- name: SetSkillVisibility :one
+-- Admin take-down switch: enabled TRUE/FALSE. Only meaningful for published
+-- rows (pending/rejected are never loaded anyway). updated_at bumped.
+UPDATE skills_registry
+SET enabled    = $2,
+    updated_at = NOW()
 WHERE skill_id = $1
 RETURNING *;
 
@@ -82,17 +118,18 @@ LIMIT 20;
 DELETE FROM agent_skills WHERE skill_id = $1;
 
 -- name: ListEnabledSkillsForAgent :many
--- Worker capability load: enabled skills linked to the agent, joined for
--- metadata (storage_url etc.). The loader fetches SKILL.md content from the
--- object store in parallel using storage_url.
+-- Worker capability load: published + enabled skills linked to the agent,
+-- joined for metadata (storage_url etc.). pending/rejected are never loaded.
+-- The loader fetches SKILL.md content from the object store in parallel using
+-- storage_url.
 SELECT s.* FROM agent_skills a
 JOIN skills_registry s ON s.skill_id = a.skill_id
-WHERE a.agent_id = $1 AND s.enabled = TRUE
+WHERE a.agent_id = $1 AND s.enabled = TRUE AND s.status = 'published'
 ORDER BY a.created_at ASC;
 
 -- name: GetEnabledSkillByName :one
--- Import validation: resolve a skill by name (enabled) to its id, so an import
--- can link the new agent to the target team's skill. No rows → 422
+-- Import validation: resolve a skill by name (published + enabled) to its id,
+-- so an import can link the new agent to the target team's skill. No rows → 422
 -- skill_not_found. skills_registry.name is UNIQUE.
 SELECT skill_id, name, version FROM skills_registry
-WHERE name = $1 AND enabled = TRUE;
+WHERE name = $1 AND enabled = TRUE AND status = 'published';

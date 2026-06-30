@@ -4,6 +4,7 @@ import type { ProColumns } from '@ant-design/pro-components';
 import { App, Avatar, Button, Popconfirm, Select, Space, Tag } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useState } from 'react';
+import { useParams } from '@umijs/max';
 import AddMemberModal from '@/components/team/AddMemberModal';
 import RoleTag from '@/components/RoleTag';
 import {
@@ -20,16 +21,13 @@ import { t } from '@/locales/zh-CN';
  * 列：avatar+display_name、role 下拉（owner 可改）、joined_at、操作（移除）。
  * 权限：owner 可改角色 + 移除；admin 可添加 + 移除（不可改角色）；member 只读。
  *
- * 可作独立路由页（/teams/:tid/members），也可嵌入 TeamDetail 的成员 Tab。
- * `embedded=true` 时不套 PageContainer（由父页提供容器）。
+ * 可作独立路由页（/teams/:tid/members，从 useParams 读 tid），也可嵌入
+ * （embedded=true 时不套 PageContainer，由父页提供 tid + 容器）。
  */
-export default function TeamMembers({
-  tid,
-  embedded = false,
-}: {
-  tid: string;
-  embedded?: boolean;
-}) {
+export default function TeamMembers(props: { tid?: string; embedded?: boolean }) {
+  const params = useParams<{ tid: string }>();
+  const tid = props.tid ?? params.tid!;
+  const embedded = props.embedded ?? false;
   const { message } = App.useApp();
   const [modalOpen, setModalOpen] = useState(false);
   const { data: team } = useTeamDetail(tid);

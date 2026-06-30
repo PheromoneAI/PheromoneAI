@@ -108,7 +108,7 @@ func (s *countingStore) GetSkill(context.Context, string) (plugin.SkillRow, erro
 func (s *countingStore) GetSkillByName(context.Context, string) (plugin.SkillRow, error) {
 	return plugin.SkillRow{}, plugin.ErrSkillNotFound
 }
-func (s *countingStore) ListSkills(context.Context, bool) ([]plugin.SkillRow, error) { return nil, nil }
+func (s *countingStore) ListSkills(context.Context, plugin.ListScope, string) ([]plugin.SkillRow, error) { return nil, nil }
 func (s *countingStore) UpdateSkill(context.Context, string, plugin.UpdateSkillParams) (plugin.SkillRow, error) {
 	return plugin.SkillRow{}, nil
 }
@@ -118,6 +118,12 @@ func (s *countingStore) ListAgentsUsingSkill(context.Context, string) ([]plugin.
 	return nil, nil
 }
 func (s *countingStore) DeleteAgentSkills(context.Context, string) error { return nil }
+func (s *countingStore) ReviewSkill(context.Context, string, string, string, string) (plugin.SkillRow, error) {
+	return plugin.SkillRow{}, nil
+}
+func (s *countingStore) SetSkillVisibility(context.Context, string, bool) (plugin.SkillRow, error) {
+	return plugin.SkillRow{}, nil
+}
 func (s *countingStore) CreateMCPServer(context.Context, plugin.CreateMCPServerParams) (plugin.MCPServerRow, error) {
 	return plugin.MCPServerRow{}, nil
 }
@@ -127,7 +133,7 @@ func (s *countingStore) GetMCPServer(context.Context, string) (plugin.MCPServerR
 func (s *countingStore) GetMCPServerByName(context.Context, string) (plugin.MCPServerRow, error) {
 	return plugin.MCPServerRow{}, plugin.ErrMCPNotFound
 }
-func (s *countingStore) ListMCPServers(context.Context, bool) ([]plugin.MCPServerRow, error) {
+func (s *countingStore) ListMCPServers(context.Context, plugin.ListScope, string) ([]plugin.MCPServerRow, error) {
 	return nil, nil
 }
 func (s *countingStore) UpdateMCPServer(context.Context, string, plugin.UpdateMCPServerParams) (plugin.MCPServerRow, error) {
@@ -139,6 +145,12 @@ func (s *countingStore) ListAgentsUsingMCPServer(context.Context, string) ([]plu
 	return nil, nil
 }
 func (s *countingStore) DeleteAgentMCPServers(context.Context, string) error        { return nil }
+func (s *countingStore) ReviewMCPServer(context.Context, string, string, string, string) (plugin.MCPServerRow, error) {
+	return plugin.MCPServerRow{}, nil
+}
+func (s *countingStore) SetMCPVisibility(context.Context, string, bool) (plugin.MCPServerRow, error) {
+	return plugin.MCPServerRow{}, nil
+}
 func (s *countingStore) ReplaceAgentSkills(context.Context, string, []string) error { return nil }
 func (s *countingStore) ReplaceAgentMCPServers(context.Context, string, []plugin.AgentMCPLink) error {
 	return nil

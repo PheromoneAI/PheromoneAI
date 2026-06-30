@@ -49,6 +49,7 @@ func (s *PluginStore) CreateSkill(ctx context.Context, p plugin.CreateSkillParam
 		Compatibility: p.Compatibility,
 		AllowedTools:  jsonBytes(p.AllowedTools),
 		Enabled:       p.Enabled,
+		Status:        p.Status,
 		CreatedBy:     p.CreatedBy,
 	})
 	if err != nil {
@@ -79,8 +80,18 @@ func (s *PluginStore) GetSkillByName(ctx context.Context, name string) (plugin.S
 	return skillRowFromGen(row), nil
 }
 
-func (s *PluginStore) ListSkills(ctx context.Context, includeDisabled bool) ([]plugin.SkillRow, error) {
-	rows, err := s.q.ListSkills(ctx, includeDisabled)
+func (s *PluginStore) ListSkills(ctx context.Context, scope plugin.ListScope, ownerUserID string) ([]plugin.SkillRow, error) {
+	var rows []gen.SkillsRegistry
+	var err error
+	switch scope {
+	case plugin.ScopeMine:
+		owner := &ownerUserID
+		rows, err = s.q.ListSkillsByOwner(ctx, owner)
+	case plugin.ScopeAll:
+		rows, err = s.q.ListSkills(ctx)
+	default: // ScopePublished
+		rows, err = s.q.ListPublishedSkills(ctx)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -182,6 +193,51 @@ func (s *PluginStore) DeleteAgentSkills(ctx context.Context, skillID string) err
 	return s.q.DeleteAgentSkills(ctx, skillID)
 }
 
+// ReviewSkill flips status pending→published/rejected and stamps the reviewer.
+// action is "approve" (→published) or "reject" (→rejected, with reason). The
+// handler guards against reviewing non-pending rows (409 invalid_state); the
+// store returns ErrSkillNotFound on a missing row.
+func (s *PluginStore) ReviewSkill(ctx context.Context, skillID, reviewerUserID, action, rejectReason string) (plugin.SkillRow, error) {
+	status := plugin.StatusPublished
+	var reason *string
+	if action == "reject" {
+		status = plugin.StatusRejected
+		if rejectReason != "" {
+			r := rejectReason
+			reason = &r
+		}
+	}
+	reviewer := reviewerUserID
+	row, err := s.q.ReviewSkill(ctx, gen.ReviewSkillParams{
+		SkillID:      skillID,
+		Status:       status,
+		ReviewedBy:   &reviewer,
+		RejectReason: reason,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return plugin.SkillRow{}, plugin.ErrSkillNotFound
+		}
+		return plugin.SkillRow{}, err
+	}
+	return skillRowFromGen(row), nil
+}
+
+// SetSkillVisibility toggles enabled (admin take-down switch).
+func (s *PluginStore) SetSkillVisibility(ctx context.Context, skillID string, enabled bool) (plugin.SkillRow, error) {
+	row, err := s.q.SetSkillVisibility(ctx, gen.SetSkillVisibilityParams{
+		SkillID: skillID,
+		Enabled: enabled,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return plugin.SkillRow{}, plugin.ErrSkillNotFound
+		}
+		return plugin.SkillRow{}, err
+	}
+	return skillRowFromGen(row), nil
+}
+
 // --- MCP registry --------------------------------------------------------
 
 func (s *PluginStore) CreateMCPServer(ctx context.Context, p plugin.CreateMCPServerParams) (plugin.MCPServerRow, error) {
@@ -200,6 +256,8 @@ func (s *PluginStore) CreateMCPServer(ctx context.Context, p plugin.CreateMCPSer
 		CallbackParamName: p.CallbackParam,
 		ToolSearchEnabled: p.ToolSearchEnabled,
 		Enabled:           p.Enabled,
+		Status:            p.Status,
+		CreatedBy:         p.CreatedBy,
 	})
 	if err != nil {
 		return plugin.MCPServerRow{}, err
@@ -229,8 +287,18 @@ func (s *PluginStore) GetMCPServerByName(ctx context.Context, name string) (plug
 	return mcpRowFromGen(row), nil
 }
 
-func (s *PluginStore) ListMCPServers(ctx context.Context, includeDisabled bool) ([]plugin.MCPServerRow, error) {
-	rows, err := s.q.ListMCPServers(ctx, includeDisabled)
+func (s *PluginStore) ListMCPServers(ctx context.Context, scope plugin.ListScope, ownerUserID string) ([]plugin.MCPServerRow, error) {
+	var rows []gen.McpServer
+	var err error
+	switch scope {
+	case plugin.ScopeMine:
+		owner := &ownerUserID
+		rows, err = s.q.ListMCPServersByOwner(ctx, owner)
+	case plugin.ScopeAll:
+		rows, err = s.q.ListMCPServers(ctx)
+	default: // ScopePublished
+		rows, err = s.q.ListPublishedMCPServers(ctx)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -352,6 +420,49 @@ func (s *PluginStore) ListAgentsUsingMCPServer(ctx context.Context, mcpServerID 
 
 func (s *PluginStore) DeleteAgentMCPServers(ctx context.Context, mcpServerID string) error {
 	return s.q.DeleteAgentMCPServers(ctx, mcpServerID)
+}
+
+// ReviewMCPServer flips status pending→published/rejected and stamps the
+// reviewer. See ReviewSkill for semantics.
+func (s *PluginStore) ReviewMCPServer(ctx context.Context, mcpServerID, reviewerUserID, action, rejectReason string) (plugin.MCPServerRow, error) {
+	status := plugin.StatusPublished
+	var reason *string
+	if action == "reject" {
+		status = plugin.StatusRejected
+		if rejectReason != "" {
+			r := rejectReason
+			reason = &r
+		}
+	}
+	reviewer := reviewerUserID
+	row, err := s.q.ReviewMCPServer(ctx, gen.ReviewMCPServerParams{
+		McpServerID:  mcpServerID,
+		Status:       status,
+		ReviewedBy:   &reviewer,
+		RejectReason: reason,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return plugin.MCPServerRow{}, plugin.ErrMCPNotFound
+		}
+		return plugin.MCPServerRow{}, err
+	}
+	return mcpRowFromGen(row), nil
+}
+
+// SetMCPVisibility toggles enabled (admin take-down switch).
+func (s *PluginStore) SetMCPVisibility(ctx context.Context, mcpServerID string, enabled bool) (plugin.MCPServerRow, error) {
+	row, err := s.q.SetMCPVisibility(ctx, gen.SetMCPVisibilityParams{
+		McpServerID: mcpServerID,
+		Enabled:     enabled,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return plugin.MCPServerRow{}, plugin.ErrMCPNotFound
+		}
+		return plugin.MCPServerRow{}, err
+	}
+	return mcpRowFromGen(row), nil
 }
 
 // --- Agent capability links (transactional full-replace) -----------------
@@ -500,6 +611,10 @@ func skillRowFromGen(t gen.SkillsRegistry) plugin.SkillRow {
 		Compatibility: t.Compatibility,
 		AllowedTools:  sliceStringFromJSON(t.AllowedTools),
 		Enabled:       t.Enabled,
+		Status:        t.Status,
+		ReviewedBy:    t.ReviewedBy,
+		ReviewedAt:    tsPtrTime(t.ReviewedAt),
+		RejectReason:  t.RejectReason,
 		CreatedBy:     t.CreatedBy,
 		CreatedAt:     t.CreatedAt.Time,
 		UpdatedAt:     t.UpdatedAt.Time,
@@ -522,6 +637,11 @@ func mcpRowFromGen(t gen.McpServer) plugin.MCPServerRow {
 		CallbackParam:     t.CallbackParamName,
 		ToolSearchEnabled: t.ToolSearchEnabled,
 		Enabled:           t.Enabled,
+		Status:            t.Status,
+		ReviewedBy:        t.ReviewedBy,
+		ReviewedAt:        tsPtrTime(t.ReviewedAt),
+		RejectReason:      t.RejectReason,
+		CreatedBy:         t.CreatedBy,
 		CreatedAt:         t.CreatedAt.Time,
 		UpdatedAt:         t.UpdatedAt.Time,
 	}

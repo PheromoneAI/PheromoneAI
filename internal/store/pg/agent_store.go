@@ -379,6 +379,34 @@ func (s *AgentStore) Duplicate(ctx context.Context, p agent.DuplicateParams) (ag
 
 // BuildExport assembles the portable export payload: agent fields + resolved
 // model/skill/mcp references by name (not id).
+// ListSkillRefs returns the (name, version) of every skill bound to the agent,
+// for AgentResponse echo. Mirrors the BuildExport skill-ref assembly.
+func (s *AgentStore) ListSkillRefs(ctx context.Context, agentID string) ([]agent.SkillRef, error) {
+	rows, err := s.q.ListAgentSkillRefs(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]agent.SkillRef, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, agent.SkillRef{Name: r.Name, Version: r.Version})
+	}
+	return out, nil
+}
+
+// ListMCPRefs returns the name of every MCP server bound to the agent, for
+// AgentResponse echo.
+func (s *AgentStore) ListMCPRefs(ctx context.Context, agentID string) ([]agent.MCPRef, error) {
+	names, err := s.q.ListAgentMCPRefs(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]agent.MCPRef, 0, len(names))
+	for _, n := range names {
+		out = append(out, agent.MCPRef{Name: n})
+	}
+	return out, nil
+}
+
 func (s *AgentStore) BuildExport(ctx context.Context, agentID string) (agent.AgentExportData, error) {
 	row, err := s.q.GetAgentByID(ctx, agentID)
 	if err != nil {

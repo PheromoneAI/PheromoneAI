@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -45,6 +46,38 @@ func (f *fakeAdminChecker) IsPlatformAdmin(_ context.Context, userID string) (bo
 		return f.byUser[userID], nil
 	}
 	return f.isAdmin, nil
+}
+
+// fakeUserStatusChecker implements UserStatusChecker (AdminChecker + UserStatus)
+// so the JWT middleware exercises the ban/delete rejection path.
+type fakeUserStatusChecker struct {
+	mu       sync.Mutex
+	calls    int
+	isAdmin  bool
+	isBanned bool
+	deleted  bool
+	err      error
+}
+
+func (f *fakeUserStatusChecker) IsPlatformAdmin(_ context.Context, _ string) (bool, error) {
+	return f.isAdmin, f.err
+}
+
+func (f *fakeUserStatusChecker) UserStatus(_ context.Context, _ string) (bool, bool, bool, error) {
+	f.mu.Lock()
+	f.calls++
+	defer f.mu.Unlock()
+	return f.isAdmin, f.isBanned, f.deleted, f.err
+}
+
+// errCode extracts the "error" code from an httperr JSON body.
+func errCode(b []byte) string {
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		return ""
+	}
+	c, _ := m["error"].(string)
+	return c
 }
 
 func newJWTRequest(t *testing.T, signer *crypto.Signer, userID string) *http.Request {
@@ -172,5 +205,60 @@ func TestJWT_RequiresBearerPrefix(t *testing.T) {
 	// TrimPrefix leaves the raw token; Parse fails → 401
 	if w.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401 (no Bearer prefix)", w.Code)
+	}
+}
+
+// Scenario (§5.4): 封禁用户带 JWT 访问 → 403 user_banned；软删同样拒绝。
+func TestJWT_BannedUserRejected(t *testing.T) {
+	signer := testSigner(t)
+	checker := &fakeUserStatusChecker{isAdmin: false, isBanned: true}
+	r := gin.New()
+	r.Use(NewJWT(signer, checker))
+	r.GET("/x", func(c *gin.Context) { c.Status(200) })
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, newJWTRequest(t, signer, "u_banned"))
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("banned status = %d, want 403; body=%s", w.Code, w.Body.String())
+	}
+	if c := errCode(w.Body.Bytes()); c != "user_banned" {
+		t.Fatalf("error = %q, want user_banned", c)
+	}
+}
+
+// Scenario (§5.4): 软删用户带 JWT 访问 → 403 user_banned。
+func TestJWT_DeletedUserRejected(t *testing.T) {
+	signer := testSigner(t)
+	checker := &fakeUserStatusChecker{isAdmin: false, deleted: true}
+	r := gin.New()
+	r.Use(NewJWT(signer, checker))
+	r.GET("/x", func(c *gin.Context) { c.Status(200) })
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, newJWTRequest(t, signer, "u_deleted"))
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("deleted status = %d, want 403", w.Code)
+	}
+}
+
+// Scenario (§5.4): 正常用户通过；UserStatus 走缓存（多请求只查一次）。
+func TestJWT_UserStatusCachedAndAdmitsActive(t *testing.T) {
+	signer := testSigner(t)
+	checker := &fakeUserStatusChecker{isAdmin: true}
+	r := gin.New()
+	r.Use(NewJWT(signer, checker))
+	r.GET("/x", func(c *gin.Context) { c.Status(200) })
+
+	req := newJWTRequest(t, signer, "u_active")
+	for i := 0; i < 3; i++ {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != 200 {
+			t.Fatalf("req %d: status = %d, want 200", i, w.Code)
+		}
+		req = newJWTRequest(t, signer, "u_active")
+	}
+	if checker.calls != 1 {
+		t.Errorf("UserStatus calls = %d, want 1 (cached)", checker.calls)
 	}
 }

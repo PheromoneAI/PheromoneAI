@@ -109,9 +109,14 @@ type AgentResponse struct {
 	SubagentEnabled        bool           `json:"subagent_enabled"`
 	MaxConcurrentSubagents int            `json:"max_concurrent_subagents"`
 	ExtraConfig            map[string]any `json:"extra_config"`
-	CreatedBy              string         `json:"created_by"`
-	CreatedAt              string         `json:"created_at"`
-	UpdatedAt              string         `json:"updated_at"`
+	// Skills / MCPServers are the agent's bound capability refs (name+version /
+	// name), echoed back so the Web ConfigTab can pre-fill selections. Populated
+	// by the detail handler via ListSkillRefs/ListMCPRefs; empty on list/create.
+	Skills     []SkillRef `json:"skills"`
+	MCPServers []MCPRef   `json:"mcp_servers"`
+	CreatedBy  string     `json:"created_by"`
+	CreatedAt  string     `json:"created_at"`
+	UpdatedAt  string     `json:"updated_at"`
 	// CurrentUserRole is the calling user's agent role (admin/write/read), or
 	// "admin" when the caller is the Team Owner (owner short-circuit). Platform
 	// admins also resolve to "admin". Empty when the caller has no membership

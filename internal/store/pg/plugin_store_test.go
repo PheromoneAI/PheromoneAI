@@ -50,7 +50,7 @@ func TestPluginStore_SkillCRUDD(t *testing.T) {
 	row, err := store.CreateSkill(ctx, plugin.CreateSkillParams{
 		SkillID: "skl-1", Name: "writer", Version: "1.0.0",
 		SkillSource: plugin.SkillSourceBuiltin, StorageURL: "s3://skills/skl-1/SKILL.md",
-		StorageSize: int64Ptr(42), Enabled: true,
+		StorageSize: int64Ptr(42), Enabled: true, Status: plugin.StatusPublished,
 	})
 	if err != nil {
 		t.Fatalf("CreateSkill: %v", err)
@@ -67,7 +67,7 @@ func TestPluginStore_SkillCRUDD(t *testing.T) {
 		t.Fatalf("storage_url = %s", got.StorageURL)
 	}
 
-	list, err := store.ListSkills(ctx, false)
+	list, err := store.ListSkills(ctx, plugin.ScopePublished, "")
 	if err != nil || len(list) != 1 {
 		t.Fatalf("ListSkills len = %d err=%v", len(list), err)
 	}
@@ -105,7 +105,7 @@ func TestPluginStore_MCPCRUD(t *testing.T) {
 		Args:      []any{"--port", "8080"},
 		Env:       map[string]any{"FOO": "bar"},
 		Headers:   map[string]any{"Authorization": map[string]any{"_encrypted": true, "value": "ct"}, "Content-Type": "application/json"},
-		Enabled:   true,
+		Enabled:   true, Status: plugin.StatusPublished,
 	})
 	if err != nil {
 		t.Fatalf("CreateMCPServer: %v", err)
@@ -141,8 +141,8 @@ func TestPluginStore_ReplaceAgentSkills(t *testing.T) {
 	seedTeamAndAgent(t, c)
 	store := pg.NewPluginStore(c.Pool)
 	ctx := context.Background()
-	store.CreateSkill(ctx, plugin.CreateSkillParams{SkillID: "skl-a", Name: "a", SkillSource: plugin.SkillSourceBuiltin, StorageURL: "s3://skills/a", Enabled: true})
-	store.CreateSkill(ctx, plugin.CreateSkillParams{SkillID: "skl-b", Name: "b", SkillSource: plugin.SkillSourceBuiltin, StorageURL: "s3://skills/b", Enabled: true})
+	store.CreateSkill(ctx, plugin.CreateSkillParams{SkillID: "skl-a", Name: "a", SkillSource: plugin.SkillSourceBuiltin, StorageURL: "s3://skills/a", Enabled: true, Status: plugin.StatusPublished})
+	store.CreateSkill(ctx, plugin.CreateSkillParams{SkillID: "skl-b", Name: "b", SkillSource: plugin.SkillSourceBuiltin, StorageURL: "s3://skills/b", Enabled: true, Status: plugin.StatusPublished})
 
 	if err := store.ReplaceAgentSkills(ctx, "agent_1", []string{"skl-a"}); err != nil {
 		t.Fatalf("replace 1: %v", err)
@@ -220,7 +220,7 @@ func TestPluginStore_CountAgentSkills(t *testing.T) {
 	seedTeamAndAgent(t, c)
 	store := pg.NewPluginStore(c.Pool)
 	ctx := context.Background()
-	store.CreateSkill(ctx, plugin.CreateSkillParams{SkillID: "skl-c", Name: "c", SkillSource: plugin.SkillSourceBuiltin, StorageURL: "s3://skills/c", Enabled: true})
+	store.CreateSkill(ctx, plugin.CreateSkillParams{SkillID: "skl-c", Name: "c", SkillSource: plugin.SkillSourceBuiltin, StorageURL: "s3://skills/c", Enabled: true, Status: plugin.StatusPublished})
 	store.ReplaceAgentSkills(ctx, "agent_1", []string{"skl-c"})
 
 	n, err := store.CountAgentSkills(ctx, "skl-c")
@@ -229,5 +229,146 @@ func TestPluginStore_CountAgentSkills(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatalf("count = %d, want 1", n)
+	}
+}
+
+// Scenario: ListSkills scope 过滤 — published/mine/all 返回不同集合。
+func TestPluginStore_ListSkillsScope(t *testing.T) {
+	c := newMigratedClient(t)
+	seedTeamAndAgent(t, c)
+	store := pg.NewPluginStore(c.Pool)
+	ctx := context.Background()
+
+	// seed a second user so "mine" is selective.
+	if _, err := c.Pool.Exec(ctx, `INSERT INTO users (user_id) VALUES ('u_alice') ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatalf("seed alice: %v", err)
+	}
+	alice := "u_alice"
+	// published+enabled (alice) — visible everywhere.
+	store.CreateSkill(ctx, plugin.CreateSkillParams{SkillID: "sk_pub", Name: "pub", SkillSource: plugin.SkillSourceOrganization, StorageURL: "s3://p", Enabled: true, Status: plugin.StatusPublished, CreatedBy: &alice})
+	// pending (alice) — only mine + admin.
+	store.CreateSkill(ctx, plugin.CreateSkillParams{SkillID: "sk_pen", Name: "pen", SkillSource: plugin.SkillSourceOrganization, StorageURL: "s3://p2", Enabled: true, Status: plugin.StatusPending, CreatedBy: &alice})
+	// rejected (alice) — only mine + admin.
+	store.CreateSkill(ctx, plugin.CreateSkillParams{SkillID: "sk_rej", Name: "rej", SkillSource: plugin.SkillSourceOrganization, StorageURL: "s3://p3", Enabled: true, Status: plugin.StatusRejected, CreatedBy: &alice})
+	// published but disabled (alice) — not in published scope, but in mine + admin.
+	store.CreateSkill(ctx, plugin.CreateSkillParams{SkillID: "sk_dis", Name: "dis", SkillSource: plugin.SkillSourceOrganization, StorageURL: "s3://p4", Enabled: false, Status: plugin.StatusPublished, CreatedBy: &alice})
+
+	// ScopePublished: only sk_pub.
+	pub, err := store.ListSkills(ctx, plugin.ScopePublished, "")
+	if err != nil {
+		t.Fatalf("ListSkills published: %v", err)
+	}
+	if len(pub) != 1 || pub[0].SkillID != "sk_pub" {
+		t.Fatalf("published scope = %+v", pub)
+	}
+
+	// ScopeMine (alice): all 4.
+	mine, err := store.ListSkills(ctx, plugin.ScopeMine, "u_alice")
+	if err != nil {
+		t.Fatalf("ListSkills mine: %v", err)
+	}
+	if len(mine) != 4 {
+		t.Fatalf("mine scope len = %d, want 4: %+v", len(mine), mine)
+	}
+
+	// ScopeAll: all 4.
+	all, err := store.ListSkills(ctx, plugin.ScopeAll, "")
+	if err != nil {
+		t.Fatalf("ListSkills all: %v", err)
+	}
+	if len(all) != 4 {
+		t.Fatalf("all scope len = %d, want 4", len(all))
+	}
+}
+
+// Scenario: ReviewSkill 审核流转 — pending→published / pending→rejected。
+func TestPluginStore_ReviewSkill(t *testing.T) {
+	c := newMigratedClient(t)
+	seedTeamAndAgent(t, c)
+	store := pg.NewPluginStore(c.Pool)
+	ctx := context.Background()
+	alice := "u_alice"
+	if _, err := c.Pool.Exec(ctx, `INSERT INTO users (user_id) VALUES ('u_admin'),('u_alice') ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatalf("seed users: %v", err)
+	}
+	store.CreateSkill(ctx, plugin.CreateSkillParams{SkillID: "sk1", Name: "s1", SkillSource: plugin.SkillSourceOrganization, StorageURL: "s3://1", Enabled: true, Status: plugin.StatusPending, CreatedBy: &alice})
+
+	// Approve.
+	pub, err := store.ReviewSkill(ctx, "sk1", "u_admin", "approve", "")
+	if err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	if pub.Status != plugin.StatusPublished || pub.ReviewedBy == nil || *pub.ReviewedBy != "u_admin" || pub.ReviewedAt == nil {
+		t.Fatalf("after approve = %+v", pub)
+	}
+
+	// Reject a different pending skill.
+	store.CreateSkill(ctx, plugin.CreateSkillParams{SkillID: "sk2", Name: "s2", SkillSource: plugin.SkillSourceOrganization, StorageURL: "s3://2", Enabled: true, Status: plugin.StatusPending, CreatedBy: &alice})
+	rej, err := store.ReviewSkill(ctx, "sk2", "u_admin", "reject", "dangerous calls")
+	if err != nil {
+		t.Fatalf("reject: %v", err)
+	}
+	if rej.Status != plugin.StatusRejected || rej.RejectReason == nil || *rej.RejectReason != "dangerous calls" {
+		t.Fatalf("after reject = %+v", rej)
+	}
+
+	// Not-found on review.
+	if _, err := store.ReviewSkill(ctx, "nope", "u_admin", "approve", ""); !errors.Is(err, plugin.ErrSkillNotFound) {
+		t.Fatalf("err = %v, want ErrSkillNotFound", err)
+	}
+}
+
+// Scenario: SetSkillVisibility 下架/上架 — enabled 切换。
+func TestPluginStore_SetSkillVisibility(t *testing.T) {
+	c := newMigratedClient(t)
+	seedTeamAndAgent(t, c)
+	store := pg.NewPluginStore(c.Pool)
+	ctx := context.Background()
+	store.CreateSkill(ctx, plugin.CreateSkillParams{SkillID: "sk1", Name: "s1", SkillSource: plugin.SkillSourceBuiltin, StorageURL: "s3://1", Enabled: true, Status: plugin.StatusPublished})
+
+	off, err := store.SetSkillVisibility(ctx, "sk1", false)
+	if err != nil {
+		t.Fatalf("disable: %v", err)
+	}
+	if off.Enabled {
+		t.Fatalf("after disable = %+v", off)
+	}
+	// disabled + published is NOT in ScopePublished.
+	pub, _ := store.ListSkills(ctx, plugin.ScopePublished, "")
+	if len(pub) != 0 {
+		t.Fatalf("disabled skill still in published scope: %+v", pub)
+	}
+
+	on, err := store.SetSkillVisibility(ctx, "sk1", true)
+	if err != nil {
+		t.Fatalf("enable: %v", err)
+	}
+	if !on.Enabled {
+		t.Fatalf("after enable = %+v", on)
+	}
+}
+
+// Scenario: ListEnabledSkillsForAgent 只返 published+enabled — pending/rejected 被过滤。
+func TestPluginStore_LoadFiltersUnpublished(t *testing.T) {
+	c := newMigratedClient(t)
+	seedTeamAndAgent(t, c)
+	store := pg.NewPluginStore(c.Pool)
+	ctx := context.Background()
+	alice := "u_alice"
+	if _, err := c.Pool.Exec(ctx, `INSERT INTO users (user_id) VALUES ('u_alice') ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatalf("seed alice: %v", err)
+	}
+	// published+enabled → loaded.
+	store.CreateSkill(ctx, plugin.CreateSkillParams{SkillID: "sk_pub", Name: "pub", SkillSource: plugin.SkillSourceOrganization, StorageURL: "s3://p", Enabled: true, Status: plugin.StatusPublished, CreatedBy: &alice})
+	// pending → NOT loaded even if linked.
+	store.CreateSkill(ctx, plugin.CreateSkillParams{SkillID: "sk_pen", Name: "pen", SkillSource: plugin.SkillSourceOrganization, StorageURL: "s3://p2", Enabled: true, Status: plugin.StatusPending, CreatedBy: &alice})
+	store.ReplaceAgentSkills(ctx, "agent_1", []string{"sk_pub", "sk_pen"})
+
+	loaded, err := store.ListEnabledSkillsForAgent(ctx, "agent_1")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if len(loaded) != 1 || loaded[0].SkillID != "sk_pub" {
+		t.Fatalf("loaded = %+v, want only sk_pub", loaded)
 	}
 }

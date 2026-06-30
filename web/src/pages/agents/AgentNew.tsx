@@ -225,7 +225,7 @@ export default function AgentNew() {
               fieldProps={{ defaultValue: 1 }}
             />
             <ProForm.Item name="capabilities" label="能力">
-              <CapabilitiesSelector />
+              <CapabilitiesSelector mode="create" />
             </ProForm.Item>
           </AdvancedSection>
         </StepsForm.StepForm>

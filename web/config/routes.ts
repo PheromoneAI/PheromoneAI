@@ -3,10 +3,14 @@
  *
  * @doc https://umijs.org/docs/guides/routes
  *
- * 约定：
+ * 约定（见 openspec/changes/redesign-topnav-hub-review/specs/web-frontend/spec.md）：
  * - /login / /auth/callback 独立页（layout: false，不走 ProLayout）
- * - 业务路由统一挂在 '/' 下，layout 由 app.tsx 的 layout 函数注入
- * - 需鉴权的路由声明 access 字段，未通过自动 403
+ * - 顶部一级 3 项由本表驱动：团队 / Skill Hub / MCP Hub
+ * - 团队子页（/teams/:tid/*）全部 hideInMenu，侧栏由 app.tsx 的 menuRender
+ *   自定义「工作空间侧栏」渲染（团队切换器 + 6 项导航），不进 ProLayout 菜单
+ * - /admin/* 仅 is_platform_admin（access: canPlatformAdmin），hideInMenu
+ *   靠头像左侧入口进入
+ * - /settings 占位（由 redesign-web-forms-and-avatar 实现）
  *
  * 路由归属（见 openspec/ARCHITECTURE.md）：前端只调 admin:8080 的 /api/*。
  */
@@ -25,6 +29,7 @@ export default [
     path: '/',
     redirect: '/teams',
   },
+  // === 顶部一级 3 项 ===
   {
     name: '团队',
     path: '/teams',
@@ -32,9 +37,33 @@ export default [
     component: './Teams',
   },
   {
-    name: 'Team 详情',
+    name: 'Skill Hub',
+    path: '/skills',
+    icon: 'ThunderboltOutlined',
+    component: './Hub/Skills',
+  },
+  {
+    name: 'MCP Hub',
+    path: '/mcp-servers',
+    icon: 'CloudServerOutlined',
+    component: './Hub/MCPServers',
+  },
+  // === 团队子页（全部 hideInMenu，侧栏由 menuRender 自定义）===
+  {
     path: '/teams/:tid',
-    component: './Teams/TeamDetail',
+    redirect: '/teams/:tid/overview',
+    hideInMenu: true,
+  },
+  {
+    name: '团队概览',
+    path: '/teams/:tid/overview',
+    component: './Teams/TeamOverview',
+    hideInMenu: true,
+  },
+  {
+    name: 'Team Agents',
+    path: '/teams/:tid/agents',
+    component: './Teams/TeamAgents',
     hideInMenu: true,
   },
   {
@@ -50,11 +79,24 @@ export default [
     hideInMenu: true,
   },
   {
+    name: 'Team 用量',
+    path: '/teams/:tid/usage',
+    component: './Teams/TeamUsage',
+    hideInMenu: true,
+  },
+  {
+    name: 'Team 设置',
+    path: '/teams/:tid/settings',
+    component: './Teams/TeamSettings',
+    hideInMenu: true,
+  },
+  {
     name: '新建 Agent',
     path: '/teams/:tid/agents/new',
     component: './agents/AgentNew',
     hideInMenu: true,
   },
+  // === Agent 详情（按 name）===
   {
     name: 'Agent 详情',
     path: '/agents/:name',
@@ -155,12 +197,40 @@ export default [
     layout: false,
     component: './share/EvalReport',
   },
+  // === Admin 控制台（仅 is_platform_admin，hideInMenu，头像左侧入口进入）===
   {
-    name: '平台管理',
+    path: '/admin',
+    redirect: '/admin/teams',
+    hideInMenu: true,
+  },
+  {
+    name: 'Admin Teams',
     path: '/admin/teams',
     icon: 'SafetyCertificateOutlined',
     access: 'canPlatformAdmin',
     component: './admin/AdminTeams',
+    hideInMenu: true,
+  },
+  {
+    name: 'Admin 用户',
+    path: '/admin/users',
+    access: 'canPlatformAdmin',
+    component: './admin/AdminUsers',
+    hideInMenu: true,
+  },
+  {
+    name: 'Admin Skills',
+    path: '/admin/skills',
+    access: 'canPlatformAdmin',
+    component: './admin/AdminSkills',
+    hideInMenu: true,
+  },
+  {
+    name: 'Admin MCPs',
+    path: '/admin/mcp-servers',
+    access: 'canPlatformAdmin',
+    component: './admin/AdminMCPs',
+    hideInMenu: true,
   },
   {
     path: '/403',

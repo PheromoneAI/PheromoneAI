@@ -36,6 +36,9 @@ type SkillResponse struct {
 	Compatibility *string  `json:"compatibility,omitempty"`
 	AllowedTools  []string `json:"allowed_tools"`
 	Enabled       bool     `json:"enabled"`
+	Status        string   `json:"status"`
+	ReviewedAt    string   `json:"reviewed_at,omitempty"`
+	RejectReason  *string  `json:"reject_reason,omitempty"`
 	CreatedBy     *string  `json:"created_by,omitempty"`
 	CreatedAt     string   `json:"created_at"`
 	UpdatedAt     string   `json:"updated_at"`
@@ -71,8 +74,36 @@ type MCPServerResponse struct {
 	CallbackParam     *string        `json:"callback_param_name,omitempty"`
 	ToolSearchEnabled bool           `json:"tool_search_enabled"`
 	Enabled           bool           `json:"enabled"`
+	Status            string         `json:"status"`
+	ReviewedAt        string         `json:"reviewed_at,omitempty"`
+	RejectReason      *string        `json:"reject_reason,omitempty"`
+	CreatedBy         *string        `json:"created_by,omitempty"`
 	CreatedAt         string         `json:"created_at"`
 	UpdatedAt         string         `json:"updated_at"`
+}
+
+// MCPServerFullResponse is the admin-only GET /api/admin/mcp-servers/:id/full
+// response: same as MCPServerResponse but with decrypted (plaintext) sensitive
+// headers, so an admin reviewing a pending MCP server can see the full config.
+type MCPServerFullResponse struct {
+	MCPServerResponse
+	// HeadersFull carries the decrypted sensitive header values (keyed the same
+	// as Headers). Empty when there are no sensitive headers.
+	HeadersFull map[string]any `json:"headers_full,omitempty"`
+}
+
+// ReviewRequest is the POST /api/admin/{skills,mcp-servers}/:id/review body.
+// Action is "approve" (→published) or "reject" (→rejected, reason optional).
+type ReviewRequest struct {
+	Action string `json:"action"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// VisibilityRequest is the PATCH /api/admin/{skills,mcp-servers}/:id/visibility
+// body. Enabled=false takes the item down (hidden from hub, not loadable);
+// Enabled=true puts it back.
+type VisibilityRequest struct {
+	Enabled bool `json:"enabled"`
 }
 
 // CreateMCPServerRequest is the POST/PUT MCP body.

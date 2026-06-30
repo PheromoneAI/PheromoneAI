@@ -31,16 +31,16 @@ INSERT INTO mcp_servers (
     mcp_server_id, name, description, transport_type,
     command, args, env, server_url, headers,
     oauth_config, callback_enabled, callback_param_name,
-    tool_search_enabled, enabled,
+    tool_search_enabled, enabled, status, created_by,
     created_at, updated_at
 ) VALUES (
     $1, $2, $3, $4,
     $5, $6, $7, $8, $9,
     $10, $11, $12,
-    $13, $14,
+    $13, $14, $15, $16,
     NOW(), NOW()
 )
-RETURNING mcp_server_id, name, description, transport_type, command, args, env, server_url, headers, oauth_config, callback_enabled, callback_param_name, tool_search_enabled, enabled, created_at, updated_at
+RETURNING mcp_server_id, name, description, transport_type, command, args, env, server_url, headers, oauth_config, callback_enabled, callback_param_name, tool_search_enabled, enabled, created_at, updated_at, status, reviewed_by, reviewed_at, reject_reason, created_by
 `
 
 type CreateMCPServerParams struct {
@@ -58,6 +58,8 @@ type CreateMCPServerParams struct {
 	CallbackParamName *string `json:"callback_param_name"`
 	ToolSearchEnabled bool    `json:"tool_search_enabled"`
 	Enabled           bool    `json:"enabled"`
+	Status            string  `json:"status"`
+	CreatedBy         *string `json:"created_by"`
 }
 
 // mcp_servers CRUD queries (add-plugin-registry).
@@ -66,6 +68,8 @@ type CreateMCPServerParams struct {
 // fields (Authorization/X-API-Key/X-Auth-Token/Cookie) are AES-256-GCM
 // encrypted by the handler before storage, marked {"_encrypted":true,"value":...}.
 // The worker loader decrypts them at LoadCapabilities time.
+// status + created_by decided by the handler (platform admin → published, no
+// created_by; else pending with created_by = uploader).
 func (q *Queries) CreateMCPServer(ctx context.Context, arg CreateMCPServerParams) (McpServer, error) {
 	row := q.db.QueryRow(ctx, createMCPServer,
 		arg.McpServerID,
@@ -82,6 +86,8 @@ func (q *Queries) CreateMCPServer(ctx context.Context, arg CreateMCPServerParams
 		arg.CallbackParamName,
 		arg.ToolSearchEnabled,
 		arg.Enabled,
+		arg.Status,
+		arg.CreatedBy,
 	)
 	var i McpServer
 	err := row.Scan(
@@ -101,6 +107,11 @@ func (q *Queries) CreateMCPServer(ctx context.Context, arg CreateMCPServerParams
 		&i.Enabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Status,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.RejectReason,
+		&i.CreatedBy,
 	)
 	return i, err
 }
@@ -126,7 +137,7 @@ func (q *Queries) DeleteMCPServer(ctx context.Context, mcpServerID string) error
 
 const getEnabledMCPByName = `-- name: GetEnabledMCPByName :one
 SELECT mcp_server_id, name FROM mcp_servers
-WHERE name = $1 AND enabled = TRUE
+WHERE name = $1 AND enabled = TRUE AND status = 'published'
 `
 
 type GetEnabledMCPByNameRow struct {
@@ -134,8 +145,8 @@ type GetEnabledMCPByNameRow struct {
 	Name        string `json:"name"`
 }
 
-// Import validation: resolve an MCP server by name (enabled) to its id, so an
-// import can link the new agent to it. No rows → 422 mcp_not_found.
+// Import validation: resolve an MCP server by name (published + enabled) to its
+// id, so an import can link the new agent to it. No rows → 422 mcp_not_found.
 // mcp_servers.name is UNIQUE.
 func (q *Queries) GetEnabledMCPByName(ctx context.Context, name string) (GetEnabledMCPByNameRow, error) {
 	row := q.db.QueryRow(ctx, getEnabledMCPByName, name)
@@ -145,7 +156,7 @@ func (q *Queries) GetEnabledMCPByName(ctx context.Context, name string) (GetEnab
 }
 
 const getMCPServerByID = `-- name: GetMCPServerByID :one
-SELECT mcp_server_id, name, description, transport_type, command, args, env, server_url, headers, oauth_config, callback_enabled, callback_param_name, tool_search_enabled, enabled, created_at, updated_at FROM mcp_servers WHERE mcp_server_id = $1
+SELECT mcp_server_id, name, description, transport_type, command, args, env, server_url, headers, oauth_config, callback_enabled, callback_param_name, tool_search_enabled, enabled, created_at, updated_at, status, reviewed_by, reviewed_at, reject_reason, created_by FROM mcp_servers WHERE mcp_server_id = $1
 `
 
 func (q *Queries) GetMCPServerByID(ctx context.Context, mcpServerID string) (McpServer, error) {
@@ -168,12 +179,17 @@ func (q *Queries) GetMCPServerByID(ctx context.Context, mcpServerID string) (Mcp
 		&i.Enabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Status,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.RejectReason,
+		&i.CreatedBy,
 	)
 	return i, err
 }
 
 const getMCPServerByName = `-- name: GetMCPServerByName :one
-SELECT mcp_server_id, name, description, transport_type, command, args, env, server_url, headers, oauth_config, callback_enabled, callback_param_name, tool_search_enabled, enabled, created_at, updated_at FROM mcp_servers WHERE name = $1
+SELECT mcp_server_id, name, description, transport_type, command, args, env, server_url, headers, oauth_config, callback_enabled, callback_param_name, tool_search_enabled, enabled, created_at, updated_at, status, reviewed_by, reviewed_at, reject_reason, created_by FROM mcp_servers WHERE name = $1
 `
 
 // Name-collision detection (mcp_servers.name is UNIQUE).
@@ -197,6 +213,11 @@ func (q *Queries) GetMCPServerByName(ctx context.Context, name string) (McpServe
 		&i.Enabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Status,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.RejectReason,
+		&i.CreatedBy,
 	)
 	return i, err
 }
@@ -236,10 +257,10 @@ func (q *Queries) ListAgentsUsingMCPServer(ctx context.Context, mcpServerID stri
 }
 
 const listEnabledMCPServersForAgent = `-- name: ListEnabledMCPServersForAgent :many
-SELECT m.mcp_server_id, m.name, m.description, m.transport_type, m.command, m.args, m.env, m.server_url, m.headers, m.oauth_config, m.callback_enabled, m.callback_param_name, m.tool_search_enabled, m.enabled, m.created_at, m.updated_at, ams.override_config AS override_config
+SELECT m.mcp_server_id, m.name, m.description, m.transport_type, m.command, m.args, m.env, m.server_url, m.headers, m.oauth_config, m.callback_enabled, m.callback_param_name, m.tool_search_enabled, m.enabled, m.created_at, m.updated_at, m.status, m.reviewed_by, m.reviewed_at, m.reject_reason, m.created_by, ams.override_config AS override_config
 FROM agent_mcp_servers ams
 JOIN mcp_servers m ON m.mcp_server_id = ams.mcp_server_id
-WHERE ams.agent_id = $1 AND m.enabled = TRUE
+WHERE ams.agent_id = $1 AND m.enabled = TRUE AND m.status = 'published'
 ORDER BY ams.created_at ASC
 `
 
@@ -260,12 +281,18 @@ type ListEnabledMCPServersForAgentRow struct {
 	Enabled           bool               `json:"enabled"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	Status            string             `json:"status"`
+	ReviewedBy        *string            `json:"reviewed_by"`
+	ReviewedAt        pgtype.Timestamptz `json:"reviewed_at"`
+	RejectReason      *string            `json:"reject_reason"`
+	CreatedBy         *string            `json:"created_by"`
 	OverrideConfig    []byte             `json:"override_config"`
 }
 
-// Worker capability load: enabled MCP servers linked to the agent, with the
-// per-agent override_config. The loader merges override_config into the base
-// env/headers and decrypts sensitive header fields.
+// Worker capability load: published + enabled MCP servers linked to the agent,
+// with the per-agent override_config. pending/rejected are never loaded. The
+// loader merges override_config into the base env/headers and decrypts
+// sensitive header fields.
 func (q *Queries) ListEnabledMCPServersForAgent(ctx context.Context, agentID string) ([]ListEnabledMCPServersForAgentRow, error) {
 	rows, err := q.db.Query(ctx, listEnabledMCPServersForAgent, agentID)
 	if err != nil {
@@ -292,6 +319,11 @@ func (q *Queries) ListEnabledMCPServersForAgent(ctx context.Context, agentID str
 			&i.Enabled,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Status,
+			&i.ReviewedBy,
+			&i.ReviewedAt,
+			&i.RejectReason,
+			&i.CreatedBy,
 			&i.OverrideConfig,
 		); err != nil {
 			return nil, err
@@ -305,15 +337,14 @@ func (q *Queries) ListEnabledMCPServersForAgent(ctx context.Context, agentID str
 }
 
 const listMCPServers = `-- name: ListMCPServers :many
-SELECT mcp_server_id, name, description, transport_type, command, args, env, server_url, headers, oauth_config, callback_enabled, callback_param_name, tool_search_enabled, enabled, created_at, updated_at FROM mcp_servers
-WHERE enabled = TRUE OR $1::bool
+SELECT mcp_server_id, name, description, transport_type, command, args, env, server_url, headers, oauth_config, callback_enabled, callback_param_name, tool_search_enabled, enabled, created_at, updated_at, status, reviewed_by, reviewed_at, reject_reason, created_by FROM mcp_servers
 ORDER BY created_at DESC
 `
 
-// Enabled servers by default; include_disabled=TRUE (platform admin) adds the
-// rest. Newest first.
-func (q *Queries) ListMCPServers(ctx context.Context, dollar_1 bool) ([]McpServer, error) {
-	rows, err := q.db.Query(ctx, listMCPServers, dollar_1)
+// Admin view: every MCP server regardless of status/enabled (RequirePlatformAdmin).
+// Newest first.
+func (q *Queries) ListMCPServers(ctx context.Context) ([]McpServer, error) {
+	rows, err := q.db.Query(ctx, listMCPServers)
 	if err != nil {
 		return nil, err
 	}
@@ -338,6 +369,11 @@ func (q *Queries) ListMCPServers(ctx context.Context, dollar_1 bool) ([]McpServe
 			&i.Enabled,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Status,
+			&i.ReviewedBy,
+			&i.ReviewedAt,
+			&i.RejectReason,
+			&i.CreatedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -347,6 +383,201 @@ func (q *Queries) ListMCPServers(ctx context.Context, dollar_1 bool) ([]McpServe
 		return nil, err
 	}
 	return items, nil
+}
+
+const listMCPServersByOwner = `-- name: ListMCPServersByOwner :many
+SELECT mcp_server_id, name, description, transport_type, command, args, env, server_url, headers, oauth_config, callback_enabled, callback_param_name, tool_search_enabled, enabled, created_at, updated_at, status, reviewed_by, reviewed_at, reject_reason, created_by FROM mcp_servers
+WHERE created_by = $1
+ORDER BY created_at DESC
+`
+
+// scope=mine: every status owned by the given user.
+func (q *Queries) ListMCPServersByOwner(ctx context.Context, createdBy *string) ([]McpServer, error) {
+	rows, err := q.db.Query(ctx, listMCPServersByOwner, createdBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []McpServer
+	for rows.Next() {
+		var i McpServer
+		if err := rows.Scan(
+			&i.McpServerID,
+			&i.Name,
+			&i.Description,
+			&i.TransportType,
+			&i.Command,
+			&i.Args,
+			&i.Env,
+			&i.ServerUrl,
+			&i.Headers,
+			&i.OauthConfig,
+			&i.CallbackEnabled,
+			&i.CallbackParamName,
+			&i.ToolSearchEnabled,
+			&i.Enabled,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Status,
+			&i.ReviewedBy,
+			&i.ReviewedAt,
+			&i.RejectReason,
+			&i.CreatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPublishedMCPServers = `-- name: ListPublishedMCPServers :many
+SELECT mcp_server_id, name, description, transport_type, command, args, env, server_url, headers, oauth_config, callback_enabled, callback_param_name, tool_search_enabled, enabled, created_at, updated_at, status, reviewed_by, reviewed_at, reject_reason, created_by FROM mcp_servers
+WHERE status = 'published' AND enabled = TRUE
+ORDER BY created_at DESC
+`
+
+// Hub default view: published AND enabled. Sensitive headers are redacted by
+// the handler for non-admin callers. Newest first.
+func (q *Queries) ListPublishedMCPServers(ctx context.Context) ([]McpServer, error) {
+	rows, err := q.db.Query(ctx, listPublishedMCPServers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []McpServer
+	for rows.Next() {
+		var i McpServer
+		if err := rows.Scan(
+			&i.McpServerID,
+			&i.Name,
+			&i.Description,
+			&i.TransportType,
+			&i.Command,
+			&i.Args,
+			&i.Env,
+			&i.ServerUrl,
+			&i.Headers,
+			&i.OauthConfig,
+			&i.CallbackEnabled,
+			&i.CallbackParamName,
+			&i.ToolSearchEnabled,
+			&i.Enabled,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Status,
+			&i.ReviewedBy,
+			&i.ReviewedAt,
+			&i.RejectReason,
+			&i.CreatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reviewMCPServer = `-- name: ReviewMCPServer :one
+UPDATE mcp_servers
+SET status        = $2,
+    reviewed_by   = $3,
+    reviewed_at   = NOW(),
+    reject_reason = $4,
+    updated_at    = NOW()
+WHERE mcp_server_id = $1
+RETURNING mcp_server_id, name, description, transport_type, command, args, env, server_url, headers, oauth_config, callback_enabled, callback_param_name, tool_search_enabled, enabled, created_at, updated_at, status, reviewed_by, reviewed_at, reject_reason, created_by
+`
+
+type ReviewMCPServerParams struct {
+	McpServerID  string  `json:"mcp_server_id"`
+	Status       string  `json:"status"`
+	ReviewedBy   *string `json:"reviewed_by"`
+	RejectReason *string `json:"reject_reason"`
+}
+
+// Admin review: pending→published/rejected, stamp reviewer + time + reason.
+func (q *Queries) ReviewMCPServer(ctx context.Context, arg ReviewMCPServerParams) (McpServer, error) {
+	row := q.db.QueryRow(ctx, reviewMCPServer,
+		arg.McpServerID,
+		arg.Status,
+		arg.ReviewedBy,
+		arg.RejectReason,
+	)
+	var i McpServer
+	err := row.Scan(
+		&i.McpServerID,
+		&i.Name,
+		&i.Description,
+		&i.TransportType,
+		&i.Command,
+		&i.Args,
+		&i.Env,
+		&i.ServerUrl,
+		&i.Headers,
+		&i.OauthConfig,
+		&i.CallbackEnabled,
+		&i.CallbackParamName,
+		&i.ToolSearchEnabled,
+		&i.Enabled,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Status,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.RejectReason,
+		&i.CreatedBy,
+	)
+	return i, err
+}
+
+const setMCPVisibility = `-- name: SetMCPVisibility :one
+UPDATE mcp_servers
+SET enabled    = $2,
+    updated_at = NOW()
+WHERE mcp_server_id = $1
+RETURNING mcp_server_id, name, description, transport_type, command, args, env, server_url, headers, oauth_config, callback_enabled, callback_param_name, tool_search_enabled, enabled, created_at, updated_at, status, reviewed_by, reviewed_at, reject_reason, created_by
+`
+
+type SetMCPVisibilityParams struct {
+	McpServerID string `json:"mcp_server_id"`
+	Enabled     bool   `json:"enabled"`
+}
+
+// Admin take-down switch: enabled TRUE/FALSE.
+func (q *Queries) SetMCPVisibility(ctx context.Context, arg SetMCPVisibilityParams) (McpServer, error) {
+	row := q.db.QueryRow(ctx, setMCPVisibility, arg.McpServerID, arg.Enabled)
+	var i McpServer
+	err := row.Scan(
+		&i.McpServerID,
+		&i.Name,
+		&i.Description,
+		&i.TransportType,
+		&i.Command,
+		&i.Args,
+		&i.Env,
+		&i.ServerUrl,
+		&i.Headers,
+		&i.OauthConfig,
+		&i.CallbackEnabled,
+		&i.CallbackParamName,
+		&i.ToolSearchEnabled,
+		&i.Enabled,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Status,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.RejectReason,
+		&i.CreatedBy,
+	)
+	return i, err
 }
 
 const updateMCPServer = `-- name: UpdateMCPServer :one
@@ -365,7 +596,7 @@ SET description          = $2,
     enabled              = $13,
     updated_at           = NOW()
 WHERE mcp_server_id = $1
-RETURNING mcp_server_id, name, description, transport_type, command, args, env, server_url, headers, oauth_config, callback_enabled, callback_param_name, tool_search_enabled, enabled, created_at, updated_at
+RETURNING mcp_server_id, name, description, transport_type, command, args, env, server_url, headers, oauth_config, callback_enabled, callback_param_name, tool_search_enabled, enabled, created_at, updated_at, status, reviewed_by, reviewed_at, reject_reason, created_by
 `
 
 type UpdateMCPServerParams struct {
@@ -386,7 +617,7 @@ type UpdateMCPServerParams struct {
 
 // Full-row patch. All mutable fields except mcp_server_id. headers/env/args are
 // re-marshaled JSONB (handler re-encrypts sensitive headers on each write).
-// updated_at bumped.
+// status is immutable here (use ReviewMCPServer). updated_at bumped.
 func (q *Queries) UpdateMCPServer(ctx context.Context, arg UpdateMCPServerParams) (McpServer, error) {
 	row := q.db.QueryRow(ctx, updateMCPServer,
 		arg.McpServerID,
@@ -421,6 +652,11 @@ func (q *Queries) UpdateMCPServer(ctx context.Context, arg UpdateMCPServerParams
 		&i.Enabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Status,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.RejectReason,
+		&i.CreatedBy,
 	)
 	return i, err
 }

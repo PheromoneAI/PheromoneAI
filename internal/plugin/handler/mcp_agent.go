@@ -12,8 +12,8 @@ import (
 // --- MCP CRUD ------------------------------------------------------------
 
 func (h *Handler) listMCPServers(c *gin.Context) {
-	includeDisabled := h.isAdmin(c) && c.Query("include_disabled") == "true"
-	rows, err := h.store.ListMCPServers(c.Request.Context(), includeDisabled)
+	scope, owner := listScope(c, h)
+	rows, err := h.store.ListMCPServers(c.Request.Context(), scope, owner)
 	if err != nil {
 		httperr.Respond(c, err)
 		return
@@ -31,7 +31,27 @@ func (h *Handler) getMCPServer(c *gin.Context) {
 		httperr.Respond(c, err)
 		return
 	}
+	// Non-published items are visible only to their creator + platform admin.
+	if row.Status != plugin.StatusPublished && !h.isAdmin(c) {
+		if row.CreatedBy == nil || *row.CreatedBy != h.userID(c) {
+			httperr.Respond(c, plugin.ErrMCPNotFound)
+			return
+		}
+	}
 	c.JSON(http.StatusOK, toMCPServerResponse(row))
+}
+
+// canModifyMCP reports whether the current user may modify/delete the MCP
+// server: platform admin always; otherwise only the creator AND only while
+// still pending (once published, changes require an admin).
+func (h *Handler) canModifyMCP(c *gin.Context, row plugin.MCPServerRow) bool {
+	if h.isAdmin(c) {
+		return true
+	}
+	if row.Status != plugin.StatusPending {
+		return false
+	}
+	return row.CreatedBy != nil && *row.CreatedBy == h.userID(c)
 }
 
 func (h *Handler) createMCPServer(c *gin.Context) {
@@ -58,6 +78,15 @@ func (h *Handler) createMCPServer(c *gin.Context) {
 	if req.Enabled != nil {
 		enabled = *req.Enabled
 	}
+	// Admin uploads publish directly; everyone else is pending (awaits review).
+	status := plugin.StatusPending
+	var createdBy *string
+	if h.isAdmin(c) {
+		status = plugin.StatusPublished
+	} else {
+		uid := h.userID(c)
+		createdBy = &uid
+	}
 
 	var row plugin.MCPServerRow
 	for attempt := 0; attempt < 2; attempt++ {
@@ -81,6 +110,8 @@ func (h *Handler) createMCPServer(c *gin.Context) {
 			CallbackParam:     req.CallbackParamName,
 			ToolSearchEnabled: req.ToolSearchEnabled,
 			Enabled:           enabled,
+			Status:            status,
+			CreatedBy:         createdBy,
 		})
 		if err == nil {
 			break
@@ -99,6 +130,10 @@ func (h *Handler) updateMCPServer(c *gin.Context) {
 	row, err := h.store.GetMCPServer(c.Request.Context(), h.mcpIDParam(c))
 	if err != nil {
 		httperr.Respond(c, err)
+		return
+	}
+	if !h.canModifyMCP(c, row) {
+		httperr.Respond(c, httperr.New(http.StatusForbidden, "mcp_forbidden", "only the creator (pending) or a platform admin can modify this mcp server"))
 		return
 	}
 	var req plugin.CreateMCPServerRequest
@@ -153,6 +188,10 @@ func (h *Handler) deleteMCPServer(c *gin.Context) {
 		httperr.Respond(c, err)
 		return
 	}
+	if !h.canModifyMCP(c, row) {
+		httperr.Respond(c, httperr.New(http.StatusForbidden, "mcp_forbidden", "only the creator (pending) or a platform admin can delete this mcp server"))
+		return
+	}
 	force := c.Query("force") == "true"
 	count, err := h.store.CountAgentMCPServers(c.Request.Context(), row.McpServerID)
 	if err != nil {
@@ -194,16 +233,21 @@ func (h *Handler) putAgentSkills(c *gin.Context) {
 		httperr.Respond(c, httperr.New(http.StatusBadRequest, "invalid_request", "request body is invalid"))
 		return
 	}
-	// Validate every skill exists and is enabled. A missing referenced skill is a
-	// 400 (the request body names a resource that does not exist), not a 404 —
-	// the agent itself exists.
+	// Validate every skill exists, is published, and is enabled. A missing or
+	// non-publishable referenced skill is a 400 (the request body names a
+	// resource that cannot be bound), not a 404 — the agent itself exists.
 	for _, sid := range req {
-		if _, err := h.store.GetSkill(c.Request.Context(), sid); err != nil {
+		row, err := h.store.GetSkill(c.Request.Context(), sid)
+		if err != nil {
 			if isNotFound(err) {
-				httperr.Respond(c, httperr.New(http.StatusBadRequest, "skill_not_found", "referenced skill does not exist").WithDetail("skill_id", sid))
+				httperr.Respond(c, httperr.New(http.StatusBadRequest, "skill_not_found", "referenced skill does not exist or is not publishable").WithDetail("skill_id", sid))
 				return
 			}
 			httperr.Respond(c, err)
+			return
+		}
+		if row.Status != plugin.StatusPublished || !row.Enabled {
+			httperr.Respond(c, httperr.New(http.StatusBadRequest, "skill_not_found", "referenced skill is not published or is disabled").WithDetail("skill_id", sid).WithDetail("status", row.Status).WithDetail("enabled", row.Enabled))
 			return
 		}
 	}
@@ -226,12 +270,17 @@ func (h *Handler) putAgentMCPServers(c *gin.Context) {
 		return
 	}
 	for _, item := range req {
-		if _, err := h.store.GetMCPServer(c.Request.Context(), item.McpServerID); err != nil {
+		row, err := h.store.GetMCPServer(c.Request.Context(), item.McpServerID)
+		if err != nil {
 			if isNotFound(err) {
-				httperr.Respond(c, httperr.New(http.StatusBadRequest, "mcp_not_found", "referenced mcp server does not exist").WithDetail("mcp_server_id", item.McpServerID))
+				httperr.Respond(c, httperr.New(http.StatusBadRequest, "mcp_not_found", "referenced mcp server does not exist or is not publishable").WithDetail("mcp_server_id", item.McpServerID))
 				return
 			}
 			httperr.Respond(c, err)
+			return
+		}
+		if row.Status != plugin.StatusPublished || !row.Enabled {
+			httperr.Respond(c, httperr.New(http.StatusBadRequest, "mcp_not_found", "referenced mcp server is not published or is disabled").WithDetail("mcp_server_id", item.McpServerID).WithDetail("status", row.Status).WithDetail("enabled", row.Enabled))
 			return
 		}
 	}
@@ -307,6 +356,9 @@ func toSkillResponse(r plugin.SkillRow) plugin.SkillResponse {
 		Compatibility: r.Compatibility,
 		AllowedTools:  allowed,
 		Enabled:       r.Enabled,
+		Status:        r.Status,
+		ReviewedAt:    formatPtrTime(r.ReviewedAt),
+		RejectReason:  r.RejectReason,
 		CreatedBy:     r.CreatedBy,
 		CreatedAt:     formatTime(r.CreatedAt),
 		UpdatedAt:     formatTime(r.UpdatedAt),
@@ -337,6 +389,10 @@ func toMCPServerResponse(r plugin.MCPServerRow) plugin.MCPServerResponse {
 		CallbackParam:     r.CallbackParam,
 		ToolSearchEnabled: r.ToolSearchEnabled,
 		Enabled:           r.Enabled,
+		Status:            r.Status,
+		ReviewedAt:        formatPtrTime(r.ReviewedAt),
+		RejectReason:      r.RejectReason,
+		CreatedBy:         r.CreatedBy,
 		CreatedAt:         formatTime(r.CreatedAt),
 		UpdatedAt:         formatTime(r.UpdatedAt),
 	}

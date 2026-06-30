@@ -177,6 +177,12 @@ type Store interface {
 	Duplicate(ctx context.Context, p DuplicateParams) (AgentRow, error)
 	// BuildExport assembles the portable export payload for an agent.
 	BuildExport(ctx context.Context, agentID string) (AgentExportData, error)
+	// ListSkillRefs returns the (name, version) of every skill bound to the
+	// agent, for AgentResponse echo. Order matches agent_skills.created_at.
+	ListSkillRefs(ctx context.Context, agentID string) ([]SkillRef, error)
+	// ListMCPRefs returns the name of every MCP server bound to the agent, for
+	// AgentResponse echo. Order matches agent_mcp_servers.created_at.
+	ListMCPRefs(ctx context.Context, agentID string) ([]MCPRef, error)
 	// Import inserts an agent from an export (resolved refs) in one tx.
 	Import(ctx context.Context, p ImportParams) (AgentRow, error)
 

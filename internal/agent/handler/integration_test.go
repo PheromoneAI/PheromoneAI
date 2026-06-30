@@ -21,6 +21,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/config"
 	"github.com/agentmesh/agentmesh/internal/crypto"
 	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
+	"github.com/agentmesh/agentmesh/internal/plugin"
 	"github.com/agentmesh/agentmesh/internal/rbac"
 	"github.com/agentmesh/agentmesh/internal/store/pg"
 	"github.com/agentmesh/agentmesh/test/dbtest"
@@ -298,5 +299,60 @@ func TestAgentIntegration_PublishFiresCredsHook(t *testing.T) {
 	}
 	if resp.SecretKey != "sk-test" {
 		t.Errorf("secret_key = %q, want sk-test", resp.SecretKey)
+	}
+}
+
+// Scenario (§4.4): GET /api/agents/:name 回显已绑定的 skills/mcp_servers。
+func TestAgentIntegration_EchoBoundRefs(t *testing.T) {
+	c, h, _, _ := newAgentEnv(t)
+	ctx := context.Background()
+
+	// Create an agent.
+	r := agentRouter(h, "u_admin", false)
+	w := agentDoJSON(t, r, http.MethodPost, "/api/teams/team-1/agents", `{"name":"binder","soul":"x"}`)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", w.Code, w.Body.String())
+	}
+
+	// Bind a published skill + a published MCP server directly via the stores.
+	pluginStore := pg.NewPluginStore(c.Pool)
+	if _, err := pluginStore.CreateSkill(ctx, plugin.CreateSkillParams{
+		SkillID: "skl-echo", Name: "echo-skill", Version: "2.1.0",
+		SkillSource: plugin.SkillSourceBuiltin, StorageURL: "s3://echo", Enabled: true, Status: plugin.StatusPublished,
+	}); err != nil {
+		t.Fatalf("create skill: %v", err)
+	}
+	cmd := "run"
+	if _, err := pluginStore.CreateMCPServer(ctx, plugin.CreateMCPServerParams{
+		McpServerID: "mcp-echo", Name: "echo-mcp", TransportType: plugin.TransportStdio,
+		Command: &cmd, Enabled: true, Status: plugin.StatusPublished,
+	}); err != nil {
+		t.Fatalf("create mcp: %v", err)
+	}
+	// Resolve the agent_id the same way the store does (name unique within team).
+	agentRow, err := pg.NewAgentStore(c.Pool).GetAgentByTeamAndName(ctx, "team-1", "binder")
+	if err != nil {
+		t.Fatalf("resolve agent: %v", err)
+	}
+	agentID := agentRow.AgentID
+	if err := pluginStore.ReplaceAgentSkills(ctx, agentID, []string{"skl-echo"}); err != nil {
+		t.Fatalf("bind skills: %v", err)
+	}
+	if err := pluginStore.ReplaceAgentMCPServers(ctx, agentID, []plugin.AgentMCPLink{{McpServerID: "mcp-echo"}}); err != nil {
+		t.Fatalf("bind mcps: %v", err)
+	}
+
+	// GET detail echoes the bound refs.
+	w = agentDoJSON(t, r, http.MethodGet, "/api/agents/binder", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("get: %d %s", w.Code, w.Body.String())
+	}
+	var resp agent.AgentResponse
+	json.Unmarshal(w.Body.Bytes(), &resp)
+	if len(resp.Skills) != 1 || resp.Skills[0].Name != "echo-skill" || resp.Skills[0].Version != "2.1.0" {
+		t.Fatalf("echoed skills = %+v, want [{echo-skill 2.1.0}]", resp.Skills)
+	}
+	if len(resp.MCPServers) != 1 || resp.MCPServers[0].Name != "echo-mcp" {
+		t.Fatalf("echoed mcps = %+v, want [{echo-mcp}]", resp.MCPServers)
 	}
 }

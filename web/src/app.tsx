@@ -2,13 +2,19 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { RequestConfig, RunTimeLayoutConfig } from '@umijs/max';
 import { history } from '@umijs/max';
 import type { AxiosRequestConfig, AxiosResponse } from 'axios';
-import { Avatar, Dropdown, message } from 'antd';
-import { UserOutlined, SettingOutlined, LogoutOutlined } from '@ant-design/icons';
+import { Avatar, Button, Dropdown, message, Result } from 'antd';
+import {
+  UserOutlined,
+  SettingOutlined,
+  LogoutOutlined,
+  SafetyCertificateOutlined,
+} from '@ant-design/icons';
 import React from 'react';
 import defaultSettings from '../config/defaultSettings';
 import { errorConfig } from './services/request';
 import { getJWT, setJWT } from './utils/jwt';
 import { t } from './locales/zh-CN';
+import WorkspaceSider from './components/WorkspaceSider';
 
 /** 跳登录页并带 redirect */
 function redirectToLogin(): void {
@@ -51,12 +57,25 @@ export async function getInitialState(): Promise<{
 }
 
 /**
- * ProLayout 配置：侧边菜单 + 面包屑 + 用户头像下拉。
+ * ProLayout 配置：顶栏菜单 + 工作空间侧栏 + 用户头像下拉。
+ *
+ * - mix 模式：顶栏显示 routes.ts 驱动的一级 3 项（团队 / Skill Hub / MCP Hub）
+ * - menuRender：/teams/:tid/* 下注入自定义「工作空间侧栏」（团队切换器 + 6 项导航），
+ *   其他路径隐藏 sider（顶栏足够）
+ * - rightContentRender：头像左侧注入 admin 入口（仅 is_platform_admin 可见）
+ * - avatarProps：头像下拉（账号设置 + 退出登录）
  *
  * @doc https://procomponents.ant.design/components/layout
  */
 export const layout: RunTimeLayoutConfig = ({ initialState }) => {
   const { currentUser } = initialState ?? {};
+
+  /** 从 location.pathname 解析当前 tid（/teams/:tid/*） */
+  const matchTid = (pathname: string): string | null => {
+    const m = pathname.match(/^\/teams\/([^/]+)(?:\/|$)/);
+    return m ? (m[1] ?? null) : null;
+  };
+
   return {
     ...defaultSettings,
     title: 'agentmesh',
@@ -97,7 +116,49 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => {
         </Dropdown>
       ),
     },
+    // 头像左侧注入 admin 入口（仅 is_platform_admin 可见）
+    rightContentRender: (_headerProps, defaultDom) => {
+      if (!currentUser?.is_platform_admin) return defaultDom;
+      return (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Button
+            size="small"
+            icon={<SafetyCertificateOutlined />}
+            onClick={() => history.push('/admin')}
+          >
+            管理员
+          </Button>
+          {defaultDom}
+        </div>
+      );
+    },
+    // 工作空间侧栏：仅 /teams/:tid/* 下渲染，其他路径隐藏 sider。
+    // menuDataRender 在非团队页返回 []，配合 suppressSiderWhenMenuEmpty 让
+    // sider 容器完全隐藏；团队页返回原 menuData（非空）触发 menuRender 注入
+    // 自定义 WorkspaceSider（团队切换器 + 6 项导航）。
+    menuDataRender: (menuData) => {
+      const tid = matchTid(location.pathname);
+      return tid ? menuData : [];
+    },
+    menuRender: (_props, _defaultDom) => {
+      const tid = matchTid(location.pathname);
+      if (!tid) return false;
+      return <WorkspaceSider tid={tid} />;
+    },
     menuFooterRender: undefined,
+    // access 失败（如非 admin 访问 /admin/*）渲染 403 + 返回首页按钮（spec: 平台 Admin 路由）
+    unAccessible: (
+      <Result
+        status="403"
+        title="403"
+        subTitle="抱歉，你没有权限访问该页面。"
+        extra={
+          <Button type="primary" onClick={() => history.push('/')}>
+            返回首页
+          </Button>
+        }
+      />
+    ),
     onPageChange: () => {
       if (!currentUser && location.pathname !== '/login') {
         redirectToLogin();

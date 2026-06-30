@@ -102,7 +102,9 @@ func (s *fakeLoaderStore) GetSkill(context.Context, string) (SkillRow, error) {
 func (s *fakeLoaderStore) GetSkillByName(context.Context, string) (SkillRow, error) {
 	return SkillRow{}, ErrSkillNotFound
 }
-func (s *fakeLoaderStore) ListSkills(context.Context, bool) ([]SkillRow, error) { return nil, nil }
+func (s *fakeLoaderStore) ListSkills(context.Context, ListScope, string) ([]SkillRow, error) {
+	return nil, nil
+}
 func (s *fakeLoaderStore) UpdateSkill(context.Context, string, UpdateSkillParams) (SkillRow, error) {
 	return SkillRow{}, nil
 }
@@ -112,6 +114,12 @@ func (s *fakeLoaderStore) ListAgentsUsingSkill(context.Context, string) ([]Agent
 	return nil, nil
 }
 func (s *fakeLoaderStore) DeleteAgentSkills(context.Context, string) error { return nil }
+func (s *fakeLoaderStore) ReviewSkill(context.Context, string, string, string, string) (SkillRow, error) {
+	return SkillRow{}, nil
+}
+func (s *fakeLoaderStore) SetSkillVisibility(context.Context, string, bool) (SkillRow, error) {
+	return SkillRow{}, nil
+}
 func (s *fakeLoaderStore) CreateMCPServer(context.Context, CreateMCPServerParams) (MCPServerRow, error) {
 	return MCPServerRow{}, nil
 }
@@ -121,7 +129,7 @@ func (s *fakeLoaderStore) GetMCPServer(context.Context, string) (MCPServerRow, e
 func (s *fakeLoaderStore) GetMCPServerByName(context.Context, string) (MCPServerRow, error) {
 	return MCPServerRow{}, ErrMCPNotFound
 }
-func (s *fakeLoaderStore) ListMCPServers(context.Context, bool) ([]MCPServerRow, error) {
+func (s *fakeLoaderStore) ListMCPServers(context.Context, ListScope, string) ([]MCPServerRow, error) {
 	return nil, nil
 }
 func (s *fakeLoaderStore) UpdateMCPServer(context.Context, string, UpdateMCPServerParams) (MCPServerRow, error) {
@@ -132,7 +140,13 @@ func (s *fakeLoaderStore) CountAgentMCPServers(context.Context, string) (int64, 
 func (s *fakeLoaderStore) ListAgentsUsingMCPServer(context.Context, string) ([]AgentRef, error) {
 	return nil, nil
 }
-func (s *fakeLoaderStore) DeleteAgentMCPServers(context.Context, string) error        { return nil }
+func (s *fakeLoaderStore) DeleteAgentMCPServers(context.Context, string) error { return nil }
+func (s *fakeLoaderStore) ReviewMCPServer(context.Context, string, string, string, string) (MCPServerRow, error) {
+	return MCPServerRow{}, nil
+}
+func (s *fakeLoaderStore) SetMCPVisibility(context.Context, string, bool) (MCPServerRow, error) {
+	return MCPServerRow{}, nil
+}
 func (s *fakeLoaderStore) ReplaceAgentSkills(context.Context, string, []string) error { return nil }
 func (s *fakeLoaderStore) ReplaceAgentMCPServers(context.Context, string, []AgentMCPLink) error {
 	return nil

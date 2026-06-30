@@ -4,6 +4,7 @@ import type { ProColumns } from '@ant-design/pro-components';
 import { App, Button, Popconfirm, Space, Tag } from 'antd';
 import { PlusOutlined, EditOutlined } from '@ant-design/icons';
 import { useState } from 'react';
+import { useParams } from '@umijs/max';
 import AddModelForm from '@/components/team/AddModelForm';
 import {
   useTeamModels,
@@ -18,15 +19,13 @@ import { t } from '@/locales/zh-CN';
  * 列：name / provider / model_name / api_key_preview（仅 prefix）/ 状态 / 操作。
  * 添加/编辑走 AddModelForm（Drawer）。删除被 Agent 引用时后端 409 model_in_use。
  *
- * `embedded=true` 时不套 PageContainer（TeamDetail 的模型 Tab 用）。
+ * 可作独立路由页（/teams/:tid/models，从 useParams 读 tid），也可嵌入
+ * （embedded=true 时不套 PageContainer）。
  */
-export default function TeamModels({
-  tid,
-  embedded = false,
-}: {
-  tid: string;
-  embedded?: boolean;
-}) {
+export default function TeamModels(props: { tid?: string; embedded?: boolean }) {
+  const params = useParams<{ tid: string }>();
+  const tid = props.tid ?? params.tid!;
+  const embedded = props.embedded ?? false;
   const { message } = App.useApp();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<API.TeamModel | undefined>(undefined);

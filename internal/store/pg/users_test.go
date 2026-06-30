@@ -245,7 +245,10 @@ func TestMigration_0015_Reversible(t *testing.T) {
 	h := dbtest.NewPostgres(ctx, t)
 	dbtest.Migrate(t, h.ConnString)
 
-	// roll back exactly the 0015 step (the last migration applied)
+	// roll back the 0016 step (hub_review_and_user_ban) then the 0015 step
+	// (users_password_hash). 0015 is no longer the last migration now that 0016
+	// exists, so a single Steps(-1) would only undo 0016; we undo both to
+	// verify 0015 itself is reversible.
 	src, err := iofs.New(migrations.Files, ".")
 	if err != nil {
 		t.Fatalf("source: %v", err)
@@ -258,8 +261,8 @@ func TestMigration_0015_Reversible(t *testing.T) {
 	if err != nil {
 		t.Fatalf("init migrate: %v", err)
 	}
-	if err := m.Steps(-1); err != nil && err != migrate.ErrNoChange {
-		t.Fatalf("migrate down one step: %v", err)
+	if err := m.Steps(-2); err != nil && err != migrate.ErrNoChange {
+		t.Fatalf("migrate down two steps: %v", err)
 	}
 	_, _ = m.Close()
 

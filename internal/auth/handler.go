@@ -67,6 +67,10 @@ var (
 	// an http(s) URL, nor a /api/uploads/ relative path. Keep the message in sync
 	// with internal/team/types.go and internal/agent/types.go ValidateAvatar.
 	ErrInvalidAvatarURL = httperr.New(http.StatusBadRequest, "invalid_avatar_url", "avatar must be empty, an http(s) URL, or start with /api/uploads/")
+	// ErrUserBanned is returned at login when the user is banned or soft-deleted.
+	// Per spec it is a 403 (distinct from 401 invalid_credentials) so a banned
+	// user knows they are denied rather than mistyping their password.
+	ErrUserBanned = httperr.New(http.StatusForbidden, "user_banned", "user is banned or deleted")
 	// httpErrUsernameTaken is the 409 response for a username clash. The store
 	// returns the ErrUsernameTaken sentinel (defined in types.go); this factory
 	// is the wire-level *httperr.Error the handler answers with.
@@ -151,6 +155,14 @@ func (h *Handler) callback(c *gin.Context) {
 	res, err := h.binder.BindOrCreate(c.Request.Context(), "github", remote)
 	if err != nil {
 		httperr.Respond(c, httperr.ErrInternal)
+		return
+	}
+	// Banned / soft-deleted users cannot establish a session via OIDC either.
+	// A brand-new user (CreatedNew) is never banned, so this only bars returning
+	// users who were banned after their last login.
+	if res.User.IsBannedOrDeleted() {
+		h.clearStateCookie(c)
+		httperr.Respond(c, ErrUserBanned)
 		return
 	}
 
@@ -242,6 +254,14 @@ func (h *Handler) login(c *gin.Context) {
 	if err != nil {
 		// unknown username → unified 401 (do not distinguish from wrong password)
 		httperr.Respond(c, ErrInvalidCredentials)
+		return
+	}
+	// Banned / soft-deleted users cannot log in. This is a 403 (not 401) so the
+	// denial is distinguishable from a wrong password — the user exists but is
+	// explicitly barred. Checked after the user lookup so an unknown username
+	// still returns 401 (no enumeration).
+	if user.IsBannedOrDeleted() {
+		httperr.Respond(c, ErrUserBanned)
 		return
 	}
 	if user.PasswordHash == "" {

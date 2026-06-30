@@ -323,6 +323,16 @@ type McpServer struct {
 	Enabled           bool               `json:"enabled"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	// review lifecycle: pending / published / rejected (CHECK constrained); pending/rejected never loaded by worker
+	Status string `json:"status"`
+	// reviewer user_id; NULL until first review
+	ReviewedBy *string `json:"reviewed_by"`
+	// review timestamp; NULL until first review
+	ReviewedAt pgtype.Timestamptz `json:"reviewed_at"`
+	// rejection reason; NULL unless status=rejected
+	RejectReason *string `json:"reject_reason"`
+	// creator user_id; audit-only, intentionally no FK (allow dangling after user removal)
+	CreatedBy *string `json:"created_by"`
 }
 
 // v0.2 IM channel credential placeholder; v0.1 reserved, do not insert (application layer does not read/write)
@@ -420,6 +430,14 @@ type SkillsRegistry struct {
 	CreatedBy     *string            `json:"created_by"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	// review lifecycle: pending / published / rejected (CHECK constrained); pending/rejected never loaded by worker
+	Status string `json:"status"`
+	// reviewer user_id; NULL until first review
+	ReviewedBy *string `json:"reviewed_by"`
+	// review timestamp; NULL until first review
+	ReviewedAt pgtype.Timestamptz `json:"reviewed_at"`
+	// rejection reason; NULL unless status=rejected
+	RejectReason *string `json:"reject_reason"`
 }
 
 // organization container; soft-deleted via deleted_at
@@ -516,6 +534,14 @@ type User struct {
 	Username *string `json:"username"`
 	// bcrypt password hash; NULL means no password set
 	PasswordHash *string `json:"password_hash"`
+	// admin ban flag; banned users cannot log in and existing JWTs return 403 user_banned
+	IsBanned bool `json:"is_banned"`
+	// ban timestamp; NULL unless is_banned=TRUE
+	BannedAt pgtype.Timestamptz `json:"banned_at"`
+	// ban reason; NULL unless is_banned=TRUE
+	BannedReason *string `json:"banned_reason"`
+	// soft-delete timestamp; null = active; soft-deleted users cannot log in and are hidden from user lists
+	DeletedAt pgtype.Timestamptz `json:"deleted_at"`
 }
 
 // B-side identity bindings; one user_id may bind multiple (provider, subject)

@@ -52,7 +52,7 @@
 
 #### Scenario: 存量数据兼容
 
-- **WHEN** 执行 migration 0014
+- **WHEN** 执行 migration 0016
 - **THEN** 存量 `enabled=TRUE` 的行 SHALL 置 `status='published'`
 - **AND** 存量 `skill_source='builtin'` 的行 SHALL 置 `status='published'`
 

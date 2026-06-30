@@ -143,4 +143,32 @@ export function useDeleteAgent(name: string) {
   });
 }
 
+// --- Agent 绑定 skill / mcp（配置 Tab 用）---
+// PUT /api/teams/:tid/agents/:name/skills    body: []string（skill_id 全量替换）
+// PUT /api/teams/:tid/agents/:name/mcp-servers body: [{mcp_server_id, override_config?}]
+// 校验：每个项须 status=published AND enabled，否则 400 skill_not_found/mcp_not_found。
+
+/** PUT /api/teams/:tid/agents/:name/skills — 绑定 skills（全量替换 skill_id 数组） */
+export function usePutAgentSkills(tid: string, name: string) {
+  const qc = useQueryClient();
+  return useMutation<void, Error, API.PutAgentSkillsRequest>({
+    mutationFn: (body) => api.put<void>(`/api/teams/${tid}/agents/${name}/skills`, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: agentKey(name) });
+    },
+  });
+}
+
+/** PUT /api/teams/:tid/agents/:name/mcp-servers — 绑定 mcp-servers（全量替换，含 override_config） */
+export function usePutAgentMCPServers(tid: string, name: string) {
+  const qc = useQueryClient();
+  return useMutation<void, Error, API.PutAgentMCPServersRequest>({
+    mutationFn: (body) =>
+      api.put<void>(`/api/teams/${tid}/agents/${name}/mcp-servers`, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: agentKey(name) });
+    },
+  });
+}
+
 export { teamAgentsKey, agentKey, runsKey };

@@ -259,6 +259,32 @@ func (s *fakeAgentStore) BuildExport(ctx context.Context, agentID string) (agent
 	}, nil
 }
 
+func (s *fakeAgentStore) ListSkillRefs(ctx context.Context, agentID string) ([]agent.SkillRef, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.agents[agentID]; !ok {
+		return nil, agent.ErrAgentNotFound
+	}
+	out := make([]agent.SkillRef, 0, len(s.skills[agentID]))
+	for _, id := range s.skills[agentID] {
+		out = append(out, agent.SkillRef{Name: id})
+	}
+	return out, nil
+}
+
+func (s *fakeAgentStore) ListMCPRefs(ctx context.Context, agentID string) ([]agent.MCPRef, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.agents[agentID]; !ok {
+		return nil, agent.ErrAgentNotFound
+	}
+	out := make([]agent.MCPRef, 0, len(s.mcps[agentID]))
+	for _, id := range s.mcps[agentID] {
+		out = append(out, agent.MCPRef{Name: id})
+	}
+	return out, nil
+}
+
 func (s *fakeAgentStore) Import(ctx context.Context, p agent.ImportParams) (agent.AgentRow, error) {
 	row, err := s.CreateAgentWithAdmin(ctx, p.Create)
 	if err != nil {

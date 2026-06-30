@@ -27,6 +27,20 @@ declare namespace API {
 
   type AgentRole = 'admin' | 'write' | 'read';
 
+  /**
+   * Agent 已绑定 Skill 引用（后端 agent.SkillRef，无 json tag → 大写键名）。
+   * GET /api/agents/:name 详情回显；保存绑定用 skill_id 数组。
+   */
+  type AgentSkillRef = {
+    Name: string;
+    Version: string;
+  };
+
+  /** Agent 已绑定 MCP server 引用（后端 agent.MCPRef，无 json tag → 大写键名） */
+  type AgentMCPRef = {
+    Name: string;
+  };
+
   /** 模型 provider 枚举（internal/model/providers 注册的三个 builtin） */
   type ModelProvider = 'anthropic' | 'openai' | 'qwen';
 
@@ -184,10 +198,13 @@ declare namespace API {
     fallback_model_name?: string;
     tool_groups: string[];
     tool_groups_all: boolean;
-    /** 已关联 Skill 名（agent_skills） */
-    skills?: string[];
-    /** 已关联 MCP server 名（agent_mcp_servers） */
-    mcp_servers?: string[];
+    /**
+     * 已绑定 Skill 引用（agent_skills，GET /api/agents/:name 详情回显）。
+     * 注意：后端 SkillRef 无 json tag，序列化键名是大写 Name/Version。
+     */
+    skills?: AgentSkillRef[];
+    /** 已绑定 MCP server 引用（agent_mcp_servers，键名大写 Name） */
+    mcp_servers?: AgentMCPRef[];
     thinking_enabled: boolean;
     reasoning_effort: string;
     status: 'draft' | 'published' | 'disabled' | 'archived';
@@ -432,7 +449,30 @@ declare namespace API {
     }>;
   };
 
-  // --- Skill / MCP（CapabilitiesSelector 数据源）--------------------------
+  /** GET /api/teams/:tid/usage 响应（usageResponse，add-team-usage-aggregation） */
+  type TeamUsageResponse = {
+    total_calls: number;
+    total_tokens: number;
+    window_days: number;
+    agents: Array<{
+      agent_id: string;
+      name: string;
+      calls: number;
+      total_tokens: number;
+      rpm_current: number;
+      quota_limit: number;
+    }>;
+    trend: Array<{
+      date: string;
+      calls: number;
+      total_tokens: number;
+    }>;
+  };
+
+  // --- Skill / MCP（Hub 页 + CapabilitiesSelector 数据源）------------------
+
+  /** 审核状态（skills_registry.status / mcp_servers.status CHECK 枚举） */
+  type ReviewStatus = 'pending' | 'published' | 'rejected';
 
   /** GET /api/skills 列表项（plugin.SkillResponse） */
   type Skill = {
@@ -443,6 +483,17 @@ declare namespace API {
     source: string;
     allowed_tools: string[];
     enabled: boolean;
+    status: ReviewStatus;
+    reviewed_at?: string;
+    reject_reason?: string;
+    created_by?: string;
+    created_at: string;
+    updated_at: string;
+  };
+
+  /** GET /api/skills/:sid 详情（SkillDetailResponse = SkillResponse + content） */
+  type SkillDetail = Skill & {
+    content: string;
   };
 
   /** GET /api/mcp-servers 列表项（plugin.MCPServerResponse） */
@@ -451,13 +502,103 @@ declare namespace API {
     name: string;
     description: string;
     transport_type: string;
+    command?: string;
+    args: unknown[];
+    env: Record<string, unknown>;
+    server_url?: string;
+    /** 敏感值被脱敏（admin full 端点返 headers_full 明文） */
+    headers: Record<string, unknown>;
+    callback_enabled: boolean;
+    callback_param_name?: string;
+    tool_search_enabled: boolean;
     enabled: boolean;
+    status: ReviewStatus;
+    reviewed_at?: string;
+    reject_reason?: string;
+    created_by?: string;
+    created_at: string;
+    updated_at: string;
+  };
+
+  /** GET /api/admin/mcp-servers/:id/full（MCPServerFullResponse = Response + headers_full） */
+  type MCPServerFull = MCPServer & {
+    headers_full?: Record<string, unknown>;
   };
 
   /** GET /api/skills | /api/mcp-servers 响应（gin.H{items,total}） */
   type CapabilityListResponse<T> = {
     items: T[];
     total: number;
+  };
+
+  /** POST /api/skills 响应（CreateSkillResponse） */
+  type CreateSkillResponse = {
+    skill_id: string;
+  };
+
+  /** POST /api/mcp-servers 响应（CreateMCPServerResponse） */
+  type CreateMCPServerResponse = {
+    mcp_server_id: string;
+  };
+
+  /** POST /api/mcp-servers 请求体（CreateMCPServerRequest） */
+  type CreateMCPServerRequest = {
+    name: string;
+    description?: string;
+    transport_type: string;
+    command?: string;
+    args?: unknown[];
+    env?: Record<string, unknown>;
+    server_url?: string;
+    headers?: Record<string, unknown>;
+    callback_enabled?: boolean;
+    callback_param_name?: string;
+    tool_search_enabled?: boolean;
+    enabled?: boolean;
+  };
+
+  /** PUT /api/teams/:tid/agents/:name/mcp-servers 单项（PutAgentMCPServerItem） */
+  type PutAgentMCPServerItem = {
+    mcp_server_id: string;
+    override_config?: Record<string, unknown>;
+  };
+
+  /** PUT /api/teams/:tid/agents/:name/skills 请求体（顶层 skill_id 数组） */
+  type PutAgentSkillsRequest = string[];
+
+  /** PUT /api/teams/:tid/agents/:name/mcp-servers 请求体（顶层 item 数组） */
+  type PutAgentMCPServersRequest = PutAgentMCPServerItem[];
+
+  // --- Admin 用户/审核（/api/admin/*）-------------------------------------
+
+  /** GET /api/admin/users 列表项（userResponse） */
+  type AdminUser = {
+    user_id: string;
+    display_name: string;
+    avatar_url: string;
+    is_platform_admin: boolean;
+    username: string;
+    is_banned: boolean;
+    banned_reason?: string;
+    /** deleted_at != nil 时为 true */
+    deleted: boolean;
+  };
+
+  /** GET /api/admin/users 响应（gin.H{items,total}） */
+  type AdminUserListResponse = {
+    items: AdminUser[];
+    total: number;
+  };
+
+  /** POST /api/admin/skills/:sid/review | /api/admin/mcp-servers/:id/review 请求体 */
+  type ReviewRequest = {
+    action: 'approve' | 'reject';
+    reason?: string;
+  };
+
+  /** PATCH /api/admin/skills/:sid/visibility | /api/admin/mcp-servers/:id/visibility 请求体 */
+  type VisibilityRequest = {
+    enabled: boolean;
   };
 
   // --- Eval（评估面板，add-web-eval-panel）---------------------------------
