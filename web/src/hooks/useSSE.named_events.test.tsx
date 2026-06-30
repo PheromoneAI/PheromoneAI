@@ -4,7 +4,7 @@ import React from 'react';
 import { useSSE } from './useSSE';
 import { MockEventSource } from '@/test/mockEventSource';
 
-vi.mock('@/app', () => ({
+vi.mock('@/utils/jwt', () => ({
   getJWT: () => 'test-jwt-token',
   setJWT: vi.fn(),
 }));

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { getJWT } from '@/app';
+import { getJWT } from '@/utils/jwt';
 import { api } from '@/services/api/client';
 
 /**

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
-import { getJWT } from '@/app';
+import { getJWT } from '@/utils/jwt';
 
 /**
  * 评估运行服务端态 hooks。

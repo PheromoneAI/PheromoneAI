@@ -7,7 +7,8 @@ vi.mock('@umijs/max', () => ({
 }));
 
 import { errorConfig } from './request';
-import { request, getJWT, setJWT } from '@/app';
+import { request } from '@/app';
+import { getJWT, setJWT } from '@/utils/jwt';
 
 // 构造一个类 AxiosError 的对象（不依赖真实 axios 实例）
 function makeAxiosError(opts: {

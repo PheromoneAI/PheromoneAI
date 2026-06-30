@@ -4,8 +4,8 @@ import React from 'react';
 import { useSSE } from './useSSE';
 import { MockEventSource } from '@/test/mockEventSource';
 
-// useSSE 从 @/app 读 getJWT，mock 它返回固定 token
-vi.mock('@/app', () => ({
+// useSSE 从 @/utils/jwt 读 getJWT，mock 它返回固定 token
+vi.mock('@/utils/jwt', () => ({
   getJWT: () => 'test-jwt-token',
   setJWT: vi.fn(),
 }));

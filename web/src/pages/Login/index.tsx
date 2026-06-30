@@ -3,7 +3,7 @@ import { App, Alert, Button } from 'antd';
 import { GithubOutlined } from '@ant-design/icons';
 import { useNavigate, useModel } from '@umijs/max';
 import { useEffect } from 'react';
-import { setJWT } from '@/app';
+import { setJWT } from '@/utils/jwt';
 import { t } from '@/locales/zh-CN';
 
 /**

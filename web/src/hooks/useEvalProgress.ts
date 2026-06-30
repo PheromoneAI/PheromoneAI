@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getJWT } from '@/app';
+import { getJWT } from '@/utils/jwt';
 import { parseSSEBuffer, type SSEFrame } from './parseEvalSSE';
 
 /**

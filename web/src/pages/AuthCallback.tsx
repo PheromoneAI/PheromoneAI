@@ -1,7 +1,7 @@
 import { Spin, App } from 'antd';
 import { history, useModel } from '@umijs/max';
 import { useEffect, useRef, useState } from 'react';
-import { setJWT } from '@/app';
+import { setJWT } from '@/utils/jwt';
 import { t } from '@/locales/zh-CN';
 
 /**

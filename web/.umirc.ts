@@ -27,8 +27,9 @@ export default defineConfig({
   proxy: proxy['dev'],
   npmClient: 'pnpm',
   mock: {
-    // 生产构建禁用 mock：max build 默认不打 mock，这里显式声明
-    exclude: process.env.NODE_ENV === 'production' ? ['mock/**/*'] : [],
+    // 禁用 mock：本地开发直连真实后端（admin:8080，见 proxy）。
+    // mock 文件保留供无后端时预览，需要时删掉此 exclude 或设 MOCK=1 单独跑。
+    exclude: ['mock/**/*'],
   },
   jsMinifier: 'esbuild',
   // esbuild 分包压缩时 helper 函数名可能跨 chunk 冲突，开 IIFE 隔离

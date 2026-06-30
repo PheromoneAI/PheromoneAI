@@ -6,23 +6,7 @@ import { message } from 'antd';
 import React from 'react';
 import defaultSettings from '../config/defaultSettings';
 import { errorConfig } from './services/request';
-
-// JWT 在 localStorage 的 key
-const JWT_STORAGE_KEY = 'agentmesh_jwt';
-
-/** 读取本地 JWT（request 拦截器 + useSSE 共用） */
-export function getJWT(): string | null {
-  return localStorage.getItem(JWT_STORAGE_KEY);
-}
-
-/** 写入 / 清除 JWT（登录回调 / 401 时调用） */
-export function setJWT(token: string | null): void {
-  if (token) {
-    localStorage.setItem(JWT_STORAGE_KEY, token);
-  } else {
-    localStorage.removeItem(JWT_STORAGE_KEY);
-  }
-}
+import { getJWT, setJWT } from './utils/jwt';
 
 /** 跳登录页并带 redirect */
 function redirectToLogin(): void {
@@ -129,7 +113,8 @@ export const request: RequestConfig = {
 
 // TanStack Query 全局配置
 // spec: staleTime 30s / retry 1 / refetchOnWindowFocus false / mutations retry 0
-export const queryClient = new QueryClient({
+// 不 export：queryClient 不在 Umi validKeys 白名单，仅 rootContainer 内部使用。
+const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,

@@ -3,8 +3,8 @@ import { render, act } from '@testing-library/react';
 import React from 'react';
 import { useEvalProgress } from './useEvalProgress';
 
-// useEvalProgress 从 @/app 读 getJWT，mock 它
-vi.mock('@/app', () => ({
+// useEvalProgress 从 @/utils/jwt 读 getJWT，mock 它
+vi.mock('@/utils/jwt', () => ({
   getJWT: () => 'test-jwt-token',
 }));
 
