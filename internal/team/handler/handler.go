@@ -306,6 +306,15 @@ func (h *Handler) updateTeam(c *gin.Context) {
 	}
 	row, err := h.store.UpdateTeam(c.Request.Context(), h.tid(c), name, description, avatar)
 	if err != nil {
+		// Mirror createTeam: a 23505 on ix_teams_name (partial unique index over
+		// live teams) means the requested name is taken by another non-deleted
+		// team → 409 team_name_taken, never the raw DB error. Renaming a team to
+		// its own current name does NOT trip the index (PG allows a row to equal
+		// itself), so that path falls through to the success branch below.
+		if isUniqueViolation(err) {
+			httperr.Respond(c, team.ErrTeamNameTaken)
+			return
+		}
 		httperr.Respond(c, err)
 		return
 	}

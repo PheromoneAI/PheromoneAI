@@ -99,6 +99,18 @@ func (s *fakeTeamStore) UpdateTeam(ctx context.Context, teamID, name, descriptio
 	if !ok {
 		return team.TeamRow{}, team.ErrTeamNotFound
 	}
+	// Mirror ix_teams_name (partial unique index WHERE deleted_at IS NULL): a
+	// live team other than this one with the same name surfaces as 23505, which
+	// updateTeam maps to 409 team_name_taken. A row is allowed to equal itself,
+	// so renaming to the team's own current name does not trip the index.
+	for otherID, other := range s.teams {
+		if otherID == teamID {
+			continue
+		}
+		if other.Name == name {
+			return team.TeamRow{}, &pgconn.PgError{Code: "23505"}
+		}
+	}
 	t.Name, t.Description, t.Avatar = name, description, avatar
 	s.teams[teamID] = t
 	return t, nil
@@ -517,6 +529,58 @@ func TestUpdateTeam_UploadsAvatarAccepted(t *testing.T) {
 	// *req.Avatar pointer dereference path in handler.go).
 	if got := store.teams["team-1"].Avatar; got != "/api/uploads/abc.png" {
 		t.Errorf("stored avatar = %q, want /api/uploads/abc.png", got)
+	}
+}
+
+// Scenario: 改名重名 → 409 team_name_taken，响应不泄露原始 DB 错误。
+func TestUpdateTeam_DuplicateName(t *testing.T) {
+	store := newFakeTeamStore()
+	store.users["u_owner"] = true
+	h, _ := newTestHandler(t, store)
+
+	// team-1 "Alpha"（被 patch 的目标）+ team-2 "Beta"（占用名）。
+	if _, err := store.CreateTeamWithOwner(context.Background(), team.CreateTeamParams{TeamID: "team-1", Name: "Alpha", CreatedBy: "u_owner"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateTeamWithOwner(context.Background(), team.CreateTeamParams{TeamID: "team-2", Name: "Beta", CreatedBy: "u_owner"}); err != nil {
+		t.Fatal(err)
+	}
+
+	r := authRouter(h, "u_owner", false)
+	w := doJSON(t, r, http.MethodPatch, "/api/teams/team-1", `{"name":"Beta"}`)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409; body=%s", w.Code, w.Body.String())
+	}
+	if code := bodyCode(t, w); code != "team_name_taken" {
+		t.Errorf("code = %q, want team_name_taken", code)
+	}
+	// The raw DB error (pg error code 23505) must NOT leak into the response.
+	if strings.Contains(w.Body.String(), "23505") {
+		t.Errorf("response leaks raw DB error code: %s", w.Body.String())
+	}
+}
+
+// Scenario: 改名为自身当前名 → 200（PG 部分唯一索引允许行与自身相等，不冲突）。
+func TestUpdateTeam_RenameToSelfCurrent(t *testing.T) {
+	store := newFakeTeamStore()
+	store.users["u_owner"] = true
+	h, _ := newTestHandler(t, store)
+
+	if _, err := store.CreateTeamWithOwner(context.Background(), team.CreateTeamParams{TeamID: "team-1", Name: "Alpha", CreatedBy: "u_owner"}); err != nil {
+		t.Fatal(err)
+	}
+
+	r := authRouter(h, "u_owner", false)
+	w := doJSON(t, r, http.MethodPatch, "/api/teams/team-1", `{"name":"Alpha"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
+	}
+	var resp team.TeamResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if resp.Name != "Alpha" {
+		t.Errorf("name = %q, want Alpha", resp.Name)
 	}
 }
 
