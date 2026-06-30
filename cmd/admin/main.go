@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	adminhandler "github.com/agentmesh/agentmesh/internal/admin/handler"
 	credhandler "github.com/agentmesh/agentmesh/internal/agent/credentials/handler"
 	extapi "github.com/agentmesh/agentmesh/internal/agent/externalapi/handler"
 	"github.com/agentmesh/agentmesh/internal/agent/run"
@@ -26,7 +27,6 @@ import (
 	"github.com/agentmesh/agentmesh/internal/model"
 	modelhandler "github.com/agentmesh/agentmesh/internal/model/handler"
 	"github.com/agentmesh/agentmesh/internal/model/providers"
-	adminhandler "github.com/agentmesh/agentmesh/internal/admin/handler"
 	pluginbuiltin "github.com/agentmesh/agentmesh/internal/plugin/builtin"
 	pluginhandler "github.com/agentmesh/agentmesh/internal/plugin/handler"
 	"github.com/agentmesh/agentmesh/internal/ratelimit"
