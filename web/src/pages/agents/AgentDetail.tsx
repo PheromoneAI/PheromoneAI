@@ -116,7 +116,7 @@ export default function AgentDetail() {
       header={{
         title: (
           <Space>
-            <Avatar src={agent.avatar} size={32}>
+            <Avatar src={agent.avatar || undefined} size={32}>
               {agent.name?.[0]?.toUpperCase()}
             </Avatar>
             <span>{agent.name}</span>

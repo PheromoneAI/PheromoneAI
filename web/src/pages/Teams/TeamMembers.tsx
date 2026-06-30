@@ -71,7 +71,7 @@ export default function TeamMembers({
       dataIndex: 'display_name',
       render: (_dom, row) => (
         <Space>
-          <Avatar src={row.avatar} size="small">
+          <Avatar src={row.avatar || undefined} size="small">
             {row.display_name?.[0]?.toUpperCase()}
           </Avatar>
           <span>{row.display_name}</span>

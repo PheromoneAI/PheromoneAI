@@ -83,7 +83,7 @@ const AgentCard: FC<AgentCardProps> = ({ agent, onEdit, onDuplicate, onDelete })
       onClick={() => history.push(`/agents/${agent.name}`)}
     >
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-        <Avatar src={agent.avatar} size={40}>
+        <Avatar src={agent.avatar || undefined} size={40}>
           {agent.name?.[0]?.toUpperCase()}
         </Avatar>
         <div style={{ flex: 1, minWidth: 0 }}>

@@ -65,7 +65,7 @@ const TeamCard: FC<TeamCardProps> = ({ team }) => {
       onClick={() => history.push(`/teams/${team.team_id}`)}
     >
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-        <Avatar src={team.avatar} size={40}>
+        <Avatar src={team.avatar || undefined} size={40}>
           {team.name?.[0]?.toUpperCase()}
         </Avatar>
         <div style={{ flex: 1, minWidth: 0 }}>
