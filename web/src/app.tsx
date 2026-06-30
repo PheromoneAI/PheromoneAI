@@ -2,11 +2,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { RequestConfig, RunTimeLayoutConfig } from '@umijs/max';
 import { history } from '@umijs/max';
 import type { AxiosRequestConfig, AxiosResponse } from 'axios';
-import { message } from 'antd';
+import { Avatar, Dropdown, message } from 'antd';
+import { UserOutlined, SettingOutlined, LogoutOutlined } from '@ant-design/icons';
 import React from 'react';
 import defaultSettings from '../config/defaultSettings';
 import { errorConfig } from './services/request';
 import { getJWT, setJWT } from './utils/jwt';
+import { t } from './locales/zh-CN';
 
 /** 跳登录页并带 redirect */
 function redirectToLogin(): void {
@@ -64,8 +66,36 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => {
       src: currentUser?.avatar_url,
       title: currentUser?.display_name,
       size: 'small',
-      // 头像下拉：个人设置 / 退出登录
-      render: (_props, defaultDom) => defaultDom,
+      // 头像下拉：设置 / 退出登录
+      render: (_props, defaultDom) => (
+        <Dropdown
+          menu={{
+            items: [
+              {
+                key: 'settings',
+                icon: <SettingOutlined />,
+                label: t.common.settings,
+                onClick: () => history.push('/settings'),
+              },
+              { type: 'divider' },
+              {
+                key: 'logout',
+                icon: <LogoutOutlined />,
+                label: t.common.logout,
+                onClick: () => {
+                  setJWT(null);
+                  history.push('/login');
+                },
+              },
+            ],
+          }}
+          placement="bottomRight"
+        >
+          {defaultDom ?? (
+            <Avatar size="small" icon={<UserOutlined />} src={currentUser?.avatar_url} />
+          )}
+        </Dropdown>
+      ),
     },
     menuFooterRender: undefined,
     onPageChange: () => {

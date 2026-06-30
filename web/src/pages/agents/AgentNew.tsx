@@ -13,6 +13,8 @@ import { history, useParams } from '@umijs/max';
 import { useState } from 'react';
 import SoulEditor, { SOUL_TEMPLATES } from '@/components/agent/SoulEditor';
 import CapabilitiesSelector from '@/components/agent/CapabilitiesSelector';
+import AdvancedSection from '@/components/AdvancedSection';
+import AvatarUploader from '@/components/AvatarUploader';
 import { useCreateAgent } from '@/services/api/agent';
 import { api } from '@/services/api/client';
 import { useTeamModels } from '@/services/api/teamModel';
@@ -148,7 +150,9 @@ export default function AgentNew() {
             placeholder="如：translate-bot"
           />
           <ProFormText name="description" label="描述" placeholder="一句话介绍" />
-          <ProFormText name="avatar" label="头像 URL" placeholder="https://..." />
+          <ProForm.Item name="avatar" label="头像">
+            <AvatarUploader shape="square" />
+          </ProForm.Item>
           <ProFormRadio.Group
             name="visibility"
             label="可见性"
@@ -201,27 +205,29 @@ export default function AgentNew() {
             placeholder="选择 Team 模型"
             allowClear
           />
-          <ProFormSwitch name="thinking_enabled" label="启用 Thinking" />
-          <ProFormRadio.Group
-            name="reasoning_effort"
-            label="推理强度"
-            options={[
-              { label: 'low', value: 'low' },
-              { label: 'medium', value: 'medium' },
-              { label: 'high', value: 'high' },
-            ]}
-          />
-          <ProFormSwitch name="subagent_enabled" label="启用子代理" />
-          <ProFormDigit
-            name="max_concurrent_subagents"
-            label="最大并发子代理"
-            min={1}
-            max={10}
-            fieldProps={{ defaultValue: 1 }}
-          />
-          <ProForm.Item name="capabilities" label="能力">
-            <CapabilitiesSelector />
-          </ProForm.Item>
+          <AdvancedSection title="高级选项">
+            <ProFormSwitch name="thinking_enabled" label="启用 Thinking" />
+            <ProFormRadio.Group
+              name="reasoning_effort"
+              label="推理强度"
+              options={[
+                { label: 'low', value: 'low' },
+                { label: 'medium', value: 'medium' },
+                { label: 'high', value: 'high' },
+              ]}
+            />
+            <ProFormSwitch name="subagent_enabled" label="启用子代理" />
+            <ProFormDigit
+              name="max_concurrent_subagents"
+              label="最大并发子代理"
+              min={1}
+              max={10}
+              fieldProps={{ defaultValue: 1 }}
+            />
+            <ProForm.Item name="capabilities" label="能力">
+              <CapabilitiesSelector />
+            </ProForm.Item>
+          </AdvancedSection>
         </StepsForm.StepForm>
 
         {/* Step 4: 完成 */}

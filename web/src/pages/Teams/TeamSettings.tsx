@@ -1,7 +1,9 @@
-import { App, Button, Descriptions, Form, Input, Popconfirm, Space } from 'antd';
+import { App, Avatar, Button, Descriptions, Form, Input, Popconfirm, Space } from 'antd';
 import { useState } from 'react';
 import { history } from '@umijs/max';
 import { useTeamDetail, useUpdateTeam, useDeleteTeam } from '@/services/api/team';
+import AdvancedSection from '@/components/AdvancedSection';
+import AvatarUploader from '@/components/AvatarUploader';
 import { t } from '@/locales/zh-CN';
 import { NAME_MAX_LEN } from '@/components/team/constants';
 
@@ -55,7 +57,7 @@ export default function TeamSettings({ tid }: { tid: string }) {
             {team.description || '—'}
           </Descriptions.Item>
           <Descriptions.Item label={t.team.avatar}>
-            {team.avatar || '—'}
+            {team.avatar ? <Avatar src={team.avatar} size={48} /> : '—'}
           </Descriptions.Item>
         </Descriptions>
         <Button onClick={() => setEditing(true)}>{t.common.edit}</Button>
@@ -83,12 +85,14 @@ export default function TeamSettings({ tid }: { tid: string }) {
       >
         <Input maxLength={NAME_MAX_LEN} />
       </Form.Item>
-      <Form.Item name="description" label={t.team.description}>
-        <Input.TextArea autoSize={{ minRows: 2 }} />
-      </Form.Item>
-      <Form.Item name="avatar" label={t.team.avatar}>
-        <Input placeholder="https://..." />
-      </Form.Item>
+      <AdvancedSection title="高级选项">
+        <Form.Item name="description" label={t.team.description}>
+          <Input.TextArea autoSize={{ minRows: 2 }} />
+        </Form.Item>
+        <Form.Item name="avatar" label={t.team.avatar}>
+          <AvatarUploader shape="circle" />
+        </Form.Item>
+      </AdvancedSection>
       <Space>
         <Button type="primary" loading={updateTeam.isPending} onClick={handleSave}>
           {t.common.save}

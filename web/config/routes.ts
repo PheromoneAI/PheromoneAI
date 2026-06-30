@@ -103,6 +103,12 @@ export default [
     component: './Onboarding',
     hideInMenu: true,
   },
+  {
+    name: '设置',
+    path: '/settings',
+    component: './Settings',
+    hideInMenu: true,
+  },
   // --- 评估面板（add-web-eval-panel）---
   // 鉴权由后端 RequireAgentRole(read/write/admin) 兜底；前端不挂 access。
   // 父路由 /agents/:name 详情框架由 add-web-agent-detail-tabs 接管，

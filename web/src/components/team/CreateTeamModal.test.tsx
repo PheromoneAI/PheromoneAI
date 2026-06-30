@@ -20,18 +20,19 @@ function wrap(ui: React.ReactNode) {
 }
 
 describe('CreateTeamModal', () => {
-  it('open 时渲染 name / description / avatar 字段', () => {
+  it('open 时主区渲染 name 字段，高级选项默认收起', () => {
     render(
       wrap(
         <CreateTeamModal open onOpenChange={() => {}} onSuccess={() => {}} />,
       ),
     );
     expect(screen.getByText('名称')).toBeInTheDocument();
-    expect(screen.getByText('描述')).toBeInTheDocument();
-    expect(screen.getByText('头像 URL')).toBeInTheDocument();
+    // 高级选项默认收起：description / avatar 字段不可见
+    expect(screen.queryByText('描述')).not.toBeInTheDocument();
+    expect(screen.queryByText('头像')).not.toBeInTheDocument();
   });
 
-  it('渲染 name / description / avatar 三个输入控件', () => {
+  it('主区渲染 name 输入控件（折叠区 description/avatar 不渲染 input）', () => {
     render(
       wrap(
         <CreateTeamModal open onOpenChange={() => {}} onSuccess={() => {}} />,
@@ -40,7 +41,8 @@ describe('CreateTeamModal', () => {
     // ModalForm 渲染到 document.body（portal），用 screen 查全局
     const inputs = document.body.querySelectorAll('input');
     const textareas = document.body.querySelectorAll('textarea');
-    expect(inputs.length).toBeGreaterThanOrEqual(2); // name + avatar
-    expect(textareas.length).toBeGreaterThanOrEqual(1); // description
+    // 折叠态：仅 name 一个 input，无 textarea（description 在折叠区内）
+    expect(inputs.length).toBeGreaterThanOrEqual(1); // name
+    expect(textareas.length).toBe(0);
   });
 });

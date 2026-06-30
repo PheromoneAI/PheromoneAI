@@ -1,10 +1,13 @@
 import {
   ModalForm,
+  ProForm,
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import { App, Form } from 'antd';
 import { useCreateTeam } from '@/services/api/team';
+import AdvancedSection from '@/components/AdvancedSection';
+import AvatarUploader from '@/components/AvatarUploader';
 import { t } from '@/locales/zh-CN';
 import { NAME_MAX_LEN } from './constants';
 
@@ -77,18 +80,17 @@ export default function CreateTeamModal({
         ]}
         fieldProps={{ maxLength: NAME_MAX_LEN }}
       />
-      <ProFormTextArea
-        name="description"
-        label={t.team.description}
-        placeholder={t.team.descriptionPlaceholder}
-        fieldProps={{ maxLength: 280, showCount: true, autoSize: { minRows: 2 } }}
-      />
-      <ProFormText
-        name="avatar"
-        label={t.team.avatar}
-        placeholder="https://..."
-        rules={[{ type: 'url', message: '请输入合法的 http(s) URL' }]}
-      />
+      <AdvancedSection title="高级选项">
+        <ProFormTextArea
+          name="description"
+          label={t.team.description}
+          placeholder={t.team.descriptionPlaceholder}
+          fieldProps={{ maxLength: 280, showCount: true, autoSize: { minRows: 2 } }}
+        />
+        <ProForm.Item name="avatar" label={t.team.avatar}>
+          <AvatarUploader shape="circle" />
+        </ProForm.Item>
+      </AdvancedSection>
     </ModalForm>
   );
 }
