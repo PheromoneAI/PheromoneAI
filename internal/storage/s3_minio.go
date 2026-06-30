@@ -56,7 +56,10 @@ func NewMinIOStore(ctx context.Context, cfg config.ObjectStoreConfig) (*MinIOSto
 		return nil, err
 	}
 	// UploadsBucket may be empty when the caller does not need avatar uploads
-	// (e.g. worker only reads Skill content); only verify it when configured.
+	// (e.g. tests or callers that don't need avatar uploads); only verify it
+	// when configured. In production admin/worker this field is filled by
+	// requireObjectStore / SetDefault, so the branch is a safety net for
+	// callers that genuinely opt out of uploads.
 	if cfg.UploadsBucket != "" {
 		if err := ensureBucket(ctx, cli, cfg.UploadsBucket, cfg); err != nil {
 			return nil, err

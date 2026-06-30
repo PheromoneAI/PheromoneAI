@@ -629,6 +629,24 @@ func TestValidate_ObjectStore(t *testing.T) {
 	if err := Validate(cfg, ComponentAdmin); err != nil {
 		t.Fatalf("admin with full object_store should pass, got: %v", err)
 	}
+
+	// UploadsBucket 单独为空（其他字段保持有效）→ secret_missing，消息含
+	// object_store.uploads_bucket。admin/worker 都要求该 bucket（admin 上传
+	// 头像、worker 经 SetDefault 填满后不会进入此分支，但校验本身要拦）。
+	for _, c := range []Component{ComponentAdmin, ComponentWorker} {
+		cfg := validBase()
+		cfg.ObjectStore.UploadsBucket = ""
+		err := Validate(cfg, c)
+		if err == nil {
+			t.Fatalf("component %s should require object_store.uploads_bucket, got nil", c)
+		}
+		if !errors.Is(err, ErrSecretMissing) {
+			t.Errorf("component %s: error should wrap ErrSecretMissing, got: %v", c, err)
+		}
+		if !strings.Contains(err.Error(), "object_store.uploads_bucket") {
+			t.Errorf("component %s: error %q should mention object_store.uploads_bucket", c, err.Error())
+		}
+	}
 }
 
 // Scenario: StreamBridge 默认值通过校验（viper 填充默认 → 20/1000/...）。
