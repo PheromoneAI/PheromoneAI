@@ -30,6 +30,11 @@ worker:
   concurrency: 2
   probe_addr: ":8090"
 
+auth:
+  # 本地前端 dev server 在 :8000，admin 在 :8080，登录回调必须跳到前端 host。
+  # default.yaml 的相对 /auth/callback 在本地会落到 :8080（admin）而 404。
+  post_login_redirect_url: http://localhost:8000/auth/callback
+
 logging:
   level: debug
   format: json
