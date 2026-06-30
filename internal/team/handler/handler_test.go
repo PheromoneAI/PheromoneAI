@@ -498,6 +498,28 @@ func TestUpdateTeam_OwnerOK_AdminDenied(t *testing.T) {
 	}
 }
 
+// Scenario: PATCH avatar=/api/uploads/abc.png → 200 且原样落库（指针解引用路径）.
+func TestUpdateTeam_UploadsAvatarAccepted(t *testing.T) {
+	store := newFakeTeamStore()
+	store.users["u_owner"] = true
+	h, _ := newTestHandler(t, store)
+
+	if _, err := store.CreateTeamWithOwner(context.Background(), team.CreateTeamParams{TeamID: "team-1", Name: "A", CreatedBy: "u_owner"}); err != nil {
+		t.Fatal(err)
+	}
+
+	r := authRouter(h, "u_owner", false)
+	w := doJSON(t, r, http.MethodPatch, "/api/teams/team-1", `{"avatar":"/api/uploads/abc.png"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
+	}
+	// Assert the relative path is stored verbatim (PATCH goes through the
+	// *req.Avatar pointer dereference path in handler.go).
+	if got := store.teams["team-1"].Avatar; got != "/api/uploads/abc.png" {
+		t.Errorf("stored avatar = %q, want /api/uploads/abc.png", got)
+	}
+}
+
 // Scenario: 有 Agent 时 DELETE → 409 team_has_agents.
 func TestDeleteTeam_HasAgents(t *testing.T) {
 	store := newFakeTeamStore()

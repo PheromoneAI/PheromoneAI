@@ -282,6 +282,49 @@ func TestPatchAgent_IgnoresStatusField(t *testing.T) {
 
 // --- 3.3 public list --------------------------------------------------------
 
+// --- avatar uploads path regression (add-avatar-uploads Task 4) -------------
+
+// Scenario: POST avatar=/api/uploads/abc.png → 201 且原样落库（值路径）.
+func TestCreateAgent_UploadsAvatarAccepted(t *testing.T) {
+	store := newFakeAgentStore()
+	seedTeamMember(store, "t1", "u_alice", "member")
+	h, _ := newTestHandler(t, store)
+	r := authRouter(h, "u_alice", false)
+
+	w := doJSON(t, r, http.MethodPost, "/api/teams/t1/agents", `{"name":"ava","soul":"be helpful","avatar":"/api/uploads/abc.png"}`)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body=%s", w.Code, w.Body.String())
+	}
+	var resp agent.AgentResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Avatar != "/api/uploads/abc.png" {
+		t.Errorf("response avatar = %q, want /api/uploads/abc.png", resp.Avatar)
+	}
+	if got := store.agents[resp.AgentID].Avatar; got != "/api/uploads/abc.png" {
+		t.Errorf("stored avatar = %q, want /api/uploads/abc.png", got)
+	}
+}
+
+// Scenario: PATCH avatar=/api/uploads/abc.png → 200 且原样落库（指针解引用路径）.
+func TestPatchAgent_UploadsAvatarAccepted(t *testing.T) {
+	store := newFakeAgentStore()
+	seedAgent(store, "agent-1", "t1", "rewriter", "u_admin")
+	h, _ := newTestHandler(t, store)
+	r := authRouter(h, "u_admin", false)
+
+	w := doJSON(t, r, http.MethodPatch, "/api/agents/rewriter", `{"avatar":"/api/uploads/abc.png"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
+	}
+	// Assert the relative path is stored verbatim (PATCH goes through the
+	// *req.Avatar pointer dereference path in crud.go validatePatchFields).
+	if got := store.agents["agent-1"].Avatar; got != "/api/uploads/abc.png" {
+		t.Errorf("stored avatar = %q, want /api/uploads/abc.png", got)
+	}
+}
+
 func TestListPublicAgents_OnlyPublishedPublic(t *testing.T) {
 	store := newFakeAgentStore()
 	seedAgent(store, "agent-1", "t1", "pub", "u_alice") // draft

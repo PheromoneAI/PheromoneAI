@@ -38,8 +38,9 @@ func IsValidRole(r string) bool { return validRoles[r] }
 // Detail fields are attached per-call (e.g. agent_count on team_has_agents) so
 // the frontend can render actionable messages.
 var (
-	ErrInvalidTeamName    = httperr.New(400, "invalid_team_name", "team name is invalid")
-	ErrInvalidAvatarURL   = httperr.New(400, "invalid_avatar_url", "avatar must be an http(s) URL")
+	ErrInvalidTeamName = httperr.New(400, "invalid_team_name", "team name is invalid")
+	// Keep avatar validation in sync with internal/agent/types.go and internal/auth/handler.go.
+	ErrInvalidAvatarURL   = httperr.New(400, "invalid_avatar_url", "avatar must be empty, an http(s) URL, or start with /api/uploads/")
 	ErrInvalidRole        = httperr.New(400, "invalid_role", "role must be owner, admin, or member")
 	ErrCannotGrantOwner   = httperr.New(403, "cannot_grant_owner", "only the platform admin can appoint an owner")
 	ErrCannotRemoveOwner  = httperr.New(403, "cannot_remove_owner", "a team admin cannot remove an owner")

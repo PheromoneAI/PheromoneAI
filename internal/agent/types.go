@@ -43,6 +43,7 @@ var (
 	// ErrInvalidAvatarURL mirrors the team-package sentinel so the agent
 	// package stays decoupled yet produces the same code/message. Reusing a
 	// single var (instead of httperr.New per call) keeps the DRY style.
+	// Keep avatar validation in sync with internal/team/types.go and internal/auth/handler.go.
 	ErrInvalidAvatarURL = httperr.New(400, "invalid_avatar_url", "avatar must be empty, an http(s) URL, or start with /api/uploads/")
 )
 
