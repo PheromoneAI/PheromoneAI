@@ -398,7 +398,7 @@
 
 ### Requirement: 更新当前用户资料
 
-系统 SHALL 提供 `PATCH /api/auth/me`（JWT 保护）端点，允许当前登录用户部分更新自己的 `username`、`password`、`display_name`。所有字段可选，部分 patch。
+系统 SHALL 提供 `PATCH /api/auth/me`（JWT 保护）端点，允许当前登录用户部分更新自己的 `username`、`password`、`display_name`、`avatar`。所有字段可选，部分 patch。`avatar` 接受空字符串（清除）、http(s) URL、或 `/api/uploads/` 开头的相对路径（由头像上传端点 `add-avatar-uploads` 引入），非空且不匹配则 400 `invalid_avatar_url`。
 
 #### Scenario: 设置用户名与密码
 
@@ -417,6 +417,18 @@
 - **WHEN** PATCH /api/auth/me body 为 `{ "display_name": "新名字" }`
 - **THEN** 系统 SHALL 更新 `users.display_name`
 - **AND** 返回 200，body 为更新后的用户信息
+
+#### Scenario: 更新头像
+
+- **WHEN** PATCH /api/auth/me 带合法 JWT，body 为 `{ "avatar": "/api/uploads/abc.png" }`
+- **AND** avatar 为空、http(s) URL、或 `/api/uploads/` 开头相对路径
+- **THEN** 系统 SHALL 更新 `users.avatar_url`
+- **AND** 返回 200，body 为更新后的用户信息
+
+#### Scenario: avatar 校验失败
+
+- **WHEN** PATCH /api/auth/me 提交的 avatar 非空且既非 http(s) URL 也非 `/api/uploads/` 开头
+- **THEN** 返回 400，错误码 `invalid_avatar_url`
 
 #### Scenario: 未认证
 
