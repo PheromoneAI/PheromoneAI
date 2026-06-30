@@ -1,0 +1,5 @@
+# Helm dependency tarballs are pulled at deploy time via `helm dependency build`;
+# do not commit them (they are large, environment-specific, and reproducible
+# from Chart.yaml).
+charts/
+Chart.lock

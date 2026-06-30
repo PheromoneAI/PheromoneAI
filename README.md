@@ -299,6 +299,31 @@ AGENTMESH_REDIS_URL=redis://localhost:6379/0
 
 > 生产环境 `database.sslmode` 须为 `require` / `verify-ca` / `verify-full`，`disable` 在 `app.env=production` 下会被拒绝。迁移与 sqlc 命令详见 [`docs/operations.md`](docs/operations.md#数据库与迁移)。
 
+## 快速部署
+
+生产用 Helm chart 一键部署 4 个 binary + Postgres/Redis/MinIO/Pushgateway：
+
+```bash
+cd deploy/helm/agentmesh
+helm dependency build
+
+helm install agentmesh . --namespace agentmesh --create-namespace \
+  --set secrets.jwt_secret=$(openssl rand -hex 32) \
+  --set secrets.model_encryption_key=$(openssl rand -base64 32) \
+  --set secrets.database_password=$(openssl rand -hex 16) \
+  --set secrets.redis_password=$(openssl rand -hex 16) \
+  --set admin.ingress.host=agentmesh.example.com \
+  --set gateway.ingress.host=api.agentmesh.example.com
+```
+
+admin / gateway 独立 image tag，支持独立发布节奏（admin 高频迭代不影响 gateway）：
+
+```bash
+helm upgrade agentmesh deploy/helm/agentmesh --reuse-values --set admin.image.tag=0.1.0-rc.5
+```
+
+完整部署流程、Secrets 管理、外部托管依赖、扩缩说明见 [`docs/deployment.md`](docs/deployment.md)。监控 / 日志 / 告警速查见 [`docs/observability.md`](docs/observability.md)，故障处置见 [`docs/runbook/`](docs/runbook/)。
+
 ## 开发
 
 - 分支命名、commit 规范、PR 流程见 [`CONTRIBUTING.md`](CONTRIBUTING.md)

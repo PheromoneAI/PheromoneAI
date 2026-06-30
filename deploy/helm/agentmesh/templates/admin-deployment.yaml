@@ -1,0 +1,70 @@
+{{- if .Values.admin.enabled -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "agentmesh.fullname" . }}-admin
+  labels:
+    {{- include "agentmesh.labels" . | nindent 4 }}
+    component: admin
+spec:
+  replicas: {{ .Values.admin.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "agentmesh.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      component: admin
+  template:
+    metadata:
+      labels:
+        {{- include "agentmesh.labels" . | nindent 8 }}
+        component: admin
+        app: agentmesh
+    spec:
+      serviceAccountName: {{ include "agentmesh.serviceAccountName" (dict "root" . "binary" .Values.admin "component" "admin") }}
+      securityContext:
+        {{- include "agentmesh.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: admin
+          image: {{ include "agentmesh.image" (dict "root" . "binary" .Values.admin) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["admin"]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            {{- include "agentmesh.commonEnv" (dict "root" . "component" "admin") | nindent 12 }}
+            - name: AGENTMESH_AUTH_OIDC_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "agentmesh.fullname" . }}-secret
+                  key: github_oauth_client_id
+            - name: AGENTMESH_AUTH_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "agentmesh.fullname" . }}-secret
+                  key: github_oauth_client_secret
+          volumeMounts:
+            - name: config
+              mountPath: /etc/agentmesh
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            httpGet: { path: /ready, port: 8080 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          securityContext:
+            {{- include "agentmesh.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.admin.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "agentmesh.fullname" . }}-config
+        - name: tmp
+          emptyDir: {}
+{{- end -}}

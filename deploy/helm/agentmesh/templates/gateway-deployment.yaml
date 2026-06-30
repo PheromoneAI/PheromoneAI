@@ -1,0 +1,60 @@
+{{- if .Values.gateway.enabled -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "agentmesh.fullname" . }}-gateway
+  labels:
+    {{- include "agentmesh.labels" . | nindent 4 }}
+    component: gateway
+spec:
+  replicas: {{ .Values.gateway.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "agentmesh.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      component: gateway
+  template:
+    metadata:
+      labels:
+        {{- include "agentmesh.labels" . | nindent 8 }}
+        component: gateway
+        app: agentmesh
+    spec:
+      serviceAccountName: {{ include "agentmesh.serviceAccountName" (dict "root" . "binary" .Values.gateway "component" "gateway") }}
+      securityContext:
+        {{- include "agentmesh.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: gateway
+          image: {{ include "agentmesh.image" (dict "root" . "binary" .Values.gateway) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["gateway"]
+          ports:
+            - name: http
+              containerPort: 8081
+          env:
+            {{- include "agentmesh.commonEnv" (dict "root" . "component" "gateway") | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/agentmesh
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            httpGet: { path: /ready, port: 8081 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8081 }
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          securityContext:
+            {{- include "agentmesh.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.gateway.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "agentmesh.fullname" . }}-config
+        - name: tmp
+          emptyDir: {}
+{{- end -}}

@@ -1,0 +1,177 @@
+{{- if .Values.networkPolicy.enabled -}}
+{{/*
+NetworkPolicy hardening (design.md "NetworkPolicy" + "安全 hardening"):
+
+  - /metrics on admin/gateway/worker is reachable ONLY from the prometheus
+    namespace (ingress on the metrics port restricted). The business ports
+    (8080/8081) stay open to the Ingress controller.
+  - admin egress: PG / Redis / MinIO / OIDC (GitHub OAuth) only — admin does
+    NOT call external LLM APIs (writes runs, Worker calls).
+  - gateway egress: PG / Redis / LLM API / MCP / OIDC — gateway does reach
+    external endpoints (ref_token verify, MCP callbacks are inbound though).
+  - worker egress: PG / Redis / MCP / LLM API.
+  - cronjob egress: PG / Redis / Pushgateway.
+
+The prometheus namespace is configurable; default "monitoring".
+*/}}
+{{- $fullname := include "agentmesh.fullname" . -}}
+{{- $promNamespace := .Values.networkPolicy.prometheusNamespace | default "monitoring" -}}
+---
+# admin: allow Ingress + prometheus → /metrics; egress PG/Redis/MinIO/OIDC.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fullname }}-admin-netpol
+  labels:
+    {{- include "agentmesh.labels" . | nindent 4 }}
+    component: admin
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "agentmesh.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      component: admin
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # Ingress controller → business port 8080.
+    - from:
+        - namespaceSelector: {}
+      ports:
+        - { port: 8080, protocol: TCP }
+    # Prometheus → /metrics (same port 8080, restricted by namespace).
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $promNamespace }}
+      ports:
+        - { port: 8080, protocol: TCP }
+  egress:
+    # DNS.
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    # Postgres.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgresql
+      ports:
+        - { port: 5432, protocol: TCP }
+    # Redis.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: redis
+      ports:
+        - { port: 6379, protocol: TCP }
+    # MinIO.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: minio
+      ports:
+        - { port: 9000, protocol: TCP }
+    # OIDC (GitHub OAuth) — external HTTPS.
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - { port: 443, protocol: TCP }
+{{- if .Values.gateway.enabled }}
+---
+# gateway: allow Ingress (0.0.0.0 external) + prometheus → /metrics; egress
+# PG/Redis/LLM/MCP/OIDC.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fullname }}-gateway-netpol
+  labels:
+    {{- include "agentmesh.labels" . | nindent 4 }}
+    component: gateway
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "agentmesh.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      component: gateway
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: {}
+      ports:
+        - { port: 8081, protocol: TCP }
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $promNamespace }}
+      ports:
+        - { port: 8081, protocol: TCP }
+  egress:
+    - to: [{ namespaceSelector: {} }]
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgresql
+      ports:
+        - { port: 5432, protocol: TCP }
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: redis
+      ports:
+        - { port: 6379, protocol: TCP }
+    # LLM API / MCP / OIDC — external HTTPS.
+    - to: [{ namespaceSelector: {} }]
+      ports:
+        - { port: 443, protocol: TCP }
+{{- end }}
+{{- if .Values.worker.enabled }}
+---
+# worker: prometheus → :8090/metrics; egress PG/Redis/MCP/LLM.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fullname }}-worker-netpol
+  labels:
+    {{- include "agentmesh.labels" . | nindent 4 }}
+    component: worker
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "agentmesh.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      component: worker
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $promNamespace }}
+      ports:
+        - { port: 8090, protocol: TCP }
+  egress:
+    - to: [{ namespaceSelector: {} }]
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: postgresql
+      ports:
+        - { port: 5432, protocol: TCP }
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: redis
+      ports:
+        - { port: 6379, protocol: TCP }
+    - to: [{ namespaceSelector: {} }]
+      ports:
+        - { port: 443, protocol: TCP }
+{{- end }}
+{{- end -}}

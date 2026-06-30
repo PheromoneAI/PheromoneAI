@@ -1,0 +1,7 @@
+# Patterns to ignore when packaging the chart.
+# Dependencies are pulled into charts/ via `helm dependency build`; do not
+# commit them (they are environment-specific tarballs).
+charts/
+charts/*.tgz
+Chart.lock
+values.local.yaml

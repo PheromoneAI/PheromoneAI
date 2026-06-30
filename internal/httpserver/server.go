@@ -22,6 +22,7 @@ import (
 	"github.com/agentmesh/agentmesh/internal/health"
 	"github.com/agentmesh/agentmesh/internal/httpserver/handler"
 	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
+	agentmetrics "github.com/agentmesh/agentmesh/internal/metrics"
 	"github.com/agentmesh/agentmesh/internal/store/pg"
 	redisstore "github.com/agentmesh/agentmesh/internal/store/redis"
 )
@@ -97,6 +98,11 @@ func New(instance Instance, cfg config.HTTPInstanceConfig, env string, deps Deps
 	_ = engine.SetTrustedProxies(proxies)
 
 	registry := prometheus.NewRegistry()
+	// Standard Go runtime + process collectors (goroutines / heap / GC / FD /
+	// CPU) give operators the same baseline on admin and gateway that the worker
+	// probe server already exposes. Business metrics (middleware.Metrics below +
+	// a2a/eval/quota/cancel/callback) register onto this same registry.
+	agentmetrics.MustRegisterStandard(registry)
 	metrics := middleware.NewMetrics(registry, string(instance))
 
 	// Middleware chain order (see design.md): RequestID → Logging → Metrics →
