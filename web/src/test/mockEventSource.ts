@@ -35,6 +35,15 @@ export class MockEventSource {
     return true;
   }
 
+  /** 测试辅助：模拟服务端推送一条具名事件（event: type\ndata: ...） */
+  emitNamed(type: string, data: string, id?: string): void {
+    const ev = new MessageEvent(type, { data, lastEventId: id });
+    const arr = this.listeners[type];
+    if (arr) {
+      for (const l of arr) l(ev);
+    }
+  }
+
   close(): void {
     this.readyState = MockEventSource.CLOSED;
   }

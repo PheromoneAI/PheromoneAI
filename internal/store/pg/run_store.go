@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -247,4 +248,128 @@ func (s *RunStore) GetInjectRunStatus(ctx context.Context, runID string) (run.In
 		st.ErrorMessage = *row.ErrorMessage
 	}
 	return st, nil
+}
+
+// --- Admin run history (add-web-agent-detail-tabs) -----------------------
+
+// Compile-time check that RunStore also satisfies run.AdminRunStore.
+var _ run.AdminRunStore = (*RunStore)(nil)
+
+// ListRuns returns a page of runs for an agent, newest first, with the total
+// count. Status/Source empty = no filter (SQL: ($n::text = ” OR col = $n)).
+func (s *RunStore) ListRuns(ctx context.Context, f run.RunListFilter) ([]run.RunListItem, int64, error) {
+	limit := clampInt32(f.PageSize)
+	if limit <= 0 {
+		limit = 20
+	}
+	rows, err := s.q.ListRunsByAgent(ctx, gen.ListRunsByAgentParams{
+		AssistantID: f.AgentID,
+		Column2:     f.Status,
+		Column3:     f.Source,
+		Limit:       limit,
+		Offset:      clampInt32(f.Offset),
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	items := make([]run.RunListItem, 0, len(rows))
+	for _, r := range rows {
+		item := run.RunListItem{
+			RunID:        r.RunID,
+			AgentID:      r.AssistantID,
+			ThreadID:     r.ThreadID,
+			Status:       r.Status,
+			Source:       r.Source,
+			DurationMs:   r.DurationMs,
+			InputTokens:  r.InputTokens,
+			OutputTokens: r.OutputTokens,
+			TotalTokens:  r.TotalTokens,
+		}
+		if r.CallerAgentID != nil {
+			item.CallerAgentID = *r.CallerAgentID
+		}
+		if r.OperatorUserID != nil {
+			item.OperatorUserID = fmt.Sprintf("%v", r.OperatorUserID)
+		}
+		if r.ErrorMessage != nil {
+			item.ErrorMessage = *r.ErrorMessage
+		}
+		if r.CreatedAt.Valid {
+			item.CreatedAt = r.CreatedAt.Time
+		}
+		if r.CompletedAt.Valid {
+			t := r.CompletedAt.Time
+			item.CompletedAt = &t
+		}
+		items = append(items, item)
+	}
+	total, err := s.q.CountRunsByAgent(ctx, gen.CountRunsByAgentParams{
+		AssistantID: f.AgentID,
+		Column2:     f.Status,
+		Column3:     f.Source,
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
+// GetRunDetail returns the full run row + event stream for the detail drawer.
+// Scoped by agentID; pgx.ErrNoRows → run.ErrRunNotFound (no enumeration leak).
+func (s *RunStore) GetRunDetail(ctx context.Context, agentID, runID string) (run.RunDetail, error) {
+	row, err := s.q.GetRunDetailByAgent(ctx, gen.GetRunDetailByAgentParams{
+		RunID:       runID,
+		AssistantID: agentID,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return run.RunDetail{}, run.ErrRunNotFound
+		}
+		return run.RunDetail{}, err
+	}
+	d := run.RunDetail{
+		RunID:        row.RunID,
+		AgentID:      row.AssistantID,
+		ThreadID:     row.ThreadID,
+		Status:       row.Status,
+		Source:       row.Source,
+		Input:        jsonRaw(row.Input),
+		Output:       jsonRaw(row.Output),
+		Metadata:     jsonRaw(row.MetadataJson),
+		DurationMs:   row.DurationMs,
+		InputTokens:  row.InputTokens,
+		OutputTokens: row.OutputTokens,
+		TotalTokens:  row.TotalTokens,
+	}
+	if row.ErrorMessage != nil {
+		d.ErrorMessage = *row.ErrorMessage
+	}
+	if row.CreatedAt.Valid {
+		d.CreatedAt = row.CreatedAt.Time
+	}
+	if row.CompletedAt.Valid {
+		t := row.CompletedAt.Time
+		d.CompletedAt = &t
+	}
+
+	evRows, err := s.q.ListRunEventsByRun(ctx, runID)
+	if err != nil {
+		return run.RunDetail{}, err
+	}
+	events := make([]run.RunEventRecord, 0, len(evRows))
+	for _, e := range evRows {
+		ev := run.RunEventRecord{
+			EventID:   fmt.Sprintf("%d", e.ID),
+			RunID:     e.RunID,
+			EventType: e.EventType,
+			Payload:   jsonRaw(e.Payload),
+			Seq:       e.Seq,
+		}
+		if e.CreatedAt.Valid {
+			ev.CreatedAt = e.CreatedAt.Time
+		}
+		events = append(events, ev)
+	}
+	d.Events = events
+	return d, nil
 }

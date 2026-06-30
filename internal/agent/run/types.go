@@ -192,3 +192,82 @@ type CallbackStore interface {
 	// poll. ErrRunNotFound when the run is gone.
 	GetInjectRunStatus(ctx context.Context, runID string) (InjectRunStatus, error)
 }
+
+// --- Admin run history (add-web-agent-detail-tabs) -----------------------
+
+// RunListFilter carries the LogsTab query filters. Status/Source are empty when
+// unfiltered (the SQL uses ($n::text = ” OR col = $n) so empty = no filter).
+type RunListFilter struct {
+	AgentID  string
+	Status   string
+	Source   string
+	PageSize int
+	Offset   int
+}
+
+// RunListItem is one row of the LogsTab table. The fields mirror the
+// ListRunsByAgentRow projection (run_id/source/status/duration/tokens/caller).
+type RunListItem struct {
+	RunID          string
+	AgentID        string
+	ThreadID       string
+	Status         string
+	Source         string
+	CallerAgentID  string
+	OperatorUserID string
+	DurationMs     int64
+	InputTokens    int32
+	OutputTokens   int32
+	TotalTokens    int32
+	ErrorMessage   string
+	CreatedAt      time.Time
+	CompletedAt    *time.Time
+}
+
+// RunEventRecord is one entry of the run_events stream (RunDetailDrawer 事件流).
+// Payload is the raw JSONB payload (the drawer renders it pretty-printed).
+type RunEventRecord struct {
+	EventID   string
+	RunID     string
+	EventType string
+	Payload   json.RawMessage
+	Seq       int64
+	CreatedAt time.Time
+}
+
+// RunDetail is the full run row for the detail drawer (input/output/metadata
+// + the event stream). Input/Output/Metadata are raw JSONB; the handler
+// surfaces them as json.RawMessage so the frontend can render/markdown them.
+type RunDetail struct {
+	RunID        string
+	AgentID      string
+	ThreadID     string
+	Status       string
+	Source       string
+	Input        json.RawMessage
+	Output       json.RawMessage
+	Metadata     json.RawMessage
+	DurationMs   int64
+	InputTokens  int32
+	OutputTokens int32
+	TotalTokens  int32
+	ErrorMessage string
+	CreatedAt    time.Time
+	CompletedAt  *time.Time
+	Events       []RunEventRecord
+}
+
+// AdminRunStore is the read-only run history surface for the Web LogsTab,
+// defined here at the consumer and implemented by internal/store/pg.RunStore.
+// It is separate from Store (the external API read surface) so the gateway
+// path is not polluted by the admin list/detail queries. All reads are scoped
+// by agentID (assistant_id) so a caller cannot enumerate another agent's runs.
+type AdminRunStore interface {
+	// ListRuns returns a page of runs for an agent, newest first, with the
+	// total count (for pagination). Status/Source empty = no filter.
+	ListRuns(ctx context.Context, f RunListFilter) (items []RunListItem, total int64, err error)
+	// GetRunDetail returns the full run row + event stream for the detail
+	// drawer. ErrRunNotFound when the run does not exist or belongs to another
+	// agent (scoped read, no enumeration leak).
+	GetRunDetail(ctx context.Context, agentID, runID string) (RunDetail, error)
+}

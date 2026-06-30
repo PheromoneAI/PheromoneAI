@@ -22,6 +22,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/agentmesh/agentmesh/internal/agent"
+	"github.com/agentmesh/agentmesh/internal/agent/run"
 	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
 	"github.com/agentmesh/agentmesh/internal/rbac"
 	redisstore "github.com/agentmesh/agentmesh/internal/store/redis"
@@ -78,6 +79,9 @@ type Handler struct {
 	cardRebuild CardRebuilder          // nil → no A2A card rebuild (admin pre-A2A / tests)
 	idGen       func() (string, error) // overridable in tests
 	logger      *slog.Logger
+	// adminRuns backs the LogsTab run history (add-web-agent-detail-tabs).
+	// nil → listRuns/getRun return 503 (admin wires the real store; tests may omit).
+	adminRuns run.AdminRunStore
 }
 
 // HandlerConfig carries optional overrides for the handler.
@@ -120,6 +124,12 @@ func NewHandler(store agent.Store, r *rbac.RBAC, rbacStore rbac.Store, invalidat
 	return h
 }
 
+// SetAdminRunStore wires the run history store for the LogsTab (add-web-agent-
+// detail-tabs). Mount-time injection (same pattern as SetCallbackRegistry) so
+// NewHandler's signature stays stable for existing callers. nil → listRuns/
+// getRun return 503.
+func (h *Handler) SetAdminRunStore(s run.AdminRunStore) { h.adminRuns = s }
+
 // Register mounts every agent route onto the JWT-protected group g.
 func (h *Handler) Register(g *gin.RouterGroup) {
 	// Team-scoped create / list / import — guarded by team membership.
@@ -145,6 +155,9 @@ func (h *Handler) Register(g *gin.RouterGroup) {
 	agents.POST("/restore", h.rbac.RequireAgentRole(rbac.AgentRoleAdmin), h.restoreAgent)
 	agents.POST("/duplicate", h.rbac.RequireAgentRole(rbac.AgentRoleAdmin), h.duplicateAgent)
 	agents.GET("/export", h.rbac.RequireAgentRole(rbac.AgentRoleAdmin, rbac.AgentRoleWrite, rbac.AgentRoleRead), h.exportAgent)
+	// Run history (LogsTab) — read+ guarded, scoped by the resolved agent_id.
+	agents.GET("/runs", h.rbac.RequireAgentRole(rbac.AgentRoleAdmin, rbac.AgentRoleWrite, rbac.AgentRoleRead), h.listRuns)
+	agents.GET("/runs/:rid", h.rbac.RequireAgentRole(rbac.AgentRoleAdmin, rbac.AgentRoleWrite, rbac.AgentRoleRead), h.getRun)
 }
 
 // --- helpers --------------------------------------------------------------

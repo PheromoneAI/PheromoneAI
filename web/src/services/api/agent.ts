@@ -1,17 +1,28 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
 
 /**
- * Team 下 Agent 列表 hook（TeamDetail 的 Agent Tab 用）。
+ * Agent 服务端态 hooks。
  *
- * 后端契约：internal/agent/handler/crud.go listAgents
- * - GET /api/teams/:tid/agents → AgentListResponse
- *   支持 ?status=&q=&page=&page_size= 过滤
+ * 后端契约：internal/agent/handler
+ * - GET    /api/teams/:tid/agents          → AgentListResponse（list）
+ * - POST   /api/teams/:tid/agents          → Agent（create，status=draft）
+ * - GET    /api/agents/:name               → Agent（detail，含 current_user_role）
+ * - PATCH  /api/agents/:name               → Agent（update）
+ * - POST   /api/agents/:name/publish       → Agent（首次发布含 secret_key + default_bearer_token）
+ * - POST   /api/agents/:name/disable       → Agent
+ * - POST   /api/agents/:name/archive       → Agent
+ * - POST   /api/agents/:name/restore       → Agent
+ * - POST   /api/agents/:name/duplicate     → Agent
+ * - DELETE /api/agents/:name               → 204（软删）
  *
- * 完整 Agent 详情/CRUD hooks 由 add-web-agent-detail-tabs 接入。
+ * 写操作 onSuccess 失效 agent 详情 + Team agents 列表缓存。
+ * spec: queryKey=['agent', name] 不含 tab，staleTime 60s（多 Tab 切换不重复 fetch）。
  */
 
 const teamAgentsKey = (tid: string) => ['team', tid, 'agents'] as const;
+const agentKey = (name: string) => ['agent', name] as const;
+const runsKey = (name: string) => ['runs', name] as const;
 
 /** GET /api/teams/:tid/agents — Team 下的 Agent 列表 */
 export function useTeamAgents(tid: string | undefined) {
@@ -27,4 +38,109 @@ export function useTeamAgents(tid: string | undefined) {
   });
 }
 
-export { teamAgentsKey };
+/** GET /api/agents/:name — Agent 详情（含 current_user_role） */
+export function useAgent(name: string | undefined) {
+  return useQuery<API.Agent>({
+    queryKey: agentKey(name ?? ''),
+    queryFn: () => api.get<API.Agent>(`/api/agents/${name}`),
+    enabled: !!name,
+    staleTime: 60_000,
+  });
+}
+
+/** POST /api/teams/:tid/agents — 创建 Agent（status=draft） */
+export function useCreateAgent(tid: string) {
+  const qc = useQueryClient();
+  return useMutation<API.Agent, Error, API.CreateAgentRequest>({
+    mutationFn: (body) => api.post<API.Agent>(`/api/teams/${tid}/agents`, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: teamAgentsKey(tid) });
+    },
+  });
+}
+
+/** PATCH /api/agents/:name — 更新 Agent 配置 */
+export function useUpdateAgent(name: string) {
+  const qc = useQueryClient();
+  return useMutation<API.Agent, Error, API.UpdateAgentRequest>({
+    mutationFn: (body) => api.patch<API.Agent>(`/api/agents/${name}`, body),
+    onSuccess: (data) => {
+      qc.setQueryData(agentKey(name), data);
+      // 改 status 可能影响日志，invalidate runs
+      qc.invalidateQueries({ queryKey: runsKey(name) });
+    },
+  });
+}
+
+/** POST /api/agents/:name/publish — 发布（首次返回 SK + default Bearer） */
+export function usePublishAgent(name: string) {
+  const qc = useQueryClient();
+  return useMutation<API.Agent, Error, void>({
+    mutationFn: () => api.post<API.Agent>(`/api/agents/${name}/publish`),
+    onSuccess: (data) => {
+      qc.setQueryData(agentKey(name), data);
+      qc.invalidateQueries({ queryKey: runsKey(name) });
+    },
+  });
+}
+
+/** POST /api/agents/:name/disable — 停用 */
+export function useDisableAgent(name: string) {
+  const qc = useQueryClient();
+  return useMutation<API.Agent, Error, void>({
+    mutationFn: () => api.post<API.Agent>(`/api/agents/${name}/disable`),
+    onSuccess: (data) => {
+      qc.setQueryData(agentKey(name), data);
+      qc.invalidateQueries({ queryKey: runsKey(name) });
+    },
+  });
+}
+
+/** POST /api/agents/:name/archive — 归档 */
+export function useArchiveAgent(name: string) {
+  const qc = useQueryClient();
+  return useMutation<API.Agent, Error, void>({
+    mutationFn: () => api.post<API.Agent>(`/api/agents/${name}/archive`),
+    onSuccess: (data) => {
+      qc.setQueryData(agentKey(name), data);
+    },
+  });
+}
+
+/** POST /api/agents/:name/restore — 恢复 */
+export function useRestoreAgent(name: string) {
+  const qc = useQueryClient();
+  return useMutation<API.Agent, Error, void>({
+    mutationFn: () => api.post<API.Agent>(`/api/agents/${name}/restore`),
+    onSuccess: (data) => {
+      qc.setQueryData(agentKey(name), data);
+    },
+  });
+}
+
+/** POST /api/agents/:name/duplicate — 复制 */
+export function useDuplicateAgent(name: string) {
+  const qc = useQueryClient();
+  return useMutation<API.Agent, Error, API.DuplicateAgentRequest>({
+    mutationFn: (body) =>
+      api.post<API.Agent>(`/api/agents/${name}/duplicate`, body),
+    onSuccess: () => {
+      // 复制产生新 Agent，Team 列表需刷新；新 Agent 所属 team 由后端决定
+      qc.invalidateQueries({ queryKey: ['team'] });
+    },
+  });
+}
+
+/** DELETE /api/agents/:name — 软删 */
+export function useDeleteAgent(name: string) {
+  const qc = useQueryClient();
+  return useMutation<void, Error, void>({
+    mutationFn: () => api.delete<void>(`/api/agents/${name}`),
+    onSuccess: () => {
+      qc.removeQueries({ queryKey: agentKey(name) });
+      qc.invalidateQueries({ queryKey: ['team'] });
+    },
+  });
+}
+
+export { teamAgentsKey, agentKey, runsKey };

@@ -105,6 +105,12 @@ type AgentResponse struct {
 	CreatedBy              string         `json:"created_by"`
 	CreatedAt              string         `json:"created_at"`
 	UpdatedAt              string         `json:"updated_at"`
+	// CurrentUserRole is the calling user's agent role (admin/write/read), or
+	// "admin" when the caller is the Team Owner (owner short-circuit). Platform
+	// admins also resolve to "admin". Empty when the caller has no membership
+	// (rare — RequireAgentRole would have 403'd first). Populated by the
+	// detail/list handlers so the Web can hide Tabs by RBAC (add-web-agent-detail-tabs).
+	CurrentUserRole string `json:"current_user_role,omitempty"`
 
 	// First-publish-only fields (display_once=true). Empty on every other
 	// response; populated by the lifecycle handler via the credentials hook.
