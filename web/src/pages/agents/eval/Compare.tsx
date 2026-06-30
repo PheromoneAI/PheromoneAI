@@ -69,7 +69,7 @@ const Compare: FC = () => {
       not_recommended: { type: 'warning', text: t.eval.suggestNotRecommended },
     };
     const cfg = map[comp.suggestion] ?? map.neutral!;
-    return <Alert type={cfg.type} message={cfg.text} showIcon />;
+    return <Alert type={cfg.type} title={cfg.text} showIcon />;
   })();
 
   const passA = sumA ? sumA.pass_rate * 100 : 0;

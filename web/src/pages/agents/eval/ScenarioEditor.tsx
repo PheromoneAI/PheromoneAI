@@ -143,7 +143,7 @@ const ScenarioEditor: FC = () => {
         {/* 左：Agent 配置快照 */}
         <Col span={6}>
           <Typography.Title level={5}>{t.eval.agentSnapshot}</Typography.Title>
-          <Alert type="info" message={t.eval.snapshotHint} style={{ marginBottom: 12 }} />
+          <Alert type="info" title={t.eval.snapshotHint} style={{ marginBottom: 12 }} />
           {agentQ.isLoading ? <Spin /> : null}
           {agentQ.data ? (
             <Descriptions column={1} size="small" bordered>

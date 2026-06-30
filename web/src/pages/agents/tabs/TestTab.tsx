@@ -21,7 +21,7 @@ export default function TestTab({ name }: TestTabProps) {
       <Alert
         type="info"
         showIcon
-        message={t.agentDetail.sandboxBanner}
+        title={t.agentDetail.sandboxBanner}
         style={{ marginBottom: 16 }}
       />
       <Card

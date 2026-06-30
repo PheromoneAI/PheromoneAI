@@ -47,7 +47,7 @@ const EvalReport: FC = () => {
         <Alert
           type="info"
           showIcon
-          message={`${t.eval.shareBanner} · ${t.eval.expiresAt}: ${reportQ.data.run.completed_at ?? ''}`}
+          title={`${t.eval.shareBanner} · ${t.eval.expiresAt}: ${reportQ.data.run.completed_at ?? ''}`}
           style={{ marginBottom: 16 }}
         />
       ) : null}
@@ -56,7 +56,7 @@ const EvalReport: FC = () => {
 
       {isExpired ? (
         <Card>
-          <Alert type="warning" message={t.eval.shareExpired} showIcon />
+          <Alert type="warning" title={t.eval.shareExpired} showIcon />
           <Button
             type="primary"
             style={{ marginTop: 16 }}
@@ -69,7 +69,7 @@ const EvalReport: FC = () => {
 
       {isInvalid ? (
         <Card>
-          <Alert type="error" message={t.eval.shareInvalid} showIcon />
+          <Alert type="error" title={t.eval.shareInvalid} showIcon />
           <Button
             style={{ marginTop: 16 }}
             onClick={() => (window.location.href = '/')}
