@@ -44,7 +44,7 @@ export default function OneTimeSecretModal({
     >
       <Alert
         type="warning"
-        message={warning ?? '请立即复制保存，关闭后将无法再次查看'}
+        title={warning ?? '请立即复制保存，关闭后将无法再次查看'}
         style={{ marginBottom: 16 }}
       />
       <div

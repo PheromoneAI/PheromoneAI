@@ -74,7 +74,7 @@ export default function ChatWindow({ agentName }: ChatWindowProps) {
       {error && (
         <Alert
           type="error"
-          message={error}
+          title={error}
           style={{ margin: '8px 0' }}
           closable
         />

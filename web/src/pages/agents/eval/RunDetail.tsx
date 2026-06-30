@@ -125,7 +125,7 @@ const RunDetail: FC = () => {
   ];
 
   if (runQ.isLoading) return <PageContainer><Spin /></PageContainer>;
-  if (!run) return <PageContainer><Alert type="error" message={t.common.empty} /></PageContainer>;
+  if (!run) return <PageContainer><Alert type="error" title={t.common.empty} /></PageContainer>;
 
   return (
     <PageContainer
@@ -227,7 +227,7 @@ const RunDetail: FC = () => {
       >
         {shareUrl ? (
           <div>
-            <Alert type="info" message={t.eval.linkGenerated} style={{ marginBottom: 12 }} />
+            <Alert type="info" title={t.eval.linkGenerated} style={{ marginBottom: 12 }} />
             <Typography.Paragraph copyable style={{ fontSize: 16 }}>
               {shareUrl}
             </Typography.Paragraph>

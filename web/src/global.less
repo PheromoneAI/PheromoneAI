@@ -9,6 +9,12 @@ body,
   padding: 0;
 }
 
+// 全局兜底：避免登录卡片 / 业务页 Fluid 宽度出现横向滚动条
+html,
+body {
+  overflow-x: hidden;
+}
+
 body {
   // 优先系统中文字体（PingFang SC / Microsoft YaHei），不引入 Inter
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC',
