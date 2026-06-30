@@ -1,0 +1,38 @@
+apiVersion: v2
+name: agentmesh
+description: |
+  agentmesh — multi-agent platform (admin + gateway + worker + cronjobs).
+  This chart deploys all four binaries plus Postgres / Redis / MinIO / Pushgateway
+  dependencies for a one-shot v0.1 install. Production deployments typically
+  disable the bundled deps and point at external managed instances.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - agentmesh
+  - llm
+  - multi-agent
+  - a2a
+home: https://github.com/agentmesh/agentmesh
+maintainers:
+  - name: agentmesh
+icon: ""
+# Dependencies are bundled for the v0.1 all-in-one experience. Each can be
+# disabled (enabled: false) in values.yaml to use an external managed instance.
+dependencies:
+  - name: postgresql
+    version: "15.x.x"
+    repository: "https://charts.bitnami.com/bitnami"
+    condition: postgresql.enabled
+  - name: redis
+    version: "20.x.x"
+    repository: "https://charts.bitnami.com/bitnami"
+    condition: redis.enabled
+  - name: minio
+    version: "14.x.x"
+    repository: "https://charts.bitnami.com/bitnami"
+    condition: minio.enabled
+  - name: prometheus-pushgateway
+    version: "2.x.x"
+    repository: "https://prometheus-community.github.io/helm-charts"
+    condition: prometheus-pushgateway.enabled

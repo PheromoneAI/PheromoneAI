@@ -116,6 +116,7 @@ var envBoundKeys = []string{
 	"memory.retrieval.embedding_base_url",
 	"memory.retrieval.top_k",
 	"memory.retrieval.rrf_k",
+	"metrics.pushgateway_url",
 }
 
 // ErrSecretMissing signals that a secret field required by the active component
@@ -425,6 +426,12 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("gateway.ratelimit.max_estimate", 10000)
 	v.SetDefault("gateway.ratelimit.quota_cache_ttl_seconds", 30)
 	v.SetDefault("gateway.ratelimit.callback_ip_rpm_limit", 60)
+
+	// Metrics (add-monitoring-and-helm). pushgateway_url is the address cronjobs
+	// push their once-on-exit metrics to. Default empty so a dev cronjob does not
+	// try to reach a non-existent Pushgateway (push is a no-op when empty); the
+	// Helm chart sets http://pushgateway:9091 in the ConfigMap for K8s deployments.
+	v.SetDefault("metrics.pushgateway_url", "")
 
 	// Eval subsystem (add-eval-system). parallel_test_cases_default=1 = serial
 	// (deterministic, easy to reason about); share_default_ttl_days=30 matches

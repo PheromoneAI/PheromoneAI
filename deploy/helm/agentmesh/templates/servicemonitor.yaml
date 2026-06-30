@@ -1,0 +1,85 @@
+{{- if .Values.prometheus.serviceMonitor.enabled -}}
+{{/*
+Three ServiceMonitors — one per scrape target — so Prometheus can bucket by
+instance (admin / gateway / worker) without label rewriting. kube-prometheus-
+stack selects these via the `release` label if additionalLabels is set.
+
+admin / gateway expose /metrics on their business port (8080 / 8081); worker
+exposes /metrics on its probe port (8090). All three /metrics endpoints are
+unauthenticated; NetworkPolicy restricts access to the prometheus namespace.
+*/}}
+{{- $fullname := include "agentmesh.fullname" . -}}
+{{- $sm := .Values.prometheus.serviceMonitor -}}
+{{- if .Values.admin.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ $fullname }}-admin
+  labels:
+    {{- include "agentmesh.labels" . | nindent 4 }}
+    component: admin
+    {{- with $sm.additionalLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "agentmesh.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      component: admin
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: {{ $sm.interval | quote }}
+      scrapeTimeout: {{ $sm.scrapeTimeout | quote }}
+{{- end }}
+{{- if .Values.gateway.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ $fullname }}-gateway
+  labels:
+    {{- include "agentmesh.labels" . | nindent 4 }}
+    component: gateway
+    {{- with $sm.additionalLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "agentmesh.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      component: gateway
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: {{ $sm.interval | quote }}
+      scrapeTimeout: {{ $sm.scrapeTimeout | quote }}
+{{- end }}
+{{- if .Values.worker.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ $fullname }}-worker
+  labels:
+    {{- include "agentmesh.labels" . | nindent 4 }}
+    component: worker
+    {{- with $sm.additionalLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "agentmesh.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      component: worker
+  endpoints:
+    - port: probe
+      path: /metrics
+      interval: {{ $sm.interval | quote }}
+      scrapeTimeout: {{ $sm.scrapeTimeout | quote }}
+{{- end }}
+{{- end -}}

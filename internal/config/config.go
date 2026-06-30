@@ -42,6 +42,7 @@ type Config struct {
 	Gateway      GatewayConfig      `mapstructure:"gateway"`
 	Eval         EvalConfig         `mapstructure:"eval"`
 	Memory       MemoryConfig       `mapstructure:"memory"`
+	Metrics      MetricsConfig      `mapstructure:"metrics"`
 }
 
 // EvalConfig tunes the evaluation subsystem (scenarios, eval runs, LLM-judge,
@@ -330,4 +331,13 @@ type LoggingConfig struct {
 	Level  string `mapstructure:"level"`  // debug / info / warn / error
 	Format string `mapstructure:"format"` // json / text
 	Output string `mapstructure:"output"` // stdout / file:/path
+}
+
+// MetricsConfig drives the monitoring surface. PushgatewayURL is the address
+// (no trailing slash) cronjobs push their once-on-exit metrics to; an empty
+// value disables the push (development / simplified deployments). Long-running
+// processes (admin/gateway/worker) expose /metrics directly and ignore this
+// field — only cronjobs read it.
+type MetricsConfig struct {
+	PushgatewayURL string `mapstructure:"pushgateway_url"`
 }
