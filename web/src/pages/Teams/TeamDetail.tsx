@@ -61,7 +61,7 @@ export default function TeamDetail() {
               <Button
                 type="primary"
                 onClick={() =>
-                  history.push(`/agents/new?team_id=${tid}`)
+                  history.push(`/teams/${tid}/agents/new`)
                 }
               >
                 {t.team.createAgent}

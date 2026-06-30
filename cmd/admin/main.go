@@ -148,6 +148,9 @@ func main() {
 	}
 	defer func() { _ = publisher.Close() }()
 	runStore := pg.NewRunStore(stores.PG.Pool)
+	// Wire the run history store into the agent handler for the LogsTab
+	// (add-web-agent-detail-tabs: GET /api/agents/:name/runs[/:rid]).
+	agentHandler.SetAdminRunStore(runStore)
 	sandboxHandler := extapi.NewHandler(runStore, run.NewCreator(runStore), extapi.HandlerConfig{
 		Subscriber:   subscriber,
 		CancelStore:  runStore,

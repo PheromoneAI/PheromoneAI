@@ -10,6 +10,22 @@ export interface UseSSEOptions<T> {
   onError?: (event: Event) => void;
   /** 是否启用（false 时不建连），默认 true */
   enabled?: boolean;
+  /**
+   * 订阅的具名事件类型列表。
+   *
+   * 后端 SSE（沙盒 / 外部执行）推具名帧 `event: token\ndata: {...}`，浏览器
+   * EventSource 对具名事件只触发 addEventListener(type)，不触发 onmessage
+   * （onmessage 仅收无 event 字段的默认 message）。这里把每个具名事件包装成
+   * { event, data, id } 累积进 events。留空则走 onmessage（默认 message 事件）。
+   */
+  events?: string[];
+}
+
+/** 具名事件的包装类型（沙盒 RunEvent 流用） */
+export interface NamedSSEEvent<T = unknown> {
+  event: string;
+  data: T;
+  id?: string;
 }
 
 export interface UseSSEReturn<T> {
@@ -41,23 +57,24 @@ function safeParse<T>(data: string): T | undefined {
 /**
  * 统一 SSE 消费 Hook。
  *
- * 设计要点（见 openspec/changes/bootstrap-web-skeleton/specs/web-skeleton/spec.md）：
+ * 设计要点（见 openspec/changes/add-web-agent-detail-tabs/specs/web-frontend/spec.md）：
  * - 封装 EventSource 生命周期：connecting → open → closed/error
  * - Last-Event-ID 自动重连：浏览器原生 EventSource 在网络断开后会自动重连，
  *   并携带上次最后一条事件的 `id`（由后端在 SSE 响应里写入 `id:` 行）。
- *   这里不手动管理 Last-Event-ID，交给浏览器原生能力 + 后端 `id:` 字段。
  * - JWT 通过 query string 传递：EventSource 不支持自定义 Header，
  *   后端 SSE 端点允许 `?token=<jwt>` 方式鉴权（见 design.md）。
+ * - 具名事件：后端沙盒推 `event: token|thinking|tool_call|tool_result|end|error`
+ *   具名帧，通过 options.events 订阅；每条包装成 { event, data, id } 累积。
  * - unmount cleanup：组件卸载自动 close，避免内存泄漏。
  *
  * @param url SSE 端点 URL（null 时不建连）
- * @param options onEvent / onError / enabled
+ * @param options onEvent / onError / enabled / events
  */
 export function useSSE<T = unknown>(
   url: string | null,
   options: UseSSEOptions<T> = {},
 ): UseSSEReturn<T> {
-  const { onEvent, onError, enabled = true } = options;
+  const { onEvent, onError, enabled = true, events: namedEvents } = options;
   const [events, setEvents] = useState<T[]>([]);
   const [status, setStatus] = useState<SSEStatus>('idle');
   const esRef = useRef<EventSource | null>(null);
@@ -102,14 +119,31 @@ export function useSSE<T = unknown>(
       }
     };
 
-    // 监听具名事件 + 默认 message 事件
-    es.onmessage = (e) => {
-      const parsed = safeParse<T>(e.data);
-      if (parsed !== undefined) {
-        setEvents((prev) => [...prev, parsed]);
-        onEventRef.current?.(parsed);
-      }
+    const pushEvent = (raw: T) => {
+      setEvents((prev) => [...prev, raw]);
+      onEventRef.current?.(raw);
     };
+
+    if (namedEvents && namedEvents.length > 0) {
+      // 具名事件：addEventListener(type) 收 { event, data, id }
+      const handleNamed = (type: string) => (e: MessageEvent) => {
+        const parsed = safeParse<unknown>(e.data);
+        if (parsed !== undefined) {
+          pushEvent({ event: type, data: parsed, id: e.lastEventId || undefined } as unknown as T);
+        }
+      };
+      namedEvents.forEach((type) => {
+        es.addEventListener(type, handleNamed(type) as EventListener);
+      });
+    } else {
+      // 默认 message 事件
+      es.onmessage = (e) => {
+        const parsed = safeParse<T>(e.data);
+        if (parsed !== undefined) {
+          pushEvent(parsed);
+        }
+      };
+    }
 
     return () => {
       // unmount cleanup
@@ -119,7 +153,7 @@ export function useSSE<T = unknown>(
       }
       setStatus('closed');
     };
-  }, [url, enabled]);
+  }, [url, enabled, namedEvents?.join(',')]);
 
   return { events, status, close };
 }

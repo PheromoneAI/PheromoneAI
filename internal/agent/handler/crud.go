@@ -132,7 +132,9 @@ func (h *Handler) listAgents(c *gin.Context) {
 	}
 	items := make([]agent.AgentResponse, 0, len(rows))
 	for _, r := range rows {
-		items = append(items, toAgentResponse(r))
+		resp := toAgentResponse(r)
+		resp.CurrentUserRole = h.resolveCallerRole(c, r)
+		items = append(items, resp)
 	}
 	respond(c, http.StatusOK, agent.AgentListResponse{Items: items, Total: total, Page: page, PageSize: pageSize})
 }
@@ -161,7 +163,9 @@ func (h *Handler) getAgent(c *gin.Context) {
 	if !ok {
 		return
 	}
-	respond(c, http.StatusOK, toAgentResponse(row))
+	resp := toAgentResponse(row)
+	resp.CurrentUserRole = h.resolveCallerRole(c, row)
+	respond(c, http.StatusOK, resp)
 }
 
 // loadAgent resolves :name to an agent_id and returns the live row. It is the
@@ -304,6 +308,27 @@ func (h *Handler) canChangeVisibility(c *gin.Context, row agent.AgentRow) bool {
 		return true
 	}
 	return false
+}
+
+// resolveCallerRole returns the calling user's effective agent role for the
+// AgentResponse.current_user_role field (add-web-agent-detail-tabs). Platform
+// admin and Team Owner both short-circuit to AgentRoleAdmin (owner bypasses
+// agent-level RBAC). Falls back to the agent_members role, or "" when the
+// caller has no resolvable membership (rare — the rbac middleware would have
+// 403'd first on a non-owner).
+func (h *Handler) resolveCallerRole(c *gin.Context, row agent.AgentRow) string {
+	if middleware.IsPlatformAdmin(c) {
+		return rbac.AgentRoleAdmin
+	}
+	uid := h.userID(c)
+	if owner, err := h.rbacStore.IsTeamOwner(c.Request.Context(), row.TeamID, uid); err == nil && owner {
+		return rbac.AgentRoleAdmin
+	}
+	role, err := h.rbacStore.GetAgentMemberRole(c.Request.Context(), row.AgentID, uid)
+	if err != nil {
+		return ""
+	}
+	return role
 }
 
 // buildUpdateParams maps the patch request to store params, carrying current
