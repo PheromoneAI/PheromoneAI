@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"net/url"
 	"strings"
 	"unicode"
 
@@ -227,6 +228,7 @@ func ValidateName(name string) error {
 // relative path beginning with /api/uploads/ (served by the avatar upload
 // endpoint), all within the column length. Paths under /api/uploads/ must not
 // contain ".." to reject traversal-encoded dirty data early.
+// Keep avatar validation in sync with internal/team/types.go and internal/auth/handler.go.
 func ValidateAvatar(avatar string) error {
 	if avatar == "" {
 		return nil
@@ -240,9 +242,11 @@ func ValidateAvatar(avatar string) error {
 		}
 		return nil
 	}
-	// Reuse the same rule as team avatars via a local check to keep the agent
-	// package decoupled from internal/team.
-	if !isHTTPURL(avatar) {
+	u, err := url.Parse(avatar)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ErrInvalidAvatarURL
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
 		return ErrInvalidAvatarURL
 	}
 	return nil
@@ -253,15 +257,3 @@ func IsValidVisibility(v string) bool { return validVisibilities[v] }
 
 // IsValidReasoning reports whether r is a recognized reasoning_effort value.
 func IsValidReasoning(r string) bool { return validReasoning[r] }
-
-// isHTTPURL reports whether s is an http:// or https:// URL with a host.
-func isHTTPURL(s string) bool {
-	// Minimal parser: must start with http:// or https:// and have a host char.
-	lower := strings.ToLower(s)
-	for _, p := range []string{"http://", "https://"} {
-		if strings.HasPrefix(lower, p) && len(s) > len(p) {
-			return true
-		}
-	}
-	return false
-}

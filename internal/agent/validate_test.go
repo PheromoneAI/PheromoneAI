@@ -45,6 +45,10 @@ func TestValidateAvatar(t *testing.T) {
 		{"https url ok", "https://cdn.example.com/a.png", true},
 		{"ftp rejected", "ftp://example.com/a.png", false},
 		{"bare path rejected", "/avatars/a.png", false},
+		// "http:///path" has a scheme but no host — must be rejected so the
+		// rule matches team.ValidateAvatar and auth.validateAvatar byte-for-byte.
+		{"http no host rejected", "http:///path", false},
+		{"https no host rejected", "https:///path", false},
 		{"over max rejected", "https://" + strings.Repeat("a", AvatarMaxLen), false},
 		{"uploads relative path ok", "/api/uploads/abc.png", true},
 		{"uploads nested path ok", "/api/uploads/2026/06/abc.png", true},

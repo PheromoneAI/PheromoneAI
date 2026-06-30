@@ -93,7 +93,9 @@ func (h *Handler) Register(protected, public *gin.RouterGroup) {
 func (h *Handler) Upload(c *gin.Context) {
 	// Cap the body before reading so an oversized upload is rejected at the
 	// 2MB boundary, not the global 10MB BodyLimit. MaxBytesReader wraps the
-	// existing reader (already capped at MaxBodyBytes); the tighter limit wins.
+	// existing reader (already capped at MaxBodyBytes); the tighter limit wins,
+	// so the global BodyLimit's body_too_large never reaches this route — the
+	// 2MB MaxBytesReader reports file_too_large first.
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, MaxFileSize)
 
 	fileHeader, err := c.FormFile("file")

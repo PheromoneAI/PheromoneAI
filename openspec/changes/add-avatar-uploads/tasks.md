@@ -3,7 +3,7 @@
 ## 1. 存储配置与 bucket 隔离
 
 - [ ] 1.1 `internal/config/config.go` 的 `ObjectStoreConfig` 加 `UploadsBucket string` 字段（mapstructure `uploads_bucket`）
-- [ ] 1.2 `configs/default.yaml` + `configs/development.yaml` + `configs/production.yaml` 加 `uploads_bucket: agentmesh-uploads`
+- [ ] 1.2 `configs/default.yaml` + `configs/production.yaml` 加 `uploads_bucket: agentmesh-uploads`（`configs/development.yaml` 无 `object_store` 段，继承 default 默认值）
 - [ ] 1.3 `internal/storage` 启动校验/创建 uploads bucket（复用 NewMinIOStore AutoCreate 逻辑），与 skills bucket 隔离
 
 ## 2. 上传 handler
