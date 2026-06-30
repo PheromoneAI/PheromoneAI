@@ -1,5 +1,5 @@
 import { Avatar, App, Upload } from 'antd';
-import type { UploadRequestOption } from 'rc-upload/lib/interface';
+import type { UploadProps } from 'antd';
 import { PlusOutlined, LoadingOutlined } from '@ant-design/icons';
 import React, { useState } from 'react';
 import { api } from '@/services/api/client';
@@ -17,6 +17,11 @@ interface AvatarUploaderProps {
 
 /** POST /api/uploads 响应体（add-avatar-uploads：{ url: "/api/uploads/{key}" }） */
 type UploadResponse = { url: string };
+
+/** antd v6 Upload.customRequest 第一参数类型（从公开 UploadProps 推导，避免依赖底层 rc-upload 包路径） */
+type CustomRequestOption = Parameters<
+  NonNullable<UploadProps['customRequest']>
+>[0];
 
 /**
  * 通用头像上传组件。
@@ -36,7 +41,7 @@ const AvatarUploader: React.FC<AvatarUploaderProps> = ({
   const { message } = App.useApp();
   const [loading, setLoading] = useState(false);
 
-  const handleUpload = async (option: UploadRequestOption) => {
+  const handleUpload = async (option: CustomRequestOption) => {
     const file = option.file as File;
     if (!file.type.startsWith('image/')) {
       message.error('仅支持图片文件');
