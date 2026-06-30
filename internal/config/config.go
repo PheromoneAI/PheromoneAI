@@ -42,6 +42,7 @@ type Config struct {
 	Gateway      GatewayConfig      `mapstructure:"gateway"`
 	Eval         EvalConfig         `mapstructure:"eval"`
 	Memory       MemoryConfig       `mapstructure:"memory"`
+	Cronjobs     CronjobsConfig     `mapstructure:"cronjobs"`
 }
 
 // EvalConfig tunes the evaluation subsystem (scenarios, eval runs, LLM-judge,
@@ -330,4 +331,24 @@ type LoggingConfig struct {
 	Level  string `mapstructure:"level"`  // debug / info / warn / error
 	Format string `mapstructure:"format"` // json / text
 	Output string `mapstructure:"output"` // stdout / file:/path
+}
+
+// CronjobsConfig drives the cronjobs binary (add-cronjobs-and-cleanup). Each
+// knob backs one of the 7 scheduled tasks; PushgatewayURL is optional (empty =
+// skip the post-run metric push). Durations are integer seconds/days here and
+// converted to SQL INTERVAL strings inside the task implementations. Validation
+// (validateCronjobs) runs for component=cronjobs; other components ignore the
+// section (it is harmless to leave populated in a shared config).
+type CronjobsConfig struct {
+	WorkerHeartbeatTimeoutSeconds int     `mapstructure:"worker_heartbeat_timeout_seconds"` // 30
+	AgentPurgeAfterDays           int     `mapstructure:"agent_purge_after_days"`           // 30
+	TeamPurgeAfterDays            int     `mapstructure:"team_purge_after_days"`            // 30
+	MemoryMaxPerUserAgent         int     `mapstructure:"memory_max_per_user_agent"`        // 100
+	MemoryAgeDays                 int     `mapstructure:"memory_age_days"`                  // 90
+	MemoryMinConfidence           float64 `mapstructure:"memory_min_confidence"`            // 0.7
+	MemoryVectorDedupThreshold    float64 `mapstructure:"memory_vector_dedup_threshold"`    // 0.95
+	ShareLinkPurgeAfterDays       int     `mapstructure:"share_link_purge_after_days"`      // 7
+	A2ASessionGCAfterDays         int     `mapstructure:"a2a_session_gc_after_days"`        // 30
+	BatchSize                     int     `mapstructure:"batch_size"`                       // 1000
+	PushgatewayURL                string  `mapstructure:"pushgateway_url"`                  // "" → skip push
 }

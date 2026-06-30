@@ -116,6 +116,17 @@ var envBoundKeys = []string{
 	"memory.retrieval.embedding_base_url",
 	"memory.retrieval.top_k",
 	"memory.retrieval.rrf_k",
+	"cronjobs.worker_heartbeat_timeout_seconds",
+	"cronjobs.agent_purge_after_days",
+	"cronjobs.team_purge_after_days",
+	"cronjobs.memory_max_per_user_agent",
+	"cronjobs.memory_age_days",
+	"cronjobs.memory_min_confidence",
+	"cronjobs.memory_vector_dedup_threshold",
+	"cronjobs.share_link_purge_after_days",
+	"cronjobs.a2a_session_gc_after_days",
+	"cronjobs.batch_size",
+	"cronjobs.pushgateway_url",
 }
 
 // ErrSecretMissing signals that a secret field required by the active component
@@ -456,6 +467,23 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("memory.retrieval.rrf_k", 60)
 	v.SetDefault("memory.fact_retention.max_per_user_agent", 100)
 	v.SetDefault("memory.fact_retention.days", 90)
+
+	// Cronjobs binary (add-cronjobs-and-cleanup). Defaults match the spec/tasks:
+	// 30s heartbeat reaper threshold, 30-day soft-delete retention for agent/
+	// team purge, 100 facts per (uid,agent_id) with 90-day age + 0.7 confidence
+	// floor, 0.95 vector dedup similarity, 7-day post-expiry share-link grace,
+	// 30-day a2a session GC, 1000-row batches. PushgatewayURL is NOT defaulted
+	// (empty = skip the post-run metric push; production sets it via env).
+	v.SetDefault("cronjobs.worker_heartbeat_timeout_seconds", 30)
+	v.SetDefault("cronjobs.agent_purge_after_days", 30)
+	v.SetDefault("cronjobs.team_purge_after_days", 30)
+	v.SetDefault("cronjobs.memory_max_per_user_agent", 100)
+	v.SetDefault("cronjobs.memory_age_days", 90)
+	v.SetDefault("cronjobs.memory_min_confidence", 0.7)
+	v.SetDefault("cronjobs.memory_vector_dedup_threshold", 0.95)
+	v.SetDefault("cronjobs.share_link_purge_after_days", 7)
+	v.SetDefault("cronjobs.a2a_session_gc_after_days", 30)
+	v.SetDefault("cronjobs.batch_size", 1000)
 }
 
 // setHTTPInstanceDefaults applies the shared timeout/size defaults to one HTTP
@@ -507,6 +535,9 @@ func Validate(cfg *Config, component Component) error {
 		return err
 	}
 	if err := validateMemory(cfg, component); err != nil {
+		return err
+	}
+	if err := validateCronjobs(cfg, component); err != nil {
 		return err
 	}
 
@@ -897,6 +928,52 @@ func validateMemory(cfg *Config, component Component) error {
 	if m.Retrieval.EmbeddingDimensions != schemaEmbeddingDimensions {
 		return fmt.Errorf("memory.retrieval.embedding_dimensions must be %d (schema-locked VECTOR), got %d",
 			schemaEmbeddingDimensions, m.Retrieval.EmbeddingDimensions)
+	}
+	return nil
+}
+
+// validateCronjobs enforces the cronjobs subsystem ranges. Cronjobs is its own
+// binary: admin/gateway/worker do not consume the section, so an absent or
+// zero-valued config is valid for them (defaults fill in at Load time). When
+// the cronjobs binary starts, every knob must be in range so a misconfigured
+// retention window cannot, e.g., purge recently soft-deleted rows or reset
+// live runs. Float thresholds are clamped to [0, 1] (cosine similarity /
+// confidence bounds).
+func validateCronjobs(cfg *Config, component Component) error {
+	if component != ComponentCronjobs {
+		return nil
+	}
+	c := cfg.Cronjobs
+	if c.WorkerHeartbeatTimeoutSeconds <= 0 {
+		return fmt.Errorf("cronjobs.worker_heartbeat_timeout_seconds must be > 0, got %d", c.WorkerHeartbeatTimeoutSeconds)
+	}
+	if c.AgentPurgeAfterDays < 1 {
+		return fmt.Errorf("cronjobs.agent_purge_after_days must be >= 1, got %d", c.AgentPurgeAfterDays)
+	}
+	if c.TeamPurgeAfterDays < 1 {
+		return fmt.Errorf("cronjobs.team_purge_after_days must be >= 1, got %d", c.TeamPurgeAfterDays)
+	}
+	if c.MemoryMaxPerUserAgent < 1 {
+		return fmt.Errorf("cronjobs.memory_max_per_user_agent must be >= 1, got %d", c.MemoryMaxPerUserAgent)
+	}
+	if c.MemoryAgeDays < 1 {
+		return fmt.Errorf("cronjobs.memory_age_days must be >= 1, got %d", c.MemoryAgeDays)
+	}
+	if c.MemoryMinConfidence < 0 || c.MemoryMinConfidence > 1 {
+		return fmt.Errorf("cronjobs.memory_min_confidence must be in [0, 1], got %v", c.MemoryMinConfidence)
+	}
+	if c.MemoryVectorDedupThreshold < 0 || c.MemoryVectorDedupThreshold > 1 {
+		return fmt.Errorf("cronjobs.memory_vector_dedup_threshold must be in [0, 1], got %v", c.MemoryVectorDedupThreshold)
+	}
+	if c.ShareLinkPurgeAfterDays < 1 {
+		return fmt.Errorf("cronjobs.share_link_purge_after_days must be >= 1, got %d", c.ShareLinkPurgeAfterDays)
+	}
+	if c.A2ASessionGCAfterDays < 1 {
+		return fmt.Errorf("cronjobs.a2a_session_gc_after_days must be >= 1, got %d", c.A2ASessionGCAfterDays)
+	}
+	const batchMin, batchMax = 1, 10000
+	if c.BatchSize < batchMin || c.BatchSize > batchMax {
+		return fmt.Errorf("cronjobs.batch_size must be in [%d, %d], got %d", batchMin, batchMax, c.BatchSize)
 	}
 	return nil
 }
