@@ -77,7 +77,16 @@ func main() {
 	// guarded by rbacMW (RequireTeamRole / RequirePlatformAdmin). The team store
 	// shares the user store for target-user existence checks.
 	teamStore := pg.NewTeamStore(stores.PG.Pool, userStore)
-	teamHandler := teamhandler.NewHandler(teamStore, rbacMW, teamhandler.HandlerConfig{})
+	// QuotaStore satisfies ratelimit.QuotaStore + HistoryStore + TeamUsageStore;
+	// the RedisCounter backs the per-agent rpm_current field. Both are wired into
+	// the team handler so GET /api/teams/:tid/usage can aggregate runs + quota
+	// (PG) and live RPM (Redis) across every active agent in the team.
+	teamQuotaStore := pg.NewQuotaStore(stores.PG.Pool)
+	teamCounter := ratelimit.NewRedisCounter(stores.Redis.Client)
+	teamHandler := teamhandler.NewHandler(teamStore, rbacMW, teamhandler.HandlerConfig{
+		UsageStore: teamQuotaStore,
+		Counter:    teamCounter,
+	})
 
 	// Model subdomain: team_models CRUD (API-key AES encryption + masked
 	// preview) + the LLMProvider registry/loader. Providers are registered

@@ -9,10 +9,12 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
+	"github.com/agentmesh/agentmesh/internal/ratelimit"
 	"github.com/agentmesh/agentmesh/internal/rbac"
 	"github.com/agentmesh/agentmesh/internal/team"
 	"github.com/agentmesh/agentmesh/pkg/httperr"
@@ -31,10 +33,13 @@ const TeamIDPrefix = "team-"
 // groups; the rbac instance is held so member mutations can invalidate its
 // cache immediately (design: RBAC 缓存失效时机).
 type Handler struct {
-	store  team.Store
-	rbac   *rbac.RBAC
-	idGen  func() (string, error) // overridable in tests
-	logger *slog.Logger
+	store      team.Store
+	rbac       *rbac.RBAC
+	idGen      func() (string, error) // overridable in tests
+	logger     *slog.Logger
+	usageStore ratelimit.TeamUsageStore // optional: backs GET /api/teams/:tid/usage
+	counter    *ratelimit.RedisCounter  // optional: fills rpm_current in usage
+	nowFunc    func() time.Time         // overridable in tests (usage RPM key)
 }
 
 // HandlerConfig carries optional overrides for the handler.
@@ -44,17 +49,39 @@ type HandlerConfig struct {
 	IDGen func() (string, error)
 	// Logger defaults to slog.Default(); tests inject a buffered logger.
 	Logger *slog.Logger
+	// UsageStore backs the team usage aggregation endpoint. When nil, the
+	// /api/teams/:tid/usage route is not registered (the capability is opt-in
+	// per process; admin wires it, tests may skip it).
+	UsageStore ratelimit.TeamUsageStore
+	// Counter fills each agent's rpm_current in the usage response from the
+	// Redis RPM counter. When nil, rpm_current is reported as 0. May be nil even
+	// when UsageStore is set (RPM is best-effort).
+	Counter *ratelimit.RedisCounter
+	// NowFunc defaults to time.Now; tests inject a fixed clock so the RPM key
+	// (which is minute-scoped) is deterministic.
+	NowFunc func() time.Time
 }
 
 // NewHandler builds a Team handler. store is the pg.TeamStore, rbac is the
 // shared RBAC instance whose cache must be invalidated on membership changes.
 func NewHandler(store team.Store, r *rbac.RBAC, cfg HandlerConfig) *Handler {
-	h := &Handler{store: store, rbac: r, idGen: cfg.IDGen, logger: cfg.Logger}
+	h := &Handler{
+		store:      store,
+		rbac:       r,
+		idGen:      cfg.IDGen,
+		logger:     cfg.Logger,
+		usageStore: cfg.UsageStore,
+		counter:    cfg.Counter,
+		nowFunc:    cfg.NowFunc,
+	}
 	if h.idGen == nil {
 		h.idGen = defaultTeamIDGen
 	}
 	if h.logger == nil {
 		h.logger = slog.Default()
+	}
+	if h.nowFunc == nil {
+		h.nowFunc = time.Now
 	}
 	return h
 }
@@ -73,6 +100,13 @@ func (h *Handler) Register(g *gin.RouterGroup) {
 	teams.GET("/:tid", h.rbac.RequireTeamRole(team.RoleOwner, team.RoleAdmin, team.RoleMember), h.getTeam)
 	teams.PATCH("/:tid", h.rbac.RequireTeamRole(team.RoleOwner), h.updateTeam)
 	teams.DELETE("/:tid", h.rbac.RequireTeamRole(team.RoleOwner), h.deleteTeam)
+
+	// /api/teams/:tid/usage — team-wide usage aggregation (member+). Opt-in:
+	// registered only when a TeamUsageStore is wired (admin wires it; tests and
+	// processes without the capability skip it).
+	if h.usageStore != nil {
+		teams.GET("/:tid/usage", h.rbac.RequireTeamRole(team.RoleOwner, team.RoleAdmin, team.RoleMember), h.getTeamUsage)
+	}
 
 	// /api/teams/:tid/members — member management.
 	members := teams.Group("/:tid/members", h.rbac.RequireTeamRole(team.RoleOwner, team.RoleAdmin, team.RoleMember))
