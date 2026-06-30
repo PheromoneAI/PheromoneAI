@@ -22,11 +22,19 @@ type RemoteUser struct {
 // User is the auth package's view of a platform user. It mirrors store/pg.User
 // but is owned by auth so the auth layer never imports store/pg (the concrete
 // store implements UserRepository).
+//
+// Username and PasswordHash are the optional local credentials for password
+// login (identity model A: one user, multiple login methods). Both are empty
+// when the user has not set a password — GitHub OIDC users stay empty until
+// they set one via PATCH /api/auth/me. PasswordHash is the bcrypt hash, never
+// the plaintext password.
 type User struct {
 	UserID          string
 	DisplayName     string
 	AvatarURL       string
 	IsPlatformAdmin bool
+	Username        string
+	PasswordHash    string
 }
 
 // Identity is one provider binding owned by a user.
@@ -47,6 +55,11 @@ type UserRepository interface {
 	FindUserByIdentity(ctx context.Context, provider, subject string) (User, error)
 	// GetUserByID returns the user with the given id.
 	GetUserByID(ctx context.Context, userID string) (User, error)
+	// GetUserByUsername resolves a user by their password-login username for
+	// POST /api/auth/login. The returned User carries PasswordHash so the
+	// handler can bcrypt-verify. Returns ErrUserNotFound when no user has that
+	// username (the handler maps this to a unified 401 to avoid enumeration).
+	GetUserByUsername(ctx context.Context, username string) (User, error)
 	// CreateUser inserts a brand-new user and returns the stored row.
 	CreateUser(ctx context.Context, p CreateUserParams) (User, error)
 	// CreateIdentity binds a (provider, subject) onto userID.
@@ -57,6 +70,12 @@ type UserRepository interface {
 	AdminHasIdentity(ctx context.Context) (bool, error)
 	// ListIdentities returns all identities bound to userID.
 	ListIdentities(ctx context.Context, userID string) ([]Identity, error)
+	// UpdateUserProfile partially patches the current user's username,
+	// password_hash, and/or display_name (PATCH /api/auth/me). Each field is a
+	// *string: nil leaves the column untouched, a non-nil value overwrites it
+	// (empty string clears it). passwordHash is the already-bcrypt-hashed value.
+	// A username clash returns ErrUsernameTaken so the handler can answer 409.
+	UpdateUserProfile(ctx context.Context, p UpdateUserProfileParams) (User, error)
 }
 
 // CreateUserParams is the input for creating a brand-new user.
@@ -65,6 +84,17 @@ type CreateUserParams struct {
 	DisplayName     string
 	AvatarURL       string
 	IsPlatformAdmin bool
+}
+
+// UpdateUserProfileParams is the partial-patch input for PATCH /api/auth/me.
+// Each *string field is optional: nil = leave the column as-is, non-nil =
+// overwrite (empty string clears username/password_hash). PasswordHash carries
+// the bcrypt hash, never plaintext.
+type UpdateUserProfileParams struct {
+	UserID       string
+	Username     *string
+	PasswordHash *string
+	DisplayName  *string
 }
 
 // ErrUserNotFound is returned when a user/identity lookup matches no row. The
@@ -76,3 +106,13 @@ func (errUserNotFound) Error() string { return "user not found" }
 
 // ErrUserNotFound is the auth-layer sentinel for a missing user.
 var ErrUserNotFound = errUserNotFound{}
+
+// ErrUsernameTaken is returned by UpdateUserProfile when the requested username
+// already belongs to another user (the partial unique index ix_users_username
+// trips with SQLSTATE 23505). The handler maps it to 409 username_taken.
+type errUsernameTaken struct{}
+
+func (errUsernameTaken) Error() string { return "username already taken" }
+
+// ErrUsernameTaken is the auth-layer sentinel for a username collision.
+var ErrUsernameTaken = errUsernameTaken{}

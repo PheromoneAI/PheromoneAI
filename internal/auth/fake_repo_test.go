@@ -47,13 +47,59 @@ func (r *fakeRepo) GetUserByID(_ context.Context, userID string) (User, error) {
 	return u, nil
 }
 
+// GetUserByUsername emulates the partial unique index ix_users_username for
+// password-login unit tests. The User carries PasswordHash for bcrypt verify.
+func (r *fakeRepo) GetUserByUsername(_ context.Context, username string) (User, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, u := range r.users {
+		if u.Username == username && u.Username != "" {
+			return u, nil
+		}
+	}
+	return User{}, ErrUserNotFound
+}
+
+// UpdateUserProfile emulates the partial unique index on username (clash →
+// ErrUsernameTaken) and the COALESCE partial-patch semantics: nil *string
+// fields are left untouched, non-nil overwrite (empty string clears).
+func (r *fakeRepo) UpdateUserProfile(_ context.Context, p UpdateUserProfileParams) (User, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u, ok := r.users[p.UserID]
+	if !ok {
+		return User{}, ErrUserNotFound
+	}
+	if p.Username != nil {
+		for id, other := range r.users {
+			if id != p.UserID && other.Username == *p.Username && other.Username != "" {
+				return User{}, ErrUsernameTaken
+			}
+		}
+		u.Username = *p.Username
+	}
+	if p.PasswordHash != nil {
+		u.PasswordHash = *p.PasswordHash
+	}
+	if p.DisplayName != nil {
+		u.DisplayName = *p.DisplayName
+	}
+	r.users[p.UserID] = u
+	return u, nil
+}
+
 func (r *fakeRepo) CreateUser(_ context.Context, p CreateUserParams) (User, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if _, exists := r.users[p.UserID]; exists {
 		return User{}, errFake("duplicate user_id")
 	}
-	u := User(p)
+	u := User{
+		UserID:          p.UserID,
+		DisplayName:     p.DisplayName,
+		AvatarURL:       p.AvatarURL,
+		IsPlatformAdmin: p.IsPlatformAdmin,
+	}
 	r.users[p.UserID] = u
 	return u, nil
 }
@@ -69,11 +115,14 @@ func (r *fakeRepo) CreateIdentity(_ context.Context, userID, provider, subject, 
 		return errFake("duplicate identity")
 	}
 	r.ident[key] = userID
+	existing := r.users[userID]
 	r.users[userID] = User{
-		UserID:          r.users[userID].UserID,
+		UserID:          existing.UserID,
 		DisplayName:     displayName,
-		AvatarURL:       r.users[userID].AvatarURL,
-		IsPlatformAdmin: r.users[userID].IsPlatformAdmin,
+		AvatarURL:       existing.AvatarURL,
+		IsPlatformAdmin: existing.IsPlatformAdmin,
+		Username:        existing.Username,
+		PasswordHash:    existing.PasswordHash,
 	}
 	return nil
 }

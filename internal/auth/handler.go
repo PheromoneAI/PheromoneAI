@@ -1,11 +1,14 @@
 package auth
 
 import (
+	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/bcrypt"
 
 	"github.com/agentmesh/agentmesh/internal/crypto"
 	"github.com/agentmesh/agentmesh/pkg/httperr"
@@ -53,11 +56,25 @@ func NewHandler(provider Provider, binder *Binder, signer *crypto.Signer, store 
 // Auth-domain httperr factories. Codes match the spec delta exactly so clients
 // can branch on them.
 var (
-	ErrOIDCNotConfigured = httperr.New(http.StatusInternalServerError, "oidc_not_configured", "GitHub OIDC is not configured")
-	ErrStateMismatch     = httperr.New(http.StatusBadRequest, "state_mismatch", "OAuth state mismatch")
-	ErrStateExpired      = httperr.New(http.StatusBadRequest, "state_expired", "OAuth state cookie missing or expired")
-	ErrOAuthExchange     = httperr.New(http.StatusUnauthorized, "oauth_exchange_failed", "GitHub OAuth code exchange failed")
+	ErrOIDCNotConfigured  = httperr.New(http.StatusInternalServerError, "oidc_not_configured", "GitHub OIDC is not configured")
+	ErrStateMismatch      = httperr.New(http.StatusBadRequest, "state_mismatch", "OAuth state mismatch")
+	ErrStateExpired       = httperr.New(http.StatusBadRequest, "state_expired", "OAuth state cookie missing or expired")
+	ErrOAuthExchange      = httperr.New(http.StatusUnauthorized, "oauth_exchange_failed", "GitHub OAuth code exchange failed")
+	ErrInvalidRequest     = httperr.New(http.StatusBadRequest, "invalid_request", "request body is missing required fields")
+	ErrInvalidCredentials = httperr.New(http.StatusUnauthorized, "invalid_credentials", "invalid username or password")
+	// httpErrUsernameTaken is the 409 response for a username clash. The store
+	// returns the ErrUsernameTaken sentinel (defined in types.go); this factory
+	// is the wire-level *httperr.Error the handler answers with.
+	httpErrUsernameTaken = httperr.New(http.StatusConflict, "username_taken", "username is already taken")
 )
+
+// jwtTTL is the access-token lifetime minted after a successful login. Matches
+// the GitHub OAuth callback path so both login routes yield identical tokens.
+const jwtTTL = 24 * time.Hour
+
+// bcryptCost matches migrations/0006_eval_and_channels.up.sql's bcrypt usage;
+// cost 10 is the bcrypt default and provides adequate brute-force resistance.
+const bcryptCost = 10
 
 // Routes mounts the public auth endpoints onto g. The JWT-protected /me is
 // registered separately via MeRoute so the caller controls which group carries
@@ -65,6 +82,7 @@ var (
 func (h *Handler) Routes(g *gin.RouterGroup) {
 	g.GET("/api/auth/github/start", h.start)
 	g.GET("/api/auth/callback", h.callback)
+	g.POST("/api/auth/login", h.login)
 	g.POST("/api/auth/logout", h.logout)
 }
 
@@ -72,6 +90,7 @@ func (h *Handler) Routes(g *gin.RouterGroup) {
 // the JWT middleware applied.
 func (h *Handler) MeRoute(g *gin.RouterGroup) {
 	g.GET("/api/auth/me", h.me)
+	g.PATCH("/api/auth/me", h.updateMe)
 }
 
 // start generates a CSRF state, drops it in a short-lived cookie, and redirects
@@ -130,8 +149,7 @@ func (h *Handler) callback(c *gin.Context) {
 		return
 	}
 
-	jwtTTL := 24 * time.Hour
-	signed, err := h.signer.Sign(crypto.Claims{
+	jwtSigned, err := h.signer.Sign(crypto.Claims{
 		UserID: res.User.UserID,
 		Type:   string(crypto.ClaimAccess),
 	}, jwtTTL)
@@ -145,11 +163,11 @@ func (h *Handler) callback(c *gin.Context) {
 	u, err := url.Parse(redirect)
 	if err != nil || u.Scheme != "" {
 		// treat as absolute path; append token query
-		c.Redirect(http.StatusFound, appendToken(redirect, signed))
+		c.Redirect(http.StatusFound, appendToken(redirect, jwtSigned))
 		return
 	}
 	q := u.Query()
-	q.Set("token", signed)
+	q.Set("token", jwtSigned)
 	u.RawQuery = q.Encode()
 	c.Redirect(http.StatusFound, u.String())
 }
@@ -176,6 +194,7 @@ func (h *Handler) me(c *gin.Context) {
 		"display_name":      user.DisplayName,
 		"avatar_url":        user.AvatarURL,
 		"is_platform_admin": user.IsPlatformAdmin,
+		"username":          user.Username,
 		"identities":        identities,
 	})
 }
@@ -183,6 +202,129 @@ func (h *Handler) me(c *gin.Context) {
 // logout is stateless: the client drops the JWT; the server returns 204.
 func (h *Handler) logout(c *gin.Context) {
 	c.Status(http.StatusNoContent)
+}
+
+// loginRequest is the body for POST /api/auth/login.
+type loginRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// login authenticates a user by username + password and mints a JWT. Per the
+// spec, every failure mode (unknown user, no password set, wrong password) is
+// collapsed to 401 invalid_credentials so a caller cannot enumerate usernames.
+func (h *Handler) login(c *gin.Context) {
+	var req loginRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httperr.Respond(c, ErrInvalidRequest)
+		return
+	}
+	if req.Username == "" || req.Password == "" {
+		httperr.Respond(c, ErrInvalidRequest)
+		return
+	}
+
+	user, err := h.store.GetUserByUsername(c.Request.Context(), req.Username)
+	if err != nil {
+		// unknown username → unified 401 (do not distinguish from wrong password)
+		httperr.Respond(c, ErrInvalidCredentials)
+		return
+	}
+	if user.PasswordHash == "" {
+		// user exists but never set a password → still 401, same code
+		httperr.Respond(c, ErrInvalidCredentials)
+		return
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password)); err != nil {
+		httperr.Respond(c, ErrInvalidCredentials)
+		return
+	}
+
+	signed, err := h.signer.Sign(crypto.Claims{
+		UserID: user.UserID,
+		Type:   string(crypto.ClaimAccess),
+	}, jwtTTL)
+	if err != nil {
+		httperr.Respond(c, httperr.ErrInternal)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"token": signed})
+}
+
+// updateMeRequest is the partial-patch body for PATCH /api/auth/me. Each field
+// is a pointer so JSON "field absent" (nil = leave untouched) is distinguished
+// from "field present and empty" (non-nil empty string = clear it). Password
+// arrives as plaintext and is bcrypt-hashed before storage.
+type updateMeRequest struct {
+	Username    *string `json:"username"`
+	Password    *string `json:"password"`
+	DisplayName *string `json:"display_name"`
+}
+
+// updateMe partially updates the current user's username, password, and/or
+// display_name. Setting a username already owned by another user returns 409
+// username_taken; the response mirrors me() and never exposes password_hash.
+func (h *Handler) updateMe(c *gin.Context) {
+	userID := userIDFromContext(c)
+	if userID == "" {
+		httperr.Respond(c, httperr.ErrUnauthorized)
+		return
+	}
+
+	var req updateMeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		// An empty body (io.EOF) is a valid no-op patch: all fields stay nil and
+		// we fall through. Any other decode error (malformed JSON, wrong types)
+		// is a 400 invalid_request.
+		if !errors.Is(err, io.EOF) {
+			httperr.Respond(c, ErrInvalidRequest)
+			return
+		}
+	}
+
+	params := UpdateUserProfileParams{UserID: userID}
+	if req.Username != nil {
+		params.Username = req.Username
+	}
+	if req.Password != nil {
+		hash, err := bcrypt.GenerateFromPassword([]byte(*req.Password), bcryptCost)
+		if err != nil {
+			httperr.Respond(c, httperr.ErrInternal)
+			return
+		}
+		hashStr := string(hash)
+		params.PasswordHash = &hashStr
+	}
+	if req.DisplayName != nil {
+		params.DisplayName = req.DisplayName
+	}
+
+	user, err := h.store.UpdateUserProfile(c.Request.Context(), params)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrUsernameTaken):
+			httperr.Respond(c, httpErrUsernameTaken)
+		case errors.Is(err, ErrUserNotFound):
+			httperr.Respond(c, httperr.ErrUnauthorized)
+		default:
+			httperr.Respond(c, httperr.ErrInternal)
+		}
+		return
+	}
+
+	identities, err := h.store.ListIdentities(c.Request.Context(), userID)
+	if err != nil {
+		httperr.Respond(c, httperr.ErrInternal)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"user_id":           user.UserID,
+		"display_name":      user.DisplayName,
+		"avatar_url":        user.AvatarURL,
+		"is_platform_admin": user.IsPlatformAdmin,
+		"username":          user.Username,
+		"identities":        identities,
+	})
 }
 
 func (h *Handler) clearStateCookie(c *gin.Context) {

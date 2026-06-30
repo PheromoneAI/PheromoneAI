@@ -7,6 +7,8 @@ package gen
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countAdminIdentities = `-- name: CountAdminIdentities :one
@@ -50,7 +52,7 @@ func (q *Queries) CreateIdentity(ctx context.Context, arg CreateIdentityParams) 
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (user_id, display_name, avatar_url, is_platform_admin)
 VALUES ($1, $2, $3, $4)
-RETURNING user_id, display_name, avatar_url, is_platform_admin, created_at, last_login_at
+RETURNING user_id, display_name, avatar_url, is_platform_admin, username, password_hash, created_at, last_login_at
 `
 
 type CreateUserParams struct {
@@ -60,21 +62,35 @@ type CreateUserParams struct {
 	IsPlatformAdmin bool    `json:"is_platform_admin"`
 }
 
+type CreateUserRow struct {
+	UserID          string             `json:"user_id"`
+	DisplayName     *string            `json:"display_name"`
+	AvatarUrl       *string            `json:"avatar_url"`
+	IsPlatformAdmin bool               `json:"is_platform_admin"`
+	Username        *string            `json:"username"`
+	PasswordHash    *string            `json:"password_hash"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	LastLoginAt     pgtype.Timestamptz `json:"last_login_at"`
+}
+
 // Insert a brand-new user (non-admin first login). display_name/avatar come from
 // the GitHub profile; is_platform_admin defaults to FALSE for normal users.
-func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
+// username/password_hash stay NULL until set via PATCH /api/auth/me.
+func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error) {
 	row := q.db.QueryRow(ctx, createUser,
 		arg.UserID,
 		arg.DisplayName,
 		arg.AvatarUrl,
 		arg.IsPlatformAdmin,
 	)
-	var i User
+	var i CreateUserRow
 	err := row.Scan(
 		&i.UserID,
 		&i.DisplayName,
 		&i.AvatarUrl,
 		&i.IsPlatformAdmin,
+		&i.Username,
+		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.LastLoginAt,
 	)
@@ -82,7 +98,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 }
 
 const findUserByIdentity = `-- name: FindUserByIdentity :one
-SELECT u.user_id, u.display_name, u.avatar_url, u.is_platform_admin, u.created_at, u.last_login_at
+SELECT u.user_id, u.display_name, u.avatar_url, u.is_platform_admin, u.username, u.password_hash, u.created_at, u.last_login_at
 FROM users u
 JOIN user_identities i ON i.user_id = u.user_id
 WHERE i.provider = $1 AND i.subject = $2
@@ -93,17 +109,30 @@ type FindUserByIdentityParams struct {
 	Subject  string `json:"subject"`
 }
 
+type FindUserByIdentityRow struct {
+	UserID          string             `json:"user_id"`
+	DisplayName     *string            `json:"display_name"`
+	AvatarUrl       *string            `json:"avatar_url"`
+	IsPlatformAdmin bool               `json:"is_platform_admin"`
+	Username        *string            `json:"username"`
+	PasswordHash    *string            `json:"password_hash"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	LastLoginAt     pgtype.Timestamptz `json:"last_login_at"`
+}
+
 // Resolve a user by (provider, subject). Used at login: a returning user has an
 // existing identity row; we re-read the parent user to refresh display_name/
 // avatar and stamp last_login_at.
-func (q *Queries) FindUserByIdentity(ctx context.Context, arg FindUserByIdentityParams) (User, error) {
+func (q *Queries) FindUserByIdentity(ctx context.Context, arg FindUserByIdentityParams) (FindUserByIdentityRow, error) {
 	row := q.db.QueryRow(ctx, findUserByIdentity, arg.Provider, arg.Subject)
-	var i User
+	var i FindUserByIdentityRow
 	err := row.Scan(
 		&i.UserID,
 		&i.DisplayName,
 		&i.AvatarUrl,
 		&i.IsPlatformAdmin,
+		&i.Username,
+		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.LastLoginAt,
 	)
@@ -112,24 +141,74 @@ func (q *Queries) FindUserByIdentity(ctx context.Context, arg FindUserByIdentity
 
 const getUserByID = `-- name: GetUserByID :one
 
-SELECT user_id, display_name, avatar_url, is_platform_admin, created_at, last_login_at
+SELECT user_id, display_name, avatar_url, is_platform_admin, username, password_hash, created_at, last_login_at
 FROM users
 WHERE user_id = $1
 `
+
+type GetUserByIDRow struct {
+	UserID          string             `json:"user_id"`
+	DisplayName     *string            `json:"display_name"`
+	AvatarUrl       *string            `json:"avatar_url"`
+	IsPlatformAdmin bool               `json:"is_platform_admin"`
+	Username        *string            `json:"username"`
+	PasswordHash    *string            `json:"password_hash"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	LastLoginAt     pgtype.Timestamptz `json:"last_login_at"`
+}
 
 // users + user_identities queries for the OIDC login flow (add-oidc-github-login).
 //
 // All queries run against the 0002_identity_and_org schema. user_id is VARCHAR(64)
 // (e.g. u_xxx); user_identities.subject is the provider-scoped id stored as a
 // string (GitHub user id is int64 but stringified for provider uniformity).
-func (q *Queries) GetUserByID(ctx context.Context, userID string) (User, error) {
+func (q *Queries) GetUserByID(ctx context.Context, userID string) (GetUserByIDRow, error) {
 	row := q.db.QueryRow(ctx, getUserByID, userID)
-	var i User
+	var i GetUserByIDRow
 	err := row.Scan(
 		&i.UserID,
 		&i.DisplayName,
 		&i.AvatarUrl,
 		&i.IsPlatformAdmin,
+		&i.Username,
+		&i.PasswordHash,
+		&i.CreatedAt,
+		&i.LastLoginAt,
+	)
+	return i, err
+}
+
+const getUserByUsername = `-- name: GetUserByUsername :one
+SELECT user_id, display_name, avatar_url, is_platform_admin, username, password_hash, created_at, last_login_at
+FROM users
+WHERE username = $1
+`
+
+type GetUserByUsernameRow struct {
+	UserID          string             `json:"user_id"`
+	DisplayName     *string            `json:"display_name"`
+	AvatarUrl       *string            `json:"avatar_url"`
+	IsPlatformAdmin bool               `json:"is_platform_admin"`
+	Username        *string            `json:"username"`
+	PasswordHash    *string            `json:"password_hash"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	LastLoginAt     pgtype.Timestamptz `json:"last_login_at"`
+}
+
+// Resolve a user by username for password login (POST /api/auth/login). Returns
+// the password_hash so the handler can bcrypt-verify. Matches the partial unique
+// index ix_users_username; the caller maps no-row to a unified 401 to avoid
+// username enumeration.
+func (q *Queries) GetUserByUsername(ctx context.Context, username *string) (GetUserByUsernameRow, error) {
+	row := q.db.QueryRow(ctx, getUserByUsername, username)
+	var i GetUserByUsernameRow
+	err := row.Scan(
+		&i.UserID,
+		&i.DisplayName,
+		&i.AvatarUrl,
+		&i.IsPlatformAdmin,
+		&i.Username,
+		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.LastLoginAt,
 	)
@@ -190,4 +269,57 @@ type UpdateLastLoginParams struct {
 func (q *Queries) UpdateLastLogin(ctx context.Context, arg UpdateLastLoginParams) error {
 	_, err := q.db.Exec(ctx, updateLastLogin, arg.UserID, arg.DisplayName, arg.AvatarUrl)
 	return err
+}
+
+const updateUserProfile = `-- name: UpdateUserProfile :one
+UPDATE users
+SET username      = COALESCE($2, username),
+    password_hash = COALESCE($3, password_hash),
+    display_name  = COALESCE($4, display_name)
+WHERE user_id = $1
+RETURNING user_id, display_name, avatar_url, is_platform_admin, username, password_hash, created_at, last_login_at
+`
+
+type UpdateUserProfileParams struct {
+	UserID       string  `json:"user_id"`
+	Username     *string `json:"username"`
+	PasswordHash *string `json:"password_hash"`
+	DisplayName  *string `json:"display_name"`
+}
+
+type UpdateUserProfileRow struct {
+	UserID          string             `json:"user_id"`
+	DisplayName     *string            `json:"display_name"`
+	AvatarUrl       *string            `json:"avatar_url"`
+	IsPlatformAdmin bool               `json:"is_platform_admin"`
+	Username        *string            `json:"username"`
+	PasswordHash    *string            `json:"password_hash"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	LastLoginAt     pgtype.Timestamptz `json:"last_login_at"`
+}
+
+// Partial patch of username/password_hash/display_name for PATCH /api/auth/me.
+// Each nullable param: NULL (Go nil *string) leaves the column untouched, a
+// non-nil value overwrites it. A username clash trips ix_users_username (23505),
+// which the store maps to a 409 username_taken. password_hash arrives already
+// bcrypt-hashed from the handler.
+func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (UpdateUserProfileRow, error) {
+	row := q.db.QueryRow(ctx, updateUserProfile,
+		arg.UserID,
+		arg.Username,
+		arg.PasswordHash,
+		arg.DisplayName,
+	)
+	var i UpdateUserProfileRow
+	err := row.Scan(
+		&i.UserID,
+		&i.DisplayName,
+		&i.AvatarUrl,
+		&i.IsPlatformAdmin,
+		&i.Username,
+		&i.PasswordHash,
+		&i.CreatedAt,
+		&i.LastLoginAt,
+	)
+	return i, err
 }

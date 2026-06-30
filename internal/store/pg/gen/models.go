@@ -512,6 +512,10 @@ type User struct {
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	// last successful login timestamp; null until first login
 	LastLoginAt pgtype.Timestamptz `json:"last_login_at"`
+	// username/password login handle; NULL means password login not enabled; partial-unique WHERE username IS NOT NULL
+	Username *string `json:"username"`
+	// bcrypt password hash; NULL means no password set
+	PasswordHash *string `json:"password_hash"`
 }
 
 // B-side identity bindings; one user_id may bind multiple (provider, subject)

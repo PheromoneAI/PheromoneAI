@@ -5,7 +5,7 @@
 -- string (GitHub user id is int64 but stringified for provider uniformity).
 
 -- name: GetUserByID :one
-SELECT user_id, display_name, avatar_url, is_platform_admin, created_at, last_login_at
+SELECT user_id, display_name, avatar_url, is_platform_admin, username, password_hash, created_at, last_login_at
 FROM users
 WHERE user_id = $1;
 
@@ -13,17 +13,27 @@ WHERE user_id = $1;
 -- Resolve a user by (provider, subject). Used at login: a returning user has an
 -- existing identity row; we re-read the parent user to refresh display_name/
 -- avatar and stamp last_login_at.
-SELECT u.user_id, u.display_name, u.avatar_url, u.is_platform_admin, u.created_at, u.last_login_at
+SELECT u.user_id, u.display_name, u.avatar_url, u.is_platform_admin, u.username, u.password_hash, u.created_at, u.last_login_at
 FROM users u
 JOIN user_identities i ON i.user_id = u.user_id
 WHERE i.provider = $1 AND i.subject = $2;
 
+-- name: GetUserByUsername :one
+-- Resolve a user by username for password login (POST /api/auth/login). Returns
+-- the password_hash so the handler can bcrypt-verify. Matches the partial unique
+-- index ix_users_username; the caller maps no-row to a unified 401 to avoid
+-- username enumeration.
+SELECT user_id, display_name, avatar_url, is_platform_admin, username, password_hash, created_at, last_login_at
+FROM users
+WHERE username = $1;
+
 -- name: CreateUser :one
 -- Insert a brand-new user (non-admin first login). display_name/avatar come from
 -- the GitHub profile; is_platform_admin defaults to FALSE for normal users.
+-- username/password_hash stay NULL until set via PATCH /api/auth/me.
 INSERT INTO users (user_id, display_name, avatar_url, is_platform_admin)
 VALUES ($1, $2, $3, $4)
-RETURNING user_id, display_name, avatar_url, is_platform_admin, created_at, last_login_at;
+RETURNING user_id, display_name, avatar_url, is_platform_admin, username, password_hash, created_at, last_login_at;
 
 -- name: CreateIdentity :exec
 -- Bind a (provider, subject) onto an existing user_id. The UNIQUE(provider,
@@ -39,6 +49,19 @@ SET last_login_at = NOW(),
     display_name  = $2,
     avatar_url    = $3
 WHERE user_id = $1;
+
+-- name: UpdateUserProfile :one
+-- Partial patch of username/password_hash/display_name for PATCH /api/auth/me.
+-- Each nullable param: NULL (Go nil *string) leaves the column untouched, a
+-- non-nil value overwrites it. A username clash trips ix_users_username (23505),
+-- which the store maps to a 409 username_taken. password_hash arrives already
+-- bcrypt-hashed from the handler.
+UPDATE users
+SET username      = COALESCE($2, username),
+    password_hash = COALESCE($3, password_hash),
+    display_name  = COALESCE($4, display_name)
+WHERE user_id = $1
+RETURNING user_id, display_name, avatar_url, is_platform_admin, username, password_hash, created_at, last_login_at;
 
 -- name: CountAdminIdentities :one
 -- Count identity rows bound to u_admin. Used by the admin first-bind guard:

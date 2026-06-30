@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/agentmesh/agentmesh/internal/auth"
@@ -15,6 +16,11 @@ import (
 // aliased to auth.ErrUserNotFound so errors.Is crosses the package boundary
 // transparently.
 var ErrUserNotFound = auth.ErrUserNotFound
+
+// ErrUsernameTaken is returned when an UpdateUserProfile sets a username already
+// owned by another user (ix_users_username trips with SQLSTATE 23505). Aliased
+// to auth.ErrUsernameTaken.
+var ErrUsernameTaken = auth.ErrUsernameTaken
 
 // UserStore wraps the sqlc-generated Queries for the users/user_identities
 // tables. It implements auth.UserRepository (interface defined at the consumer,
@@ -42,7 +48,25 @@ func (s *UserStore) GetUserByID(ctx context.Context, userID string) (auth.User, 
 		}
 		return auth.User{}, err
 	}
-	return toAuthUser(u), nil
+	return toAuthUser(u.UserID, u.DisplayName, u.AvatarUrl, u.IsPlatformAdmin, u.Username, u.PasswordHash), nil
+}
+
+// GetUserByUsername resolves a user by their password-login username for
+// POST /api/auth/login. The returned User carries PasswordHash for bcrypt
+// verification. An empty username or no match resolves to auth.ErrUserNotFound
+// so the handler can answer a unified 401 (avoiding username enumeration).
+func (s *UserStore) GetUserByUsername(ctx context.Context, username string) (auth.User, error) {
+	if username == "" {
+		return auth.User{}, auth.ErrUserNotFound
+	}
+	u, err := s.q.GetUserByUsername(ctx, &username)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return auth.User{}, auth.ErrUserNotFound
+		}
+		return auth.User{}, err
+	}
+	return toAuthUser(u.UserID, u.DisplayName, u.AvatarUrl, u.IsPlatformAdmin, u.Username, u.PasswordHash), nil
 }
 
 // FindUserByIdentity resolves a user by their (provider, subject) binding.
@@ -57,7 +81,7 @@ func (s *UserStore) FindUserByIdentity(ctx context.Context, provider, subject st
 		}
 		return auth.User{}, err
 	}
-	return toAuthUser(u), nil
+	return toAuthUser(u.UserID, u.DisplayName, u.AvatarUrl, u.IsPlatformAdmin, u.Username, u.PasswordHash), nil
 }
 
 // CreateUser inserts a new user and returns the stored row.
@@ -71,7 +95,7 @@ func (s *UserStore) CreateUser(ctx context.Context, p auth.CreateUserParams) (au
 	if err != nil {
 		return auth.User{}, err
 	}
-	return toAuthUser(u), nil
+	return toAuthUser(u.UserID, u.DisplayName, u.AvatarUrl, u.IsPlatformAdmin, u.Username, u.PasswordHash), nil
 }
 
 // CreateIdentity binds a (provider, subject) onto userID.
@@ -117,6 +141,32 @@ func (s *UserStore) IsPlatformAdmin(ctx context.Context, userID string) (bool, e
 	return u.IsPlatformAdmin, nil
 }
 
+// UpdateUserProfile partially patches the current user's username,
+// password_hash, and/or display_name (PATCH /api/auth/me). Each *string in p is
+// nil = leave the column untouched, non-nil = overwrite (empty string clears
+// username/password_hash). p.PasswordHash is the already-bcrypt-hashed value.
+// A username clash trips ix_users_username (23505) → auth.ErrUsernameTaken;
+// no matching user_id → pgx.ErrNoRows is surfaced as auth.ErrUserNotFound.
+func (s *UserStore) UpdateUserProfile(ctx context.Context, p auth.UpdateUserProfileParams) (auth.User, error) {
+	u, err := s.q.UpdateUserProfile(ctx, gen.UpdateUserProfileParams{
+		UserID:       p.UserID,
+		Username:     p.Username,
+		PasswordHash: p.PasswordHash,
+		DisplayName:  p.DisplayName,
+	})
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" { // unique_violation
+			return auth.User{}, auth.ErrUsernameTaken
+		}
+		if errors.Is(err, pgx.ErrNoRows) {
+			return auth.User{}, auth.ErrUserNotFound
+		}
+		return auth.User{}, err
+	}
+	return toAuthUser(u.UserID, u.DisplayName, u.AvatarUrl, u.IsPlatformAdmin, u.Username, u.PasswordHash), nil
+}
+
 // ListIdentities returns all identities bound to userID.
 func (s *UserStore) ListIdentities(ctx context.Context, userID string) ([]auth.Identity, error) {
 	rows, err := s.q.ListIdentitiesByUser(ctx, userID)
@@ -135,12 +185,17 @@ func (s *UserStore) ListIdentities(ctx context.Context, userID string) ([]auth.I
 	return out, nil
 }
 
-func toAuthUser(u gen.User) auth.User {
+// toAuthUser maps the nullable columns shared by gen.User, GetUserByUsernameRow,
+// and UpdateUserProfileRow into the auth-layer User. Username/PasswordHash
+// flatten to "" when NULL (the user has not enabled password login).
+func toAuthUser(userID string, displayName, avatarURL *string, isPlatformAdmin bool, username, passwordHash *string) auth.User {
 	return auth.User{
-		UserID:          u.UserID,
-		DisplayName:     valOrEmpty(u.DisplayName),
-		AvatarURL:       valOrEmpty(u.AvatarUrl),
-		IsPlatformAdmin: u.IsPlatformAdmin,
+		UserID:          userID,
+		DisplayName:     valOrEmpty(displayName),
+		AvatarURL:       valOrEmpty(avatarURL),
+		IsPlatformAdmin: isPlatformAdmin,
+		Username:        valOrEmpty(username),
+		PasswordHash:    valOrEmpty(passwordHash),
 	}
 }
 
