@@ -46,3 +46,6 @@ web/.umi-production/
 .claude/skills/codemap-*/
 .claude/skills/code-index-*/
 .claude/settings.local.json
+
+# Visual companion brainstorming mockups
+.superpowers/
