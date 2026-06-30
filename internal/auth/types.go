@@ -71,9 +71,9 @@ type UserRepository interface {
 	// ListIdentities returns all identities bound to userID.
 	ListIdentities(ctx context.Context, userID string) ([]Identity, error)
 	// UpdateUserProfile partially patches the current user's username,
-	// password_hash, and/or display_name (PATCH /api/auth/me). Each field is a
-	// *string: nil leaves the column untouched, a non-nil value overwrites it
-	// (empty string clears it). passwordHash is the already-bcrypt-hashed value.
+	// password_hash, display_name, and/or avatar_url (PATCH /api/auth/me). Each
+	// field is a *string: nil leaves the column untouched, a non-nil value
+	// overwrites it (empty string clears it). passwordHash is the already-bcrypt-hashed value.
 	// A username clash returns ErrUsernameTaken so the handler can answer 409.
 	UpdateUserProfile(ctx context.Context, p UpdateUserProfileParams) (User, error)
 }
@@ -88,13 +88,16 @@ type CreateUserParams struct {
 
 // UpdateUserProfileParams is the partial-patch input for PATCH /api/auth/me.
 // Each *string field is optional: nil = leave the column as-is, non-nil =
-// overwrite (empty string clears username/password_hash). PasswordHash carries
-// the bcrypt hash, never plaintext.
+// overwrite (empty string clears username/password_hash/avatar_url).
+// PasswordHash carries the bcrypt hash, never plaintext. Avatar accepts an
+// empty string (clear), an http(s) URL, or a /api/uploads/ relative path; the
+// handler validates it before populating this field.
 type UpdateUserProfileParams struct {
 	UserID       string
 	Username     *string
 	PasswordHash *string
 	DisplayName  *string
+	Avatar       *string
 }
 
 // ErrUserNotFound is returned when a user/identity lookup matches no row. The

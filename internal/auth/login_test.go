@@ -280,6 +280,120 @@ func TestHandler_UpdateMeSameUsernameNoConflict(t *testing.T) {
 	}
 }
 
+// --- PATCH /api/auth/me avatar ---------------------------------------------
+// avatar 走 UpdateUserProfile 的 avatar 维度（与 username/password/display_name
+// 同一查询），校验为空/http(s) URL/`/api/uploads/` 开头（非则 400 invalid_avatar_url）。
+
+// Scenario: PATCH /me 设置合法 avatar（/api/uploads/ 相对路径、http、https）→
+// 200 + 响应 avatar_url 落库 + store 反映新值。
+func TestHandler_UpdateMeAvatarSuccess(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := newFakeRepo()
+	if _, err := repo.CreateUser(context.Background(), CreateUserParams{UserID: "u_me", DisplayName: "Me"}); err != nil {
+		t.Fatal(err)
+	}
+	h, _ := newAuthHandler(t, &stubProvider{}, repo)
+	r := newMeRouter(h, "u_me")
+
+	cases := []struct {
+		name   string
+		body   string
+		expect string
+	}{
+		{"uploads relative path", `{"avatar":"/api/uploads/abc.png"}`, "/api/uploads/abc.png"},
+		{"https url", `{"avatar":"https://avatars.test/u.png"}`, "https://avatars.test/u.png"},
+		{"http url", `{"avatar":"http://localhost:9000/x.png"}`, "http://localhost:9000/x.png"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodPatch, "/api/auth/me", strings.NewReader(tc.body)))
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body: %s", w.Code, w.Body.String())
+			}
+			if got := extractJSONString(t, w.Body.String(), "avatar_url"); got != tc.expect {
+				t.Errorf("response avatar_url = %q, want %s", got, tc.expect)
+			}
+			u, err := repo.GetUserByID(context.Background(), "u_me")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if u.AvatarURL != tc.expect {
+				t.Errorf("store avatar = %q, want %s", u.AvatarURL, tc.expect)
+			}
+		})
+	}
+}
+
+// Scenario: PATCH /me 清空 avatar（空字符串）→ 200 + avatar_url 为空 + store 清空。
+func TestHandler_UpdateMeAvatarClear(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := newFakeRepo()
+	if _, err := repo.CreateUser(context.Background(), CreateUserParams{
+		UserID: "u_me", DisplayName: "Me", AvatarURL: "https://ava.test/o.png",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h, _ := newAuthHandler(t, &stubProvider{}, repo)
+	r := newMeRouter(h, "u_me")
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodPatch, "/api/auth/me", strings.NewReader(`{"avatar":""}`)))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body: %s", w.Code, w.Body.String())
+	}
+	if got := extractJSONString(t, w.Body.String(), "avatar_url"); got != "" {
+		t.Errorf("response avatar_url = %q, want empty", got)
+	}
+	u, err := repo.GetUserByID(context.Background(), "u_me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.AvatarURL != "" {
+		t.Errorf("store avatar = %q, want empty", u.AvatarURL)
+	}
+}
+
+// Scenario: PATCH /me 提交非法 avatar（既非 http(s) 也非 /api/uploads/，或含
+// 路径穿越，或 http:///path 无 host）→ 400 invalid_avatar_url + store 不变。
+func TestHandler_UpdateMeAvatarInvalid(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := newFakeRepo()
+	if _, err := repo.CreateUser(context.Background(), CreateUserParams{UserID: "u_me", DisplayName: "Me"}); err != nil {
+		t.Fatal(err)
+	}
+	h, _ := newAuthHandler(t, &stubProvider{}, repo)
+	r := newMeRouter(h, "u_me")
+
+	cases := []string{
+		`{"avatar":"ftp://evil.test/x.png"}`,
+		`{"avatar":"/etc/passwd"}`,
+		`{"avatar":"javascript:alert(1)"}`,
+		`{"avatar":"/api/uploads/../etc"}`,
+		// "http:///path" has a scheme but no host — rejected by the same rule
+		// as agent.ValidateAvatar and team.ValidateAvatar.
+		`{"avatar":"http:///path"}`,
+	}
+	for _, body := range cases {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodPatch, "/api/auth/me", strings.NewReader(body)))
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("status = %d, want 400 for %s; body: %s", w.Code, body, w.Body.String())
+		}
+		if !strings.Contains(w.Body.String(), "invalid_avatar_url") {
+			t.Errorf("body %q should contain invalid_avatar_url for %s", w.Body.String(), body)
+		}
+		// store must not be mutated
+		u, err := repo.GetUserByID(context.Background(), "u_me")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u.AvatarURL != "" {
+			t.Errorf("store avatar = %q, want empty (rejected write) for %s", u.AvatarURL, body)
+		}
+	}
+}
+
 // extractJSONString pulls a top-level string value for key out of a small JSON
 // body. Good enough for test assertions without pulling in encoding/json.
 func extractJSONString(t *testing.T, body, key string) string {

@@ -142,17 +142,19 @@ func (s *UserStore) IsPlatformAdmin(ctx context.Context, userID string) (bool, e
 }
 
 // UpdateUserProfile partially patches the current user's username,
-// password_hash, and/or display_name (PATCH /api/auth/me). Each *string in p is
-// nil = leave the column untouched, non-nil = overwrite (empty string clears
-// username/password_hash). p.PasswordHash is the already-bcrypt-hashed value.
-// A username clash trips ix_users_username (23505) → auth.ErrUsernameTaken;
-// no matching user_id → pgx.ErrNoRows is surfaced as auth.ErrUserNotFound.
+// password_hash, display_name, and/or avatar_url (PATCH /api/auth/me). Each
+// *string in p is nil = leave the column untouched, non-nil = overwrite (empty
+// string clears username/password_hash/avatar_url). p.PasswordHash is the
+// already-bcrypt-hashed value. A username clash trips ix_users_username (23505)
+// → auth.ErrUsernameTaken; no matching user_id → pgx.ErrNoRows is surfaced as
+// auth.ErrUserNotFound.
 func (s *UserStore) UpdateUserProfile(ctx context.Context, p auth.UpdateUserProfileParams) (auth.User, error) {
 	u, err := s.q.UpdateUserProfile(ctx, gen.UpdateUserProfileParams{
 		UserID:       p.UserID,
 		Username:     p.Username,
 		PasswordHash: p.PasswordHash,
 		DisplayName:  p.DisplayName,
+		AvatarUrl:    p.Avatar,
 	})
 	if err != nil {
 		var pgErr *pgconn.PgError

@@ -51,15 +51,16 @@ SET last_login_at = NOW(),
 WHERE user_id = $1;
 
 -- name: UpdateUserProfile :one
--- Partial patch of username/password_hash/display_name for PATCH /api/auth/me.
--- Each nullable param: NULL (Go nil *string) leaves the column untouched, a
--- non-nil value overwrites it. A username clash trips ix_users_username (23505),
--- which the store maps to a 409 username_taken. password_hash arrives already
--- bcrypt-hashed from the handler.
+-- Partial patch of username/password_hash/display_name/avatar_url for PATCH
+-- /api/auth/me. Each nullable param: NULL (Go nil *string) leaves the column
+-- untouched, a non-nil value overwrites it. A username clash trips
+-- ix_users_username (23505), which the store maps to a 409 username_taken.
+-- password_hash arrives already bcrypt-hashed from the handler.
 UPDATE users
 SET username      = COALESCE($2, username),
     password_hash = COALESCE($3, password_hash),
-    display_name  = COALESCE($4, display_name)
+    display_name  = COALESCE($4, display_name),
+    avatar_url    = COALESCE($5, avatar_url)
 WHERE user_id = $1
 RETURNING user_id, display_name, avatar_url, is_platform_admin, username, password_hash, created_at, last_login_at;
 

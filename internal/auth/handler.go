@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -62,6 +63,10 @@ var (
 	ErrOAuthExchange      = httperr.New(http.StatusUnauthorized, "oauth_exchange_failed", "GitHub OAuth code exchange failed")
 	ErrInvalidRequest     = httperr.New(http.StatusBadRequest, "invalid_request", "request body is missing required fields")
 	ErrInvalidCredentials = httperr.New(http.StatusUnauthorized, "invalid_credentials", "invalid username or password")
+	// ErrInvalidAvatarURL is the 400 for an avatar value that is neither empty,
+	// an http(s) URL, nor a /api/uploads/ relative path. Keep the message in sync
+	// with internal/team/types.go and internal/agent/types.go ValidateAvatar.
+	ErrInvalidAvatarURL = httperr.New(http.StatusBadRequest, "invalid_avatar_url", "avatar must be empty, an http(s) URL, or start with /api/uploads/")
 	// httpErrUsernameTaken is the 409 response for a username clash. The store
 	// returns the ErrUsernameTaken sentinel (defined in types.go); this factory
 	// is the wire-level *httperr.Error the handler answers with.
@@ -179,6 +184,15 @@ func (h *Handler) me(c *gin.Context) {
 		httperr.Respond(c, httperr.ErrUnauthorized)
 		return
 	}
+	h.writeMeResponse(c, userID)
+}
+
+// writeMeResponse re-reads the user + identities and writes the /api/auth/me
+// response body. Shared by GET me (200) and PATCH updateMe (200) so the two
+// endpoints always return the same shape. GetUserByID failure → 401 (user
+// vanished mid-session); ListIdentities failure → 500. The caller must have
+// already verified userID is non-empty.
+func (h *Handler) writeMeResponse(c *gin.Context, userID string) {
 	user, err := h.store.GetUserByID(c.Request.Context(), userID)
 	if err != nil {
 		httperr.Respond(c, httperr.ErrUnauthorized)
@@ -254,16 +268,19 @@ func (h *Handler) login(c *gin.Context) {
 // updateMeRequest is the partial-patch body for PATCH /api/auth/me. Each field
 // is a pointer so JSON "field absent" (nil = leave untouched) is distinguished
 // from "field present and empty" (non-nil empty string = clear it). Password
-// arrives as plaintext and is bcrypt-hashed before storage.
+// arrives as plaintext and is bcrypt-hashed before storage. Avatar accepts an
+// empty string (clear), an http(s) URL, or a /api/uploads/ relative path.
 type updateMeRequest struct {
 	Username    *string `json:"username"`
 	Password    *string `json:"password"`
 	DisplayName *string `json:"display_name"`
+	Avatar      *string `json:"avatar"`
 }
 
-// updateMe partially updates the current user's username, password, and/or
-// display_name. Setting a username already owned by another user returns 409
-// username_taken; the response mirrors me() and never exposes password_hash.
+// updateMe partially updates the current user's username, password,
+// display_name, and/or avatar. Setting a username already owned by another user
+// returns 409 username_taken; an invalid avatar returns 400 invalid_avatar_url;
+// the response mirrors me() and never exposes password_hash.
 func (h *Handler) updateMe(c *gin.Context) {
 	userID := userIDFromContext(c)
 	if userID == "" {
@@ -298,9 +315,15 @@ func (h *Handler) updateMe(c *gin.Context) {
 	if req.DisplayName != nil {
 		params.DisplayName = req.DisplayName
 	}
+	if req.Avatar != nil {
+		if err := validateAvatar(*req.Avatar); err != nil {
+			httperr.Respond(c, err)
+			return
+		}
+		params.Avatar = req.Avatar
+	}
 
-	user, err := h.store.UpdateUserProfile(c.Request.Context(), params)
-	if err != nil {
+	if _, err := h.store.UpdateUserProfile(c.Request.Context(), params); err != nil {
 		switch {
 		case errors.Is(err, ErrUsernameTaken):
 			httperr.Respond(c, httpErrUsernameTaken)
@@ -312,19 +335,35 @@ func (h *Handler) updateMe(c *gin.Context) {
 		return
 	}
 
-	identities, err := h.store.ListIdentities(c.Request.Context(), userID)
-	if err != nil {
-		httperr.Respond(c, httperr.ErrInternal)
-		return
+	// Re-read the user so the response reflects the persisted state; reuse the
+	// me() response shape.
+	h.writeMeResponse(c, userID)
+}
+
+// validateAvatar accepts an empty string (clear), an http(s) URL, or a relative
+// path beginning with /api/uploads/. Anything else is rejected. Paths under
+// /api/uploads/ must not contain ".." to prevent traversal-encoded dirty data
+// from landing in the DB (the GET :key route contains a "/" segment and would
+// not route such a value to an object, but we reject early anyway).
+// Keep avatar validation in sync with internal/team/types.go and internal/agent/types.go.
+func validateAvatar(avatar string) error {
+	if avatar == "" {
+		return nil
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"user_id":           user.UserID,
-		"display_name":      user.DisplayName,
-		"avatar_url":        user.AvatarURL,
-		"is_platform_admin": user.IsPlatformAdmin,
-		"username":          user.Username,
-		"identities":        identities,
-	})
+	if strings.HasPrefix(avatar, "/api/uploads/") {
+		if strings.Contains(avatar, "..") {
+			return ErrInvalidAvatarURL
+		}
+		return nil
+	}
+	u, err := url.Parse(avatar)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ErrInvalidAvatarURL
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return ErrInvalidAvatarURL
+	}
+	return nil
 }
 
 func (h *Handler) clearStateCookie(c *gin.Context) {

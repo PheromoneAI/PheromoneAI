@@ -84,6 +84,9 @@ func (r *fakeRepo) UpdateUserProfile(_ context.Context, p UpdateUserProfileParam
 	if p.DisplayName != nil {
 		u.DisplayName = *p.DisplayName
 	}
+	if p.Avatar != nil {
+		u.AvatarURL = *p.Avatar
+	}
 	r.users[p.UserID] = u
 	return u, nil
 }
