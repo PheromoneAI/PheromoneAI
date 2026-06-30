@@ -46,11 +46,12 @@ func validBase() *Config {
 			PostLoginRedirectURL: "/auth/success",
 		},
 		ObjectStore: ObjectStoreConfig{
-			Endpoint:  "minio:9000",
-			AccessKey: "test-access-key",
-			SecretKey: "test-secret-key",
-			Bucket:    "agentmesh-skills",
-			Region:    "us-east-1",
+			Endpoint:      "minio:9000",
+			AccessKey:     "test-access-key",
+			SecretKey:     "test-secret-key",
+			Bucket:        "agentmesh-skills",
+			UploadsBucket: "agentmesh-uploads",
+			Region:        "us-east-1",
 		},
 		StreamBridge: StreamBridgeConfig{
 			Backend:   "redis",

@@ -39,6 +39,7 @@ object_store:
   # 生产：bucket 必须预创建（auto_create=false），MinIO/S3 走 TLS。
   endpoint: ""          # set via AGENTMESH_OBJECT_STORE_ENDPOINT
   bucket: agentmesh-skills
+  uploads_bucket: agentmesh-uploads
   region: us-east-1
   use_ssl: true
   auto_create: false

@@ -109,6 +109,7 @@ object_store:
   # 本地默认指向同集群 MinIO；生产用 production.yaml 覆盖。
   endpoint: "minio:9000"
   bucket: agentmesh-skills
+  uploads_bucket: agentmesh-uploads   # 头像上传独立 bucket，与 skills 内容隔离
   region: us-east-1
   use_ssl: false
   auto_create: true   # dev 便利：bucket 缺失自动创建；生产 production.yaml 覆盖 false

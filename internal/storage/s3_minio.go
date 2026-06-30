@@ -36,9 +36,12 @@ type MinIOStore struct {
 var _ ObjectStore = (*MinIOStore)(nil)
 
 // NewMinIOStore builds a MinIOStore against cfg. It pings the endpoint, then
-// verifies the bucket exists; when AutoCreate is true a missing bucket is
+// verifies the Skill content bucket (cfg.Bucket) and the avatar uploads bucket
+// (cfg.UploadsBucket) both exist; when AutoCreate is true a missing bucket is
 // created, otherwise a missing bucket returns ErrBucketMissing (so the caller
-// can fail-fast at startup).
+// can fail-fast at startup). The two buckets are isolated so a misconfigured
+// upload cannot overwrite Skill content; if they happen to be the same name the
+// second BucketExists check is a no-op.
 func NewMinIOStore(ctx context.Context, cfg config.ObjectStoreConfig) (*MinIOStore, error) {
 	cli, err := minio.New(cfg.Endpoint, &minio.Options{
 		Creds:  credentials.NewStaticV4(cfg.AccessKey, cfg.SecretKey, ""),
@@ -49,21 +52,41 @@ func NewMinIOStore(ctx context.Context, cfg config.ObjectStoreConfig) (*MinIOSto
 		return nil, fmt.Errorf("build minio client for %s: %w", cfg.Endpoint, err)
 	}
 
-	exists, err := cli.BucketExists(ctx, cfg.Bucket)
-	if err != nil {
-		return nil, fmt.Errorf("check bucket %s on %s: %w", cfg.Bucket, cfg.Endpoint, err)
+	if err := ensureBucket(ctx, cli, cfg.Bucket, cfg); err != nil {
+		return nil, err
 	}
-	if !exists {
-		if !cfg.AutoCreate {
-			return nil, fmt.Errorf("%w: %s (set object_store.auto_create to create it)", ErrBucketMissing, cfg.Bucket)
+	// UploadsBucket may be empty when the caller does not need avatar uploads
+	// (e.g. worker only reads Skill content); only verify it when configured.
+	if cfg.UploadsBucket != "" {
+		if err := ensureBucket(ctx, cli, cfg.UploadsBucket, cfg); err != nil {
+			return nil, err
 		}
-		if err := cli.MakeBucket(ctx, cfg.Bucket, minio.MakeBucketOptions{Region: cfg.Region}); err != nil {
-			return nil, fmt.Errorf("create bucket %s on %s: %w", cfg.Bucket, cfg.Endpoint, err)
-		}
-		slog.Info("object store bucket auto-created", "bucket", cfg.Bucket, "endpoint", cfg.Endpoint)
 	}
 
 	return &MinIOStore{client: cli, bucket: cfg.Bucket}, nil
+}
+
+// ensureBucket verifies that name exists on the endpoint, creating it when
+// AutoCreate is true. A missing bucket with AutoCreate=false yields
+// ErrBucketMissing so the caller can fail-fast at startup. It is shared between
+// the Skill content bucket and the uploads bucket so both get identical
+// verify-or-create semantics.
+func ensureBucket(ctx context.Context, cli *minio.Client, name string, cfg config.ObjectStoreConfig) error {
+	exists, err := cli.BucketExists(ctx, name)
+	if err != nil {
+		return fmt.Errorf("check bucket %s on %s: %w", name, cfg.Endpoint, err)
+	}
+	if exists {
+		return nil
+	}
+	if !cfg.AutoCreate {
+		return fmt.Errorf("%w: %s (set object_store.auto_create to create it)", ErrBucketMissing, name)
+	}
+	if err := cli.MakeBucket(ctx, name, minio.MakeBucketOptions{Region: cfg.Region}); err != nil {
+		return fmt.Errorf("create bucket %s on %s: %w", name, cfg.Endpoint, err)
+	}
+	slog.Info("object store bucket auto-created", "bucket", name, "endpoint", cfg.Endpoint)
+	return nil
 }
 
 // Put uploads data under {bucket}/{key} and returns "s3://{bucket}/{key}".

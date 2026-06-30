@@ -92,6 +92,7 @@ var envBoundKeys = []string{
 	"object_store.access_key",
 	"object_store.secret_key",
 	"object_store.bucket",
+	"object_store.uploads_bucket",
 	"object_store.region",
 	"object_store.use_ssl",
 	"object_store.auto_create",
@@ -398,11 +399,13 @@ func setDefaults(v *viper.Viper) {
 
 	// Object store (S3/MinIO) for Skill storage. Endpoint/AccessKey/SecretKey are
 	// NOT defaulted: they are env-injected and Validate enforces presence for
-	// admin/worker (the two components that touch Skill content). Bucket/Region/
-	// UseSSL/AutoCreate have safe defaults so a deployment only sets the three
-	// connection secrets. AutoCreate defaults false (production-safe); dev
-	// overlays set it true.
+	// admin/worker (the two components that touch Skill content). Bucket/
+	// UploadsBucket/Region/UseSSL/AutoCreate have safe defaults so a deployment
+	// only sets the three connection secrets. UploadsBucket defaults to an
+	// isolated bucket (agentmesh-uploads) for avatar uploads. AutoCreate defaults
+	// false (production-safe); dev overlays set it true.
 	v.SetDefault("object_store.bucket", "agentmesh-skills")
+	v.SetDefault("object_store.uploads_bucket", "agentmesh-uploads")
 	v.SetDefault("object_store.region", "us-east-1")
 	v.SetDefault("object_store.use_ssl", false)
 	v.SetDefault("object_store.auto_create", false)
@@ -662,9 +665,11 @@ func requireCryptoSecrets(cfg *Config, req cryptoRequirement) error {
 }
 
 // requireObjectStore enforces that the object store connection secrets are
-// present. admin (Skill upload) and worker (LoadCapabilities fetch) both need
-// it; gateway/cronjobs do not. A missing field yields an error wrapping
-// ErrSecretMissing so callers can surface a stable `secret_missing` code.
+// present. admin (Skill upload + avatar upload) and worker (LoadCapabilities
+// fetch) both need it; gateway/cronjobs do not. A missing field yields an error
+// wrapping ErrSecretMissing so callers can surface a stable `secret_missing`
+// code. uploads_bucket is required alongside bucket because admin uploads
+// avatars into it.
 func requireObjectStore(cfg *Config) error {
 	var missing []string
 	if cfg.ObjectStore.Endpoint == "" {
@@ -678,6 +683,9 @@ func requireObjectStore(cfg *Config) error {
 	}
 	if cfg.ObjectStore.Bucket == "" {
 		missing = append(missing, "object_store.bucket")
+	}
+	if cfg.ObjectStore.UploadsBucket == "" {
+		missing = append(missing, "object_store.uploads_bucket")
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("%w: %s required for this component", ErrSecretMissing, strings.Join(missing, ", "))

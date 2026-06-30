@@ -140,14 +140,19 @@ type StreamBridgeStreamCfg struct {
 // storage. AccessKey/SecretKey are env-only secrets; the rest has safe defaults.
 // admin uploads SKILL.md here (Skill CRUD) and worker reads it (LoadCapabilities),
 // so both components require a configured store (see validateComponent).
+//
+// Bucket holds Skill content (agentmesh-skills). UploadsBucket is an isolated
+// bucket (agentmesh-uploads) for user avatar uploads; it is verified/created
+// with the same AutoCreate logic as Bucket at startup.
 type ObjectStoreConfig struct {
-	Endpoint   string `mapstructure:"endpoint"`    // "minio:9000" or "s3.amazonaws.com" (host[:port])
-	AccessKey  string `mapstructure:"access_key"`  // secret: env-only
-	SecretKey  string `mapstructure:"secret_key"`  // secret: env-only
-	Bucket     string `mapstructure:"bucket"`      // "agentmesh-skills"
-	Region     string `mapstructure:"region"`      // "us-east-1"
-	UseSSL     bool   `mapstructure:"use_ssl"`     // true for TLS
-	AutoCreate bool   `mapstructure:"auto_create"` // dev: create bucket if missing; prod: fail
+	Endpoint      string `mapstructure:"endpoint"`       // "minio:9000" or "s3.amazonaws.com" (host[:port])
+	AccessKey     string `mapstructure:"access_key"`     // secret: env-only
+	SecretKey     string `mapstructure:"secret_key"`     // secret: env-only
+	Bucket        string `mapstructure:"bucket"`         // "agentmesh-skills" (Skill content)
+	UploadsBucket string `mapstructure:"uploads_bucket"` // "agentmesh-uploads" (avatar uploads)
+	Region        string `mapstructure:"region"`         // "us-east-1"
+	UseSSL        bool   `mapstructure:"use_ssl"`        // true for TLS
+	AutoCreate    bool   `mapstructure:"auto_create"`    // dev: create bucket if missing; prod: fail
 }
 
 // AuthConfig drives GitHub OIDC login. OIDC secrets (ClientSecret) are env-only;

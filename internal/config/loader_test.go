@@ -152,6 +152,35 @@ func TestLoad_EnvVarOverride(t *testing.T) {
 	}
 }
 
+// Scenario: uploads_bucket 默认值由 viper setDefaults 填充（default.yaml 不含
+// object_store 段时也生效），且可被 env AGENTMESH_OBJECT_STORE_UPLOADS_BUCKET 覆盖。
+func TestLoad_UploadsBucketDefaultAndEnv(t *testing.T) {
+	t.Setenv(EnvEnvVar, "")
+	fsys := newMemFS(t)
+
+	// 默认值：agentmesh-uploads。
+	cfg, err := Load(ComponentGateway, "", fsys)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.ObjectStore.Bucket != "agentmesh-skills" {
+		t.Errorf("object_store.bucket = %q, want agentmesh-skills", cfg.ObjectStore.Bucket)
+	}
+	if cfg.ObjectStore.UploadsBucket != "agentmesh-uploads" {
+		t.Errorf("object_store.uploads_bucket = %q, want agentmesh-uploads", cfg.ObjectStore.UploadsBucket)
+	}
+
+	// Env 覆盖。
+	t.Setenv("AGENTMESH_OBJECT_STORE_UPLOADS_BUCKET", "custom-uploads")
+	cfg2, err := Load(ComponentGateway, "", fsys)
+	if err != nil {
+		t.Fatalf("Load with env: %v", err)
+	}
+	if cfg2.ObjectStore.UploadsBucket != "custom-uploads" {
+		t.Errorf("object_store.uploads_bucket = %q, want custom-uploads (from env)", cfg2.ObjectStore.UploadsBucket)
+	}
+}
+
 // Scenario: CLI flag 最高优先级 — --config 替换 YAML base，env 仍可叠加。
 func TestLoad_CLIConfigPath(t *testing.T) {
 	t.Setenv(EnvEnvVar, "")
