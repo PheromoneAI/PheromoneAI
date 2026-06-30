@@ -54,6 +54,10 @@ type Store interface {
 	// GetTeam returns the active team by id, or ErrTeamNotFound.
 	GetTeam(ctx context.Context, teamID string) (TeamRow, error)
 
+	// GetTeamByName returns the active team by name, or ErrTeamNotFound.
+	// Used by createTeam to tell a name clash (409) from a team_id PK collision.
+	GetTeamByName(ctx context.Context, name string) (TeamRow, error)
+
 	// ListTeamsByUser returns the active teams the user belongs to, with their
 	// role and counts.
 	ListTeamsByUser(ctx context.Context, userID string) ([]TeamRow, error)

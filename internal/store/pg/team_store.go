@@ -83,6 +83,20 @@ func (s *TeamStore) GetTeam(ctx context.Context, teamID string) (team.TeamRow, e
 	return teamRowFromTeam(t, "", s.memberCount(ctx, teamID), s.countAgents(ctx, teamID)), nil
 }
 
+// GetTeamByName returns the active team by name, or ErrTeamNotFound.
+// Used by createTeam to distinguish a name clash (409) from a team_id PK
+// collision; counts are not needed (only existence matters).
+func (s *TeamStore) GetTeamByName(ctx context.Context, name string) (team.TeamRow, error) {
+	t, err := s.q.GetTeamByName(ctx, name)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return team.TeamRow{}, team.ErrTeamNotFound
+		}
+		return team.TeamRow{}, err
+	}
+	return teamRowFromTeam(t, "", 0, 0), nil
+}
+
 // memberCount returns the live member count; 0 on error (advisory field).
 func (s *TeamStore) memberCount(ctx context.Context, teamID string) int64 {
 	rows, err := s.q.ListTeamMembers(ctx, teamID)

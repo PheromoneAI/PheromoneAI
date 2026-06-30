@@ -170,7 +170,9 @@ func (h *Handler) createTeam(c *gin.Context) {
 	uid := h.userID(c)
 
 	// Retry once on a PK collision — base62(6) collisions are astronomically
-	// rare but not impossible, and a silent 500 would be a poor UX.
+	// rare but not impossible, and a silent 500 would be a poor UX. A name
+	// clash (ix_teams_name) surfaces as the same 23505, so re-check by name:
+	// if the name already exists it's a 409, not a retryable id collision.
 	var row team.TeamRow
 	var err error
 	for attempt := 0; attempt < 2; attempt++ {
@@ -191,7 +193,16 @@ func (h *Handler) createTeam(c *gin.Context) {
 			break
 		}
 		if isUniqueViolation(err) && attempt == 0 {
+			// Distinguish a name clash (409) from a team_id PK collision (retry).
+			if existing, lookupErr := h.store.GetTeamByName(c.Request.Context(), req.Name); lookupErr == nil && existing.TeamID != "" {
+				httperr.Respond(c, team.ErrTeamNameTaken)
+				return
+			}
 			continue
+		}
+		if isUniqueViolation(err) {
+			httperr.Respond(c, team.ErrTeamNameTaken)
+			return
 		}
 		httperr.Respond(c, err)
 		return

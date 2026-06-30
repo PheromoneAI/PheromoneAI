@@ -138,6 +138,30 @@ func (q *Queries) GetTeamByIDOrDeleted(ctx context.Context, teamID string) (Team
 	return i, err
 }
 
+const getTeamByName = `-- name: GetTeamByName :one
+SELECT team_id, name, description, avatar, created_by, created_at, updated_at, deleted_at FROM teams
+WHERE name = $1 AND deleted_at IS NULL
+`
+
+// Resolve the live (non-deleted) team by name. Used by createTeam to
+// distinguish a name clash (409 team_name_taken) from a team_id PK collision
+// (retry), backed by the ix_teams_name partial unique index.
+func (q *Queries) GetTeamByName(ctx context.Context, name string) (Team, error) {
+	row := q.db.QueryRow(ctx, getTeamByName, name)
+	var i Team
+	err := row.Scan(
+		&i.TeamID,
+		&i.Name,
+		&i.Description,
+		&i.Avatar,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
 const listAllTeamsForAdmin = `-- name: ListAllTeamsForAdmin :many
 SELECT
     t.team_id,

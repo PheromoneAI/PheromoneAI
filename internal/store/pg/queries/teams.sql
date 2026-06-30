@@ -23,6 +23,13 @@ WHERE team_id = $1 AND deleted_at IS NULL;
 SELECT * FROM teams
 WHERE team_id = $1;
 
+-- name: GetTeamByName :one
+-- Resolve the live (non-deleted) team by name. Used by createTeam to
+-- distinguish a name clash (409 team_name_taken) from a team_id PK collision
+-- (retry), backed by the ix_teams_name partial unique index.
+SELECT * FROM teams
+WHERE name = $1 AND deleted_at IS NULL;
+
 -- name: ListTeamsByUser :many
 -- Teams the user belongs to (active only), with the user's role and live
 -- member / agent counts. JOIN team_members filters to membership; the LEFT

@@ -47,6 +47,7 @@ var (
 	ErrTargetUserNotFound = httperr.New(404, "target_user_not_found", "target user not found")
 	ErrTeamHasAgents      = httperr.New(409, "team_has_agents", "team still has agents; remove or migrate them first")
 	ErrMemberExists       = httperr.New(409, "member_exists", "user is already a team member")
+	ErrTeamNameTaken      = httperr.New(409, "team_name_taken", "a team with this name already exists")
 	ErrLastOwner          = httperr.New(409, "last_owner", "cannot remove or demote the last owner")
 )
 

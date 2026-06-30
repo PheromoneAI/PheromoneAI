@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
 	"github.com/agentmesh/agentmesh/internal/rbac"
@@ -39,6 +40,13 @@ func newFakeTeamStore() *fakeTeamStore {
 func (s *fakeTeamStore) CreateTeamWithOwner(ctx context.Context, p team.CreateTeamParams) (team.TeamRow, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Mirror the ix_teams_name partial unique index: a live team with the same
+	// name surfaces as a 23505 unique_violation, which createTeam maps to 409.
+	for _, t := range s.teams {
+		if t.Name == p.Name {
+			return team.TeamRow{}, &pgconn.PgError{Code: "23505"}
+		}
+	}
 	row := team.TeamRow{
 		TeamID: p.TeamID, Name: p.Name, Description: p.Description, Avatar: p.Avatar,
 		CreatedBy: p.CreatedBy, Role: team.RoleOwner, MemberCount: 1, AgentCount: 0,
@@ -55,6 +63,16 @@ func (s *fakeTeamStore) GetTeam(ctx context.Context, teamID string) (team.TeamRo
 		return team.TeamRow{}, team.ErrTeamNotFound
 	}
 	return t, nil
+}
+func (s *fakeTeamStore) GetTeamByName(ctx context.Context, name string) (team.TeamRow, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, t := range s.teams {
+		if t.Name == name {
+			return t, nil
+		}
+	}
+	return team.TeamRow{}, team.ErrTeamNotFound
 }
 func (s *fakeTeamStore) ListTeamsByUser(ctx context.Context, userID string) ([]team.TeamRow, error) {
 	s.mu.Lock()
@@ -328,6 +346,45 @@ func TestCreateTeam_InvalidAvatar(t *testing.T) {
 	}
 	if code := bodyCode(t, w); code != "invalid_avatar_url" {
 		t.Errorf("code = %q, want invalid_avatar_url", code)
+	}
+}
+
+// Scenario: 同名 Team → 409 team_name_taken（ix_teams_name 冲突）.
+func TestCreateTeam_DuplicateName(t *testing.T) {
+	store := newFakeTeamStore()
+	store.users["u_alice"] = true
+	h, _ := newTestHandler(t, store)
+	r := authRouter(h, "u_alice", false)
+
+	// 先建一个 team-1 "Alpha"
+	if _, err := store.CreateTeamWithOwner(context.Background(), team.CreateTeamParams{TeamID: "team-1", Name: "Alpha", CreatedBy: "u_alice"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 再用同名创建 → 409
+	w := doJSON(t, r, http.MethodPost, "/api/teams", `{"name":"Alpha"}`)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409; body=%s", w.Code, w.Body.String())
+	}
+	if code := bodyCode(t, w); code != "team_name_taken" {
+		t.Errorf("code = %q, want team_name_taken", code)
+	}
+}
+
+// Scenario: 不同名 Team → 201（不受同名约束影响）.
+func TestCreateTeam_DistinctName(t *testing.T) {
+	store := newFakeTeamStore()
+	store.users["u_alice"] = true
+	h, _ := newTestHandler(t, store)
+	r := authRouter(h, "u_alice", false)
+
+	if _, err := store.CreateTeamWithOwner(context.Background(), team.CreateTeamParams{TeamID: "team-1", Name: "Alpha", CreatedBy: "u_alice"}); err != nil {
+		t.Fatal(err)
+	}
+
+	w := doJSON(t, r, http.MethodPost, "/api/teams", `{"name":"Beta"}`)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body=%s", w.Code, w.Body.String())
 	}
 }
 
