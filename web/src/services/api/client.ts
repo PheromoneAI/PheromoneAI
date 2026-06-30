@@ -28,6 +28,13 @@ export const api = {
   delete<T>(url: string): Promise<T> {
     return request<T>(url, { method: 'DELETE' });
   },
+  /** multipart/form-data 文件上传（如 POST /api/uploads）。
+   *  不手动设 Content-Type，由浏览器带 boundary。 */
+  upload<T>(url: string, file: File, fieldName = 'file'): Promise<T> {
+    const formData = new FormData();
+    formData.append(fieldName, file);
+    return request<T>(url, { method: 'POST', data: formData, requestType: 'form' });
+  },
 };
 
 export default api;

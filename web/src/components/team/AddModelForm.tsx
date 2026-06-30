@@ -7,6 +7,7 @@ import {
 } from '@ant-design/pro-components';
 import { App } from 'antd';
 import { useCreateModel, useUpdateModel } from '@/services/api/teamModel';
+import AdvancedSection from '@/components/AdvancedSection';
 import { t } from '@/locales/zh-CN';
 
 interface AddModelFormProps {
@@ -116,40 +117,42 @@ export default function AddModelForm({
         fieldProps={{ type: 'password', autoComplete: 'new-password' }}
         rules={isEdit ? [] : [{ required: true, message: `${t.model.apiKey}不能为空` }]}
       />
-      <ProFormDigit
-        name="default_max_tokens"
-        label={t.model.defaultMaxTokens}
-        min={1}
-        fieldProps={{ precision: 0 }}
-      />
-      <ProFormDigit
-        name="default_temperature"
-        label={t.model.defaultTemperature}
-        min={0}
-        max={2}
-        step={0.1}
-      />
-      <ProFormDigit
-        name="default_top_p"
-        label={t.model.defaultTopP}
-        min={0}
-        max={1}
-        step={0.1}
-      />
-      <ProFormDigit
-        name="rate_limit_per_min"
-        label={t.model.rateLimitPerMin}
-        tooltip={t.model.rateLimitPerMinTooltip}
-        min={0}
-        fieldProps={{ precision: 0 }}
-      />
-      <ProFormDigit
-        name="max_tokens_per_day"
-        label={t.model.maxTokensPerDay}
-        min={0}
-        fieldProps={{ precision: 0 }}
-      />
-      <ProFormSwitch name="enabled" label={t.model.enabled} />
+      <AdvancedSection title="高级选项">
+        <ProFormDigit
+          name="default_max_tokens"
+          label={t.model.defaultMaxTokens}
+          min={1}
+          fieldProps={{ precision: 0 }}
+        />
+        <ProFormDigit
+          name="default_temperature"
+          label={t.model.defaultTemperature}
+          min={0}
+          max={2}
+          step={0.1}
+        />
+        <ProFormDigit
+          name="default_top_p"
+          label={t.model.defaultTopP}
+          min={0}
+          max={1}
+          step={0.1}
+        />
+        <ProFormDigit
+          name="rate_limit_per_min"
+          label={t.model.rateLimitPerMin}
+          tooltip={t.model.rateLimitPerMinTooltip}
+          min={0}
+          fieldProps={{ precision: 0 }}
+        />
+        <ProFormDigit
+          name="max_tokens_per_day"
+          label={t.model.maxTokensPerDay}
+          min={0}
+          fieldProps={{ precision: 0 }}
+        />
+        <ProFormSwitch name="enabled" label={t.model.enabled} />
+      </AdvancedSection>
     </DrawerForm>
   );
 }

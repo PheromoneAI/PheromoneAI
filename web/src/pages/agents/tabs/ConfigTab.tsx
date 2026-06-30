@@ -11,6 +11,8 @@ import { App, Card, Space, Button } from 'antd';
 import { useState } from 'react';
 import SoulEditor from '@/components/agent/SoulEditor';
 import CapabilitiesSelector from '@/components/agent/CapabilitiesSelector';
+import AdvancedSection from '@/components/AdvancedSection';
+import AvatarUploader from '@/components/AvatarUploader';
 import { useUpdateAgent, usePublishAgent } from '@/services/api/agent';
 import { useTeamModels } from '@/services/api/teamModel';
 import OneTimeSecretModal from '@/components/agent/OneTimeSecretModal';
@@ -171,7 +173,9 @@ export default function ConfigTab({ name, agent, canWrite }: ConfigTabProps) {
       <Card title="基本信息" size="small" style={{ marginBottom: 16 }}>
         <ProFormText name="name" label="名称" readonly />
         <ProFormText name="description" label="描述" placeholder="一句话介绍" />
-        <ProFormText name="avatar" label="头像 URL" placeholder="https://..." />
+        <ProForm.Item name="avatar" label="头像">
+          <AvatarUploader shape="square" />
+        </ProForm.Item>
       </Card>
 
       <Card title="SOUL.md" size="small" style={{ marginBottom: 16 }}>
@@ -190,46 +194,48 @@ export default function ConfigTab({ name, agent, canWrite }: ConfigTabProps) {
         />
       </Card>
 
-      <Card title="推理参数" size="small" style={{ marginBottom: 16 }}>
-        <ProFormSwitch name="thinking_enabled" label="启用 Thinking" />
-        <ProFormRadio.Group
-          name="reasoning_effort"
-          label="推理强度"
-          options={[
-            { label: 'low', value: 'low' },
-            { label: 'medium', value: 'medium' },
-            { label: 'high', value: 'high' },
-          ]}
-        />
-      </Card>
+      <AdvancedSection title="高级选项">
+        <Card title="推理参数" size="small" style={{ marginBottom: 16 }}>
+          <ProFormSwitch name="thinking_enabled" label="启用 Thinking" />
+          <ProFormRadio.Group
+            name="reasoning_effort"
+            label="推理强度"
+            options={[
+              { label: 'low', value: 'low' },
+              { label: 'medium', value: 'medium' },
+              { label: 'high', value: 'high' },
+            ]}
+          />
+        </Card>
 
-      <Card title="能力" size="small" style={{ marginBottom: 16 }}>
-        <ProForm.Item name="capabilities" label="Skills / MCP / Tool Groups">
-          <CapabilitiesSelector />
-        </ProForm.Item>
-      </Card>
+        <Card title="能力" size="small" style={{ marginBottom: 16 }}>
+          <ProForm.Item name="capabilities" label="Skills / MCP / Tool Groups">
+            <CapabilitiesSelector />
+          </ProForm.Item>
+        </Card>
 
-      <Card title="子代理" size="small" style={{ marginBottom: 16 }}>
-        <ProFormSwitch name="subagent_enabled" label="启用子代理" />
-        <ProFormDependency name={['subagent_enabled']}>
-          {({ subagent_enabled }) =>
-            subagent_enabled ? (
-              <ProFormDigit
-                name="max_concurrent_subagents"
-                label="最大并发子代理"
-                min={1}
-                max={10}
-              />
-            ) : null
-          }
-        </ProFormDependency>
-      </Card>
+        <Card title="子代理" size="small" style={{ marginBottom: 16 }}>
+          <ProFormSwitch name="subagent_enabled" label="启用子代理" />
+          <ProFormDependency name={['subagent_enabled']}>
+            {({ subagent_enabled }) =>
+              subagent_enabled ? (
+                <ProFormDigit
+                  name="max_concurrent_subagents"
+                  label="最大并发子代理"
+                  min={1}
+                  max={10}
+                />
+              ) : null
+            }
+          </ProFormDependency>
+        </Card>
 
-      <Card title="extra_config" size="small">
-        <ProForm.Item name="extra_config" label="自定义配置（JSON）">
-          <ExtraConfigField />
-        </ProForm.Item>
-      </Card>
+        <Card title="extra_config" size="small">
+          <ProForm.Item name="extra_config" label="自定义配置（JSON）">
+            <ExtraConfigField />
+          </ProForm.Item>
+        </Card>
+      </AdvancedSection>
 
       <OneTimeSecretModal
         open={!!credModal}
