@@ -28,7 +28,7 @@
 | ① | 登录页 Apple 浅色重设计 + 密码登录 | 重写 Login/index.tsx | `POST /api/auth/login` + 密码哈希 + migration |
 | ② | 工作空间化菜单 + 路由重构 | 路由表 + 6 个 Team 子页 + menu.request | `GET /api/teams/:tid/usage` team 聚合 |
 | ③ | 表单精简（统一风格） | AgentNew/AddModelForm/CreateTeamModal + 编辑页 | — |
-| ④ | 图标上传 | `<AvatarUploader>` 组件 + 替换点 | `POST /api/uploads` + `GET /api/uploads/{key}` + `PATCH /api/auth/me` |
+| ④ | 图标上传 + 用户设置页 | `<AvatarUploader>` 组件 + 替换点 + `/settings` 页 | `POST /api/uploads` + `GET /api/uploads/{key}` + `PATCH /api/auth/me` |
 
 ## 3. 详细设计
 
@@ -45,13 +45,25 @@
 - **滚动条修复**：卡片固定宽度 + `global.less` 加 `html,body{overflow-x:hidden}` 全局兜底。
 - **Alert 弃用警告全仓清理**：8 处 `Alert message=` 改 `title=`（ChatWindow/OneTimeSecretModal/TestTab/eval 三处/EvalReport 三处）。
 
+**身份模型（模型 A：一个 user 多种登录方式）**：
+
+GitHub 用户和用户名密码用户**是同一个 user**，只是登录方式不同。`users` 表加两个可空列：
+- `username VARCHAR(64) UNIQUE NULL`——NULL = 纯 GitHub 用户未设用户名；非 NULL = 可用密码登录。唯一约束保证用户名不重复。
+- `password_hash VARCHAR(128) NULL`——NULL = 未设密码；bcrypt。
+
+登录路径：
+- GitHub OAuth：按 GitHub 身份查 user（`Binder.BindOrCreate`），不涉及 username/password。
+- 用户名密码：按 `username` 查 user，bcrypt 校验 `password_hash`。
+- 两条路径汇到同一个 user，同样的 team/权限。不存在"两个账号合并"问题。
+
 **后端**（密码登录）：
 
-- migration `0015_users_password_hash.up.sql`：给 `users` 表加 `password_hash VARCHAR(128)` 列（NULL = 未设密码 / OIDC-only）。down 删除该列。
-- `internal/auth/types.go` 的 `User` 结构加 `PasswordHash` 字段。
-- `POST /api/auth/login`（进 `Routes()` 公开组，handler.go:65-69）：请求体 `{ username, password }` → 查 user → bcrypt 校验 `password_hash` → 签 JWT（复用现有 signer，24h TTL）→ 返回 `{ token }`。错误：用户不存在/密码错误统一 401 `invalid_credentials`（不区分避免枚举）。
+- migration `0015_users_password_hash.up.sql`：给 `users` 表加 `username VARCHAR(64)` + `password_hash VARCHAR(128)`，加 `username` 部分唯一索引 `WHERE username IS NOT NULL`（与 teams 名称唯一索引风格一致）。down 删除两列+索引。
+- `internal/auth/types.go` 的 `User` 结构加 `Username`/`PasswordHash` 字段。
+- `POST /api/auth/login`（进 `Routes()` 公开组，handler.go:65-69）：请求体 `{ username, password }` → 按 username 查 user → bcrypt 校验 `password_hash` → 签 JWT（复用现有 signer，24h TTL）→ 返回 `{ token }`。错误：用户不存在/密码错误/未设密码 统一 401 `invalid_credentials`（不区分避免枚举）。
 - 密码哈希：bcrypt（cost 10，与 0006 eval_share_links 风格一致）。
-- **注册/改密流程**：本次只做登录。首次用户仍走 GitHub OAuth 登录建号；密码登录面向已存在用户（如何设置初始密码见 §3.5 待定）。
+- **设密入口**：GitHub 登录后，用户在设置页"设置用户名和密码"——填用户名（唯一校验，重名 409 `username_taken`）+ 密码，写入 `username` + `password_hash`。同一 user 即获得密码登录能力。走 `PATCH /api/auth/me`（见 §3.4，扩展支持改 `username`/`password`/`display_name`/`avatar`）。用户名设置后可改（同样唯一校验）。
+- 本次不做：用户名密码直接注册（建号仍走 GitHub OAuth）、忘记密码邮件重置。
 
 ### 3.2 工作空间化菜单 + 路由重构
 
@@ -115,28 +127,40 @@
 |---|---|---|
 | `POST /api/uploads` | 上传图片 | multipart `file`，校验 image/* + ≤2MB，写 MinIO，返回 `{ url: "/api/uploads/{key}" }`。key = RandomBase62 + 原扩展名。JWT 保护。 |
 | `GET /api/uploads/{key}` | 代理读 | 从 MinIO 读 bytes 返回，`Content-Type` + `Cache-Control: immutable, max-age=31536000`。**公开访问不挂 JWT**（靠 key 不可猜测；登录页/分享页需展示头像）。 |
-| `PATCH /api/auth/me` | 更新当前用户 avatar | `{ avatar }` 写 `users.avatar_url`。进 `MeRoute()` JWT 组（handler.go:73-75）。RESTful，未来可扩展改 displayName 等。 |
+| `PATCH /api/auth/me` | 更新当前用户资料 | 接收 `{ username?, password?, display_name?, avatar? }`（全可选，部分 patch）。设密码时 bcrypt 写 `password_hash`；设/改 username 时唯一校验，重名 409 `username_taken`。进 `MeRoute()` JWT 组（handler.go:73-75）。 |
 
 - **存储**：复用 `internal/storage.ObjectStore`（MinIO），**新建独立 bucket `agentmesh-uploads`**（与 `agentmesh-skills` 隔离，避免 skill 内容暴露风险）。配置加 `uploads_bucket`，复用 `NewMinIOStore` 的 `AutoCreate` 逻辑。
 - **avatar 字段校验放宽**：`ValidateAvatar`（`team/types.go:79-93`、`agent/types.go:222-232`）允许 http(s) URL **或** `/api/uploads/` 开头相对路径。`AvatarMaxLen=512` 够用。
 
 **前端新增**：
 - `<AvatarUploader>` 组件（`web/src/components/AvatarUploader/`）：props `value`/`onChange`/`shape`（circle/square）/`size`。交互：当前头像 + 右下角"+"覆盖层 → 文件选择 → 上传 loading → `onChange(url)`。调 `POST /api/uploads`。
-- 替换点：Team `CreateTeamModal` + `TeamSettings`、Agent `AgentNew` + `ConfigTab`、用户头像（顶栏 `app.tsx` 头像 dropdown 加"更换头像" → Modal 含 `<AvatarUploader>` → `PATCH /api/auth/me` → 刷新 `initialState.currentUser.avatar_url`）。
+- 替换点：Team `CreateTeamModal` + `TeamSettings`、Agent `AgentNew` + `ConfigTab`、用户头像（用户设置页 `/settings`，见 §3.5）。
 - 用户头像优先级：自定义上传 > GitHub OAuth 头像。
 
 **附带修复**：Team `updateTeam`（`internal/team/handler/handler.go:243-279`）补 `isUniqueViolation → ErrTeamNameTaken(409)` 转换（create 有、update 缺），让改名重名返回友好 409。
 
-### 3.5 待定项（写实现计划前需澄清）
+### 3.5 用户设置页
 
-- **密码登录的"设置初始密码"入口**：用户首次如何设置密码？选项：(a) GitHub 登录后在用户设置页"设置密码"；(b) 管理员后台重置；(c) 忘记密码邮件重置。本次 §3.1 只做了登录校验，没做设密入口。需用户拍板本次是否做设密入口、做哪种。
+顶栏头像 dropdown 的"设置"项进入用户设置页（`/settings`，新建，hideInMenu），集中管理当前用户资料（合并"换头像"和"设密码"）：
+
+- **更换头像**：`<AvatarUploader>` → `PATCH /api/auth/me` 的 `avatar` 字段 → 刷新 `initialState.currentUser.avatar_url`。用户头像优先级：自定义上传 > GitHub OAuth。
+- **设置/修改用户名和密码**：填用户名（唯一校验，重名 409 `username_taken`）+ 密码 → `PATCH /api/auth/me` 的 `username`+`password` 字段。设完即可用密码登录。已设用户名时回显当前用户名。
+- **修改显示名**：`PATCH /api/auth/me` 的 `display_name`。
+
+本次不做：用户名密码直接注册（建号仍走 GitHub OAuth）、忘记密码邮件重置。
 
 ## 4. 架构与数据流
 
 ```
 登录页
-  ├─ 密码登录 → POST /api/auth/login → bcrypt 校验 → 签 JWT → AuthCallback 写 initialState
+  ├─ 密码登录 → POST /api/auth/login → 按 username 查 user → bcrypt 校验 → 签 JWT → AuthCallback
   └─ GitHub OAuth → /api/auth/github/start → callback → 签 JWT → AuthCallback
+  （同一 user 两种登录方式：username/password_hash 可空，GitHub 用户设密后即可密码登录）
+
+用户设置页 /settings
+  ├─ 换头像 → <AvatarUploader> → POST /api/uploads → PATCH /api/auth/me(avatar)
+  ├─ 设用户名+密码 → PATCH /api/auth/me(username+password) → bcrypt 写 password_hash
+  └─ 改显示名 → PATCH /api/auth/me(display_name)
 
 主框架（ProLayout）
   ├─ menu.request → GET /api/teams → 工作空间切换器 + 当前 tid 子导航
@@ -144,8 +168,7 @@
 
 头像上传
   └─ <AvatarUploader> → POST /api/uploads → MinIO(agentmesh-uploads) → 返回 /api/uploads/{key}
-     ├─ Team/Agent avatar 字段存该路径
-     └─ 用户 avatar → PATCH /api/auth/me → users.avatar_url
+     └─ Team/Agent/用户 avatar 字段存该路径
 
 用量页
   └─ GET /api/teams/:tid/usage → 后端聚合 team 下 agents 的 runs+quota → 前端图表
@@ -153,7 +176,8 @@
 
 ## 5. 错误处理
 
-- 登录：401 `invalid_credentials`（不区分用户不存在/密码错）、429 限流（复用现有）。
+- 登录：401 `invalid_credentials`（不区分用户不存在/密码错/未设密码）、429 限流（复用现有）。
+- 设用户名重名：409 `username_taken`。
 - 上传：415 非 image、413 超 2MB、400 无 file 字段。
 - 改名重名：409 `team_name_taken`（补 updateTeam 转换）。
 - 用量聚合：team 无 agents 返回空结构非 404。
@@ -167,13 +191,14 @@
 
 设计文档批准后拆为多 SSD，前后端可并行：
 
-1. **后端·密码登录**：migration 0015 + `POST /api/auth/login` + bcrypt + User 结构扩展。
+1. **后端·密码登录**：migration 0015（`username` UNIQUE NULL + `password_hash`）+ `POST /api/auth/login` + bcrypt + User 结构扩展。
 2. **后端·上传接口**：`POST /api/uploads` + `GET /api/uploads/{key}` + 独立 bucket + avatar 校验放宽。
 3. **后端·用量聚合**：`GET /api/teams/:tid/usage` + store team 聚合方法。
-4. **后端·misc**：`PATCH /api/auth/me` + updateTeam 409 修复。
+4. **后端·用户资料 + misc**：`PATCH /api/auth/me`（username/password/display_name/avatar，含设密、username 唯一 409）+ updateTeam 409 修复。
 5. **前端·登录页**：Login 重写 + 密码表单接线 + Alert 全仓清理 + 滚动条修复。
 6. **前端·工作空间菜单 + 路由**：routes.ts 重构 + 6 个 Team 子页 + menu.request + TeamDetail 废弃。
 7. **前端·表单精简**：`<AdvancedSection>` + AgentNew/AddModelForm/CreateTeamModal/编辑页折叠。
-8. **前端·AvatarUploader**：组件 + Team/Agent/用户头像替换点。
+8. **前端·AvatarUploader**：组件 + Team/Agent 头像替换点。
+9. **前端·用户设置页**：`/settings` 页（换头像 + 设用户名密码 + 改显示名）。
 
-依赖：前端 5 依赖后端 1；前端 6 依赖后端 3（用量页）；前端 8 依赖后端 2；前端 7 独立；后端 1/2/3/4 互相独立可并行。
+依赖：前端 5 依赖后端 1；前端 6 依赖后端 3（用量页）；前端 8 依赖后端 2；前端 9 依赖后端 2+4；前端 7 独立；后端 1/2/3/4 互相独立可并行。
