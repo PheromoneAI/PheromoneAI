@@ -3,7 +3,7 @@ import {
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App } from 'antd';
+import { App, Form } from 'antd';
 import { useCreateTeam } from '@/services/api/team';
 import { t } from '@/locales/zh-CN';
 import { NAME_MAX_LEN } from './constants';
@@ -15,11 +15,20 @@ interface CreateTeamModalProps {
   onSuccess?: (team: API.Team) => void;
 }
 
+/** 从 mutateAsync 抛出的错误里取后端 error code。
+ *  umi request 的 errorThrower 挂 err.data；axios 原始错误挂 err.response.data。
+ *  两种结构都兼容。 */
+function errorCode(err: unknown): string | undefined {
+  const e = err as { data?: API.ErrorResponse; response?: { data?: API.ErrorResponse } };
+  return e?.data?.error ?? e?.response?.data?.error;
+}
+
 /**
  * 创建 Team 弹窗（ModalForm）。
  *
  * 字段：name（必填，max 128）/ description（可选）/ avatar URL（可选）。
  * 提交调 useCreateTeam；成功后 message.success + 关闭 + onSuccess 回调。
+ * 重名（409 team_name_taken）回填 name 字段错误，不弹 toast。
  */
 export default function CreateTeamModal({
   open,
@@ -28,9 +37,11 @@ export default function CreateTeamModal({
 }: CreateTeamModalProps) {
   const createTeam = useCreateTeam();
   const { message } = App.useApp();
+  const [form] = Form.useForm<API.CreateTeamRequest>();
 
   return (
     <ModalForm<API.CreateTeamRequest>
+      form={form}
       title={t.team.create}
       open={open}
       onOpenChange={onOpenChange}
@@ -42,8 +53,13 @@ export default function CreateTeamModal({
           onOpenChange(false);
           onSuccess?.(team);
           return true;
-        } catch {
-          // errorHandler 已弹 message
+        } catch (err) {
+          if (errorCode(err) === 'team_name_taken') {
+            form.setFields([
+              { name: 'name', errors: ['该名称已被占用，请换一个'] },
+            ]);
+          }
+          // 其他错误由 React Query 全局 mutation onError 提示
           return false;
         }
       }}

@@ -37,7 +37,9 @@ export default function TeamSettings({ tid }: { tid: string }) {
         history.replace('/teams');
       },
       onError: (err) => {
-        if (err.message?.includes('team_has_agents')) {
+        const e = err as { data?: API.ErrorResponse; response?: { data?: API.ErrorResponse } };
+        const code = e?.data?.error ?? e?.response?.data?.error;
+        if (code === 'team_has_agents') {
           message.error('Team 下仍有 Agent，请先迁移或删除');
         }
       },

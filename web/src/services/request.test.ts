@@ -94,6 +94,15 @@ describe('request 拦截器', () => {
       expect(message.error).toHaveBeenCalledWith('无权访问该 Agent');
     });
 
+    it('409 业务冲突不弹 message（交给调用方字段级处理）', () => {
+      const err = makeAxiosError({
+        status: 409,
+        data: { error: 'team_name_taken', message: 'a team with this name already exists' },
+      });
+      (errorConfig.errorHandler as (e: unknown) => void)(err);
+      expect(message.error).not.toHaveBeenCalled();
+    });
+
     it('5xx 无 body 时弹默认错误信息', () => {
       const err = makeAxiosError({ status: 500, message: 'Internal Server Error' });
       (errorConfig.errorHandler as (e: unknown) => void)(err);

@@ -33,6 +33,13 @@ export const errorConfig = {
       return;
     }
 
+    // 409 业务冲突（team_name_taken / agent_name_taken / team_has_agents 等）
+    // 不在这里弹 toast：交给调用方做字段级提示或自定义文案，避免与 React Query
+    // 全局 mutation onError 重复弹窗（见 app.tsx queryClient）。
+    if (status === 409) {
+      return;
+    }
+
     const msg = body?.message || error.message || '请求失败';
     message.error(msg);
   },
