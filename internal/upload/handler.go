@@ -79,8 +79,8 @@ func NewHandler(store storage.ObjectStore, uploadsBucket string, cfg HandlerConf
 func defaultKeyGen() (string, error) { return crypto.RandomBase62(keyEntropyBytes) }
 
 // Register mounts POST /api/uploads on the JWT-protected group and
-// GET /api/uploads/:key on the public group, mirroring the admin wiring
-// (admin.MountUploads contract). The download route MUST sit on the public
+// GET /api/uploads/:key on the public group, mirroring the cmd/admin wiring
+// pattern (Handler.Register). The download route MUST sit on the public
 // group so unauthenticated pages (login/share) can render avatars.
 func (h *Handler) Register(protected, public *gin.RouterGroup) {
 	protected.POST("/api/uploads", h.Upload)
@@ -172,7 +172,7 @@ func (h *Handler) Upload(c *gin.Context) {
 		return
 	}
 
-	h.logger.InfoContext(c, "avatar_uploaded", "key", key, "size", len(data), "content_type", contentType)
+	h.logger.InfoContext(c, "avatar_uploaded", "filename", fileHeader.Filename, "key", key, "size", len(data), "content_type", contentType)
 	c.JSON(http.StatusOK, gin.H{"url": "/api/uploads/" + key})
 }
 
@@ -187,7 +187,7 @@ func (h *Handler) Download(c *gin.Context) {
 		return
 	}
 
-	data, err := h.store.Get(c.Request.Context(), storageURL(h.uploadsBucket, key))
+	data, err := h.store.Get(c.Request.Context(), storage.StorageURL(h.uploadsBucket, key))
 	if err != nil {
 		if isObjectNotFound(err) {
 			httperr.Respond(c, httperr.ErrNotFound)
@@ -210,14 +210,6 @@ func (h *Handler) Download(c *gin.Context) {
 	c.Data(http.StatusOK, contentType, data)
 }
 
-// storageURL mirrors storage.storageURL ("s3://{bucket}/{key}"). It is
-// reproduced here (rather than exported from storage) because Get's contract is
-// the canonical handle and the format is documented on ObjectStore.Get; a local
-// helper keeps the upload package decoupled from storage internals.
-func storageURL(bucket, key string) string {
-	return "s3://" + bucket + "/" + key
-}
-
 // isMaxBytesError reports whether err came from http.MaxBytesReader. The type
 // moved across Go versions; errors.As covers both.
 func isMaxBytesError(err error) bool {
@@ -226,14 +218,14 @@ func isMaxBytesError(err error) bool {
 }
 
 // isObjectNotFound reports whether err is an S3 "no such key" response. minio-go
-// surfaces GetObject misses as *minio.ErrorResponse with Code=NoSuchKey (or a
-// 404 StatusCode). Both shapes map to a 404 for the caller.
+// surfaces GetObject misses as a minio.ErrorResponse value with Code=NoSuchKey
+// (or a 404 StatusCode). Both shapes map to a 404 for the caller.
 func isObjectNotFound(err error) bool {
 	var er minio.ErrorResponse
 	if errors.As(err, &er) {
 		return er.Code == "NoSuchKey" || er.StatusCode == http.StatusNotFound
 	}
-	// Some paths wrap the response in the pointer type; check that too.
+	// 防御性：minio-go 当前返回值类型 ErrorResponse，指针分支兜底未来若改返回指针。
 	var per *minio.ErrorResponse
 	if errors.As(err, &per) {
 		return per.Code == "NoSuchKey" || per.StatusCode == http.StatusNotFound

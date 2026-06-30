@@ -10,6 +10,15 @@ package storage
 
 import "context"
 
+// StorageURL formats the canonical handle "s3://{bucket}/{key}" for a stored
+// object. Callers that need to reconstruct a storage URL from a known bucket
+// and key (e.g. the upload handler's public read endpoint) should use this
+// instead of concatenating the scheme manually, so the format stays in sync
+// with Put's return value.
+func StorageURL(bucket, key string) string {
+	return storageURL(bucket, key)
+}
+
 // ObjectStore is the S3/MinIO abstraction. Put stores a blob and returns the
 // canonical storage URL; Get/Delete accept that same URL. Implementations MUST
 // be safe for concurrent use.
