@@ -12,6 +12,7 @@ import { api } from './client';
  */
 
 const teamAgentsKey = (tid: string) => ['team', tid, 'agents'] as const;
+const agentByKey = (name: string) => ['agent', 'name', name] as const;
 
 /** GET /api/teams/:tid/agents — Team 下的 Agent 列表 */
 export function useTeamAgents(tid: string | undefined) {
@@ -27,4 +28,19 @@ export function useTeamAgents(tid: string | undefined) {
   });
 }
 
-export { teamAgentsKey };
+/**
+ * GET /api/agents/:name — Agent 详情（按 name）。
+ *
+ * add-web-eval-panel：ScenarioEditor 左侧配置快照需要当前 Agent 的 model /
+ * skills / soul。完整 Agent CRUD hooks 由 add-web-agent-detail-tabs 接入，
+ * 这里只加评估面板所需的只读详情查询（9.2 合并时共存，queryKey 不同无冲突）。
+ */
+export function useAgentByName(name: string | undefined) {
+  return useQuery<API.Agent>({
+    queryKey: agentByKey(name ?? ''),
+    queryFn: () => api.get<API.Agent>(`/api/agents/${name}`),
+    enabled: !!name,
+  });
+}
+
+export { teamAgentsKey, agentByKey };

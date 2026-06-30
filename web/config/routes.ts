@@ -55,6 +55,52 @@ export default [
     component: './Onboarding',
     hideInMenu: true,
   },
+  // --- 评估面板（add-web-eval-panel）---
+  // 鉴权由后端 RequireAgentRole(read/write/admin) 兜底；前端不挂 access。
+  // 父路由 /agents/:name 详情框架由 add-web-agent-detail-tabs 接管，
+  // eval 子页独立挂载，9.2 合并后共存（不同 path 段无冲突）。
+  {
+    name: '评估场景',
+    path: '/agents/:name/eval/scenarios',
+    component: './agents/eval/ScenarioList',
+    hideInMenu: true,
+  },
+  {
+    name: '新建场景',
+    path: '/agents/:name/eval/scenarios/new',
+    component: './agents/eval/ScenarioEditor',
+    hideInMenu: true,
+  },
+  {
+    name: '编辑场景',
+    path: '/agents/:name/eval/scenarios/:sid',
+    component: './agents/eval/ScenarioEditor',
+    hideInMenu: true,
+  },
+  {
+    name: '评估运行',
+    path: '/agents/:name/eval/runs/:rid',
+    component: './agents/eval/RunDetail',
+    hideInMenu: true,
+  },
+  {
+    name: '评估对比',
+    path: '/agents/:name/eval/compare',
+    component: './agents/eval/Compare',
+    hideInMenu: true,
+  },
+  {
+    name: '评估模板',
+    path: '/agents/:name/eval/templates',
+    component: './agents/eval/Templates',
+    hideInMenu: true,
+  },
+  // 分享报告页：独立公开路由，无 ProLayout / 无 JWT（token 在 URL，密码二次验证）
+  {
+    path: '/share/eval/:token',
+    layout: false,
+    component: './share/EvalReport',
+  },
   {
     name: '平台管理',
     path: '/admin/teams',
