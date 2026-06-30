@@ -76,14 +76,23 @@ func ValidateName(name string) error {
 	return nil
 }
 
-// ValidateAvatar checks that an avatar is either empty (allowed) or an
-// http(s) URL within the column length (spec: avatar 缺省允许 / invalid_avatar_url).
+// ValidateAvatar checks that an avatar is either empty (allowed), an http(s)
+// URL, or a relative path beginning with /api/uploads/ (served by the avatar
+// upload endpoint), all within the column length (spec: avatar 缺省允许 /
+// invalid_avatar_url). Paths under /api/uploads/ must not contain ".." to
+// reject traversal-encoded dirty data early.
 func ValidateAvatar(avatar string) error {
 	if avatar == "" {
 		return nil
 	}
 	if len(avatar) > AvatarMaxLen {
 		return ErrInvalidAvatarURL
+	}
+	if strings.HasPrefix(avatar, "/api/uploads/") {
+		if strings.Contains(avatar, "..") {
+			return ErrInvalidAvatarURL
+		}
+		return nil
 	}
 	u, err := url.Parse(avatar)
 	if err != nil || u.Scheme == "" || u.Host == "" {

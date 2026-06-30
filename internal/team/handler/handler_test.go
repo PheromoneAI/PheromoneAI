@@ -349,6 +349,33 @@ func TestCreateTeam_InvalidAvatar(t *testing.T) {
 	}
 }
 
+// Scenario: avatar 接受上传相对路径 — /api/uploads/abc.png 校验通过且原样落库。
+func TestCreateTeam_UploadsAvatarAccepted(t *testing.T) {
+	store := newFakeTeamStore()
+	store.users["u_alice"] = true
+	h, _ := newTestHandler(t, store)
+	r := authRouter(h, "u_alice", false)
+
+	w := doJSON(t, r, http.MethodPost, "/api/teams", `{"name":"Uploads","avatar":"/api/uploads/abc.png"}`)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body=%s", w.Code, w.Body.String())
+	}
+	// Find the created team row and assert the relative path is stored verbatim.
+	var found team.TeamRow
+	for _, tr := range store.teams {
+		if tr.Name == "Uploads" {
+			found = tr
+			break
+		}
+	}
+	if found.TeamID == "" {
+		t.Fatalf("created team not found in store")
+	}
+	if found.Avatar != "/api/uploads/abc.png" {
+		t.Errorf("stored avatar = %q, want /api/uploads/abc.png", found.Avatar)
+	}
+}
+
 // Scenario: 同名 Team → 409 team_name_taken（ix_teams_name 冲突）.
 func TestCreateTeam_DuplicateName(t *testing.T) {
 	store := newFakeTeamStore()

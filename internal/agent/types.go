@@ -39,6 +39,11 @@ const (
 var (
 	validVisibilities = map[string]bool{VisibilityPrivate: true, VisibilityPublic: true}
 	validReasoning    = map[string]bool{ReasoningLow: true, ReasoningMedium: true, ReasoningHigh: true}
+
+	// ErrInvalidAvatarURL mirrors the team-package sentinel so the agent
+	// package stays decoupled yet produces the same code/message. Reusing a
+	// single var (instead of httperr.New per call) keeps the DRY style.
+	ErrInvalidAvatarURL = httperr.New(400, "invalid_avatar_url", "avatar must be empty, an http(s) URL, or start with /api/uploads/")
 )
 
 // CreateAgentRequest is the body for POST /api/teams/{tid}/agents. Only name is
@@ -217,19 +222,27 @@ func ValidateName(name string) error {
 	return nil
 }
 
-// ValidateAvatar checks that an avatar is empty (allowed) or an http(s) URL
-// within the column length.
+// ValidateAvatar checks that an avatar is empty (allowed), an http(s) URL, or a
+// relative path beginning with /api/uploads/ (served by the avatar upload
+// endpoint), all within the column length. Paths under /api/uploads/ must not
+// contain ".." to reject traversal-encoded dirty data early.
 func ValidateAvatar(avatar string) error {
 	if avatar == "" {
 		return nil
 	}
 	if len(avatar) > AvatarMaxLen {
-		return httperr.New(400, "invalid_avatar_url", "avatar must be an http(s) URL")
+		return ErrInvalidAvatarURL
+	}
+	if strings.HasPrefix(avatar, "/api/uploads/") {
+		if strings.Contains(avatar, "..") {
+			return ErrInvalidAvatarURL
+		}
+		return nil
 	}
 	// Reuse the same rule as team avatars via a local check to keep the agent
 	// package decoupled from internal/team.
 	if !isHTTPURL(avatar) {
-		return httperr.New(400, "invalid_avatar_url", "avatar must be an http(s) URL")
+		return ErrInvalidAvatarURL
 	}
 	return nil
 }
