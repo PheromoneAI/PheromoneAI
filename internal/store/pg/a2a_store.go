@@ -7,8 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/agentmesh/agentmesh/internal/a2a"
-	"github.com/agentmesh/agentmesh/internal/store/pg/gen"
+	"github.com/PheromoneAI/pheromoneai/internal/a2a"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg/gen"
 )
 
 // Compile-time checks: *AgentStore satisfies the a2a card/discover surfaces,

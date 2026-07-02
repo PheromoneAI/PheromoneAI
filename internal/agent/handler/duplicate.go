@@ -5,8 +5,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/agent"
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/internal/agent"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // duplicateAgent handles POST /api/agents/{name}/duplicate. Clones the agent +

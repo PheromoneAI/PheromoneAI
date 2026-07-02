@@ -10,7 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	lru "github.com/hashicorp/golang-lru/v2"
 
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // CacheTTL bounds how long a cached RBAC lookup is trusted. A role change

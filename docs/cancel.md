@@ -62,13 +62,13 @@ pending / running ──cancel──▶ interrupted ──Worker 处理──▶
 
 ```bash
 # 外部（Bearer）
-curl -X POST https://api.agentmesh.example.com/api/v1/agents/agent-xxx/runs/run-yyy/cancel \
+curl -X POST https://api.pheromoneai.example.com/api/v1/agents/agent-xxx/runs/run-yyy/cancel \
   -H "Authorization: Bearer agt-..." \
   -H "Content-Type: application/json" \
   -d '{"action":"interrupt"}'
 
 # 内部（Web，JWT 由浏览器自动携带）
-curl -X POST https://agentmesh.example.com/api/threads/t1/runs/run-yyy/cancel \
+curl -X POST https://pheromoneai.example.com/api/threads/t1/runs/run-yyy/cancel \
   -H "Authorization: Bearer <jwt>" \
   -d '{"action":"rollback"}'
 ```

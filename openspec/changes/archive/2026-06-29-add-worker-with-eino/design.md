@@ -68,7 +68,7 @@ type CheckPointStore interface {
 }
 ```
 
-agentmesh 的 PG 实现完全遵循此签名。`id` 字段由 eino 决定（通常是 thread_id），agentmesh 不解析。
+pheromoneai 的 PG 实现完全遵循此签名。`id` 字段由 eino 决定（通常是 thread_id），pheromoneai 不解析。
 
 `checkpoints` 表已在 `add-schema-runs-and-runtime` 提供（schema 含 `id varchar primary key, data jsonb, updated_at`）。
 

@@ -13,7 +13,7 @@ import (
 func newTestHandler(buf *bytes.Buffer, level slog.Level) slog.Handler {
 	base := slog.NewJSONHandler(buf, &slog.HandlerOptions{Level: level})
 	return &fixedFieldsHandler{
-		service: "agentmesh-test",
+		service: "pheromoneai-test",
 		version: "v0.1.0",
 		inner: &traceHandler{
 			inner: &redactHandler{inner: base},
@@ -132,8 +132,8 @@ func TestFixedFields(t *testing.T) {
 	slog.New(h).Info("run started", "run_id", "abc")
 
 	m := logLine(t, &buf)
-	if m["service"] != "agentmesh-test" {
-		t.Errorf("service = %v, want agentmesh-test", m["service"])
+	if m["service"] != "pheromoneai-test" {
+		t.Errorf("service = %v, want pheromoneai-test", m["service"])
 	}
 	if m["version"] != "v0.1.0" {
 		t.Errorf("version = %v, want v0.1.0", m["version"])
@@ -193,7 +193,7 @@ func TestContextLogger_RoundTrip(t *testing.T) {
 // Scenario: 不支持的 format → Init 返回错误。
 func TestInit_UnsupportedFormat(t *testing.T) {
 	err := Init(Options{
-		Service: "agentmesh-test",
+		Service: "pheromoneai-test",
 		Version: "v0.1.0",
 		Level:   "info",
 		Format:  "xml",
@@ -210,7 +210,7 @@ func TestInit_UnsupportedFormat(t *testing.T) {
 // Scenario: 不支持的 level → Init 返回错误。
 func TestInit_UnsupportedLevel(t *testing.T) {
 	err := Init(Options{
-		Service: "agentmesh-test",
+		Service: "pheromoneai-test",
 		Version: "v0.1.0",
 		Level:   "verbose",
 		Format:  "json",
@@ -224,7 +224,7 @@ func TestInit_UnsupportedLevel(t *testing.T) {
 // Scenario: 不支持的 output → Init 返回错误。
 func TestInit_UnsupportedOutput(t *testing.T) {
 	err := Init(Options{
-		Service: "agentmesh-test",
+		Service: "pheromoneai-test",
 		Version: "v0.1.0",
 		Level:   "info",
 		Format:  "json",

@@ -1,4 +1,4 @@
-# agentmesh 设计文档
+# pheromoneai 设计文档
 
 > 版本：v0.1.0-draft  
 > 日期：2026-06-27  
@@ -6,7 +6,7 @@
 
 ## 项目定位
 
-agentmesh 是一个 **Agent 孵化平台**——采用类 GitHub 的 Team → Agent 两层模型，支持 Agent 的创建、配置、测试、发布、监控，以及 Agent 之间的互相发现与调用（A2A）。
+pheromoneai 是一个 **Agent 孵化平台**——采用类 GitHub 的 Team → Agent 两层模型，支持 Agent 的创建、配置、测试、发布、监控，以及 Agent 之间的互相发现与调用（A2A）。
 
 **技术栈**：Go (后端/Gateway/Worker) + React/TypeScript (前端) + PostgreSQL + Redis  
 **Agent 框架**：eino (CloudWeGo)  
@@ -44,7 +44,7 @@ docs/
 │   └── 17-rate-limit-quota.md        ← API 限流与配额
 │
 └── superpowers/                 ← 需求规格书快照
-    └── specs/2026-06-27-agentmesh-requirements.md
+    └── specs/2026-06-27-pheromoneai-requirements.md
 ```
 
 ## 阅读顺序建议
@@ -103,7 +103,7 @@ docs/
 | **Agent** | 平台上的独立 Agent 实体，属于某个 Team。类似 GitHub Repository |
 | **Gateway** | Go 服务，接收 HTTP/渠道请求，写入 runs 表后返回，不经手 Agent 执行 |
 | **Worker** | Go 服务 (eino)，通过 Advisory Lock 抢 runs 表任务，执行 Agent 逻辑 |
-| **eino** | `github.com/cloudwego/eino`，以 Go 库方式引入 agentmesh，提供 Agent 构建（`adk.ChatModelAgent`）、Graph 编排（`compose`）、工具/模型接口等能力 |
+| **eino** | `github.com/cloudwego/eino`，以 Go 库方式引入 pheromoneai，提供 Agent 构建（`adk.ChatModelAgent`）、Graph 编排（`compose`）、工具/模型接口等能力 |
 | **Advisory Lock** | PostgreSQL 事务级互斥锁，实现 thread 级任务互斥 |
 | **StreamBridge** | 跨进程事件管道：Worker → Redis Stream → Gateway → SSE → 前端 |
 | **A2A** | Agent-to-Agent，Agent 之间互相发现和调用的协议 |
@@ -114,7 +114,7 @@ docs/
 
 ## eino 集成方式
 
-agentmesh 将 `github.com/cloudwego/eino` 作为 Go 库引入（`go get`，非 fork、非重写）。
+pheromoneai 将 `github.com/cloudwego/eino` 作为 Go 库引入（`go get`，非 fork、非重写）。
 
 主要使用的包：
 
@@ -128,11 +128,11 @@ agentmesh 将 `github.com/cloudwego/eino` 作为 Go 库引入（`go get`，非 f
 | `github.com/cloudwego/eino/schema` | 消息类型（`schema.Message`、`schema.StreamReader`） |
 | `github.com/cloudwego/eino/callbacks` | 观测/中间件接口（`callbacks.Handler`） |
 
-**注意**：eino 不内置 PostgreSQL CheckpointStore。agentmesh 需要自行实现 `adk.CheckPointStore` 接口（两个方法：`Get(ctx, id) ([]byte, bool, error)` / `Set(ctx, id, data)`），底层存储为 PostgreSQL。
+**注意**：eino 不内置 PostgreSQL CheckpointStore。pheromoneai 需要自行实现 `adk.CheckPointStore` 接口（两个方法：`Get(ctx, id) ([]byte, bool, error)` / `Set(ctx, id, data)`），底层存储为 PostgreSQL。
 
 ## 变更记录
 
 | 日期 | 版本 | 变更内容 |
 |------|------|----------|
-| 2026-06-27 | v0.1.0-draft | agentmesh 项目初始化；文档从 agentmesh V2 迁移；需求/设计分离；Go 技术栈切换 |
+| 2026-06-27 | v0.1.0-draft | pheromoneai 项目初始化；文档从 pheromoneai V2 迁移；需求/设计分离；Go 技术栈切换 |
 | 2026-06-28 | v0.1.0-draft | 移除 README 中已完成文档的「待写」标记；新增 TODO.md 跟踪 SDD 启动前缺口；新增 MVP v0.1 范围矩阵 |

@@ -1,10 +1,10 @@
 # MCP Server 异步回调约定
 
-本文档面向 **MCP server 实现者**：当 agentmesh 把一个 MCP 工具配置为 `callback_enabled=true` 时，MCP server 应如何接收 callback URL、何时回调。
+本文档面向 **MCP server 实现者**：当 pheromoneai 把一个 MCP 工具配置为 `callback_enabled=true` 时，MCP server 应如何接收 callback URL、何时回调。
 
 ## 触发条件
 
-agentmesh 在 admin 端注册 MCP server 时（`POST /api/mcp-servers`，平台 Admin）配置：
+pheromoneai 在 admin 端注册 MCP server 时（`POST /api/mcp-servers`，平台 Admin）配置：
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
@@ -36,13 +36,13 @@ Content-Type: application/json
 
 ## 回调时机
 
-- **任务成功**：POST 最终结果。agentmesh 注入 inject run，Agent 看到结果继续推理。
-- **任务失败**：仍 POST（body 带 error 信息）。agentmesh 同样注入 inject run，Agent 可决定重试或告知用户。
+- **任务成功**：POST 最终结果。pheromoneai 注入 inject run，Agent 看到结果继续推理。
+- **任务失败**：仍 POST（body 带 error 信息）。pheromoneai 同样注入 inject run，Agent 可决定重试或告知用户。
 - **不要在任务进行中频繁回调**：每次回调都注入一个 inject run 触发一次推理。如需进度通知，合并到最终结果一次回调。
 
 ## 重复回调与去重
 
-agentmesh 按 `(thread_id, tool_call_id)` 去重：
+pheromoneai 按 `(thread_id, tool_call_id)` 去重：
 
 - 同一 tool_call 的回调在 inject run 仍 `pending`/`running` 时再次到达 → `409 callback_already_inflight`（**不要重试**，等当前 inject run 处理完）。
 - 同一 tool_call 已有 `success` run 后再回调 → `200 {"status":"already_processed"}`（幂等，不重复处理）。

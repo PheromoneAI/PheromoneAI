@@ -1,4 +1,4 @@
-# agentmesh production overlay (AGENTMESH_ENV=production).
+# pheromoneai production overlay (PHEROMONEAI_ENV=production).
 #
 # Merged on top of default.yaml. Tighter logging, larger connection pools.
 # Secrets are still env-only (inject via K8s Secret).
@@ -13,23 +13,23 @@ http:
     # 生产 SHALL NOT 含 "*"（Validate 强制，避免凭证泄露）
     trusted_proxies: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
     cors:
-      allowed_origins: ["https://agentmesh.example.com"]
+      allowed_origins: ["https://pheromoneai.example.com"]
   gateway:
     addr: ":8081"
     write_timeout: 30s
     trusted_proxies: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
     cors:
-      allowed_origins: ["https://api.agentmesh.example.com"]
+      allowed_origins: ["https://api.pheromoneai.example.com"]
 
 database:
-  host: ""              # set via AGENTMESH_DATABASE_HOST
+  host: ""              # set via PHEROMONEAI_DATABASE_HOST
   port: 5432
   max_conns: 50
   min_conns: 10
   max_conn_lifetime: 30m
 
 redis:
-  url: ""               # set via AGENTMESH_REDIS_URL
+  url: ""               # set via PHEROMONEAI_REDIS_URL
 
 worker:
   concurrency: 16
@@ -37,13 +37,13 @@ worker:
 
 object_store:
   # 生产：bucket 必须预创建（auto_create=false），MinIO/S3 走 TLS。
-  endpoint: ""          # set via AGENTMESH_OBJECT_STORE_ENDPOINT
-  bucket: agentmesh-skills
-  uploads_bucket: agentmesh-uploads  # 与 skills 隔离；生产 auto_create=false 需预创建
+  endpoint: ""          # set via PHEROMONEAI_OBJECT_STORE_ENDPOINT
+  bucket: pheromoneai-skills
+  uploads_bucket: pheromoneai-uploads  # 与 skills 隔离；生产 auto_create=false 需预创建
   region: us-east-1
   use_ssl: true
   auto_create: false
-  # access_key / secret_key: env-only (AGENTMESH_OBJECT_STORE_ACCESS_KEY / _SECRET_KEY)
+  # access_key / secret_key: env-only (PHEROMONEAI_OBJECT_STORE_ACCESS_KEY / _SECRET_KEY)
 
 logging:
   level: info

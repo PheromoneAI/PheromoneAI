@@ -1,6 +1,6 @@
-# agentmesh Web
+# PheromoneAI Web
 
-agentmesh 管理后台前端。基于 **Ant Design Pro V6 + Umi 4 + React 19 + TypeScript**。
+PheromoneAI 管理后台前端。基于 **Ant Design Pro V6 + Umi 4 + React 19 + TypeScript**。
 
 ## 技术栈
 

@@ -7,7 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // usageAgentResponse is one agent's slice of the team usage response. Field

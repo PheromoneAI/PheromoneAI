@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/agentmesh/agentmesh/internal/memory"
+	"github.com/PheromoneAI/pheromoneai/internal/memory"
 )
 
 // Scenario: 同一 (uid, agent_id) 多次入队 → Sorted Set 仅一条，score 更新为最新。

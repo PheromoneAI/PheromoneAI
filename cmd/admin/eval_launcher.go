@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/agentmesh/agentmesh/internal/agent/run"
-	"github.com/agentmesh/agentmesh/internal/store/pg"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/run"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg"
 )
 
 // evalRunLauncher implements evalhandler.RunLauncher by writing the trigger

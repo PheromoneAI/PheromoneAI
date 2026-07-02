@@ -10,11 +10,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/agentmesh/agentmesh/internal/a2a"
-	"github.com/agentmesh/agentmesh/internal/agent/run"
-	"github.com/agentmesh/agentmesh/internal/crypto"
-	"github.com/agentmesh/agentmesh/internal/rbac"
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/internal/a2a"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/run"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/rbac"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 
 	"github.com/prometheus/client_golang/prometheus"
 )

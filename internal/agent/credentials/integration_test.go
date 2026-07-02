@@ -18,17 +18,17 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/agentmesh/agentmesh/internal/agent"
-	"github.com/agentmesh/agentmesh/internal/agent/credentials"
-	credhandler "github.com/agentmesh/agentmesh/internal/agent/credentials/handler"
-	agenthandler "github.com/agentmesh/agentmesh/internal/agent/handler"
-	"github.com/agentmesh/agentmesh/internal/config"
-	"github.com/agentmesh/agentmesh/internal/crypto"
-	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
-	"github.com/agentmesh/agentmesh/internal/rbac"
-	"github.com/agentmesh/agentmesh/internal/store/pg"
-	redisstore "github.com/agentmesh/agentmesh/internal/store/redis"
-	"github.com/agentmesh/agentmesh/test/dbtest"
+	"github.com/PheromoneAI/pheromoneai/internal/agent"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/credentials"
+	credhandler "github.com/PheromoneAI/pheromoneai/internal/agent/credentials/handler"
+	agenthandler "github.com/PheromoneAI/pheromoneai/internal/agent/handler"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/httpserver/middleware"
+	"github.com/PheromoneAI/pheromoneai/internal/rbac"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg"
+	redisstore "github.com/PheromoneAI/pheromoneai/internal/store/redis"
+	"github.com/PheromoneAI/pheromoneai/test/dbtest"
 )
 
 func init() { gin.SetMode(gin.TestMode) }

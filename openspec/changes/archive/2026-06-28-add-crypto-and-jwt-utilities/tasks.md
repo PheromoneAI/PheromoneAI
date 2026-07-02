@@ -7,8 +7,8 @@
 type CryptoConfig struct {
     EncryptionKey    string `mapstructure:"encryption_key"`     // base64, 32 bytes
     JWTSecret        string `mapstructure:"jwt_secret"`         // >= 32 chars
-    JWTIssuer        string `mapstructure:"jwt_issuer"`         // "agentmesh"
-    JWTAudience      string `mapstructure:"jwt_audience"`       // "agentmesh-web"
+    JWTIssuer        string `mapstructure:"jwt_issuer"`         // "pheromoneai"
+    JWTAudience      string `mapstructure:"jwt_audience"`       // "pheromoneai-web"
     JWTAccessTTL     time.Duration `mapstructure:"jwt_access_ttl"`  // 24h
 }
 ```

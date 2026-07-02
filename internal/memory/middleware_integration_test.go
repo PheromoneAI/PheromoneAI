@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/agentmesh/agentmesh/internal/memory"
-	redisstore "github.com/agentmesh/agentmesh/internal/store/redis"
+	"github.com/PheromoneAI/pheromoneai/internal/memory"
+	redisstore "github.com/PheromoneAI/pheromoneai/internal/store/redis"
 )
 
 // recordingQueue captures Enqueue calls for assertion.

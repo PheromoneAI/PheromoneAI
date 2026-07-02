@@ -1,4 +1,4 @@
-// Package auth implements agentmesh's B-side authentication: GitHub OIDC
+// Package auth implements pheromoneai's B-side authentication: GitHub OIDC
 // login, user binding/creation, JWT minting, and the JWT verification middleware.
 // It is the sole OIDC consumer (admin binary only, per ARCHITECTURE §3).
 package auth

@@ -9,8 +9,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/agentmesh/agentmesh/internal/auth"
-	"github.com/agentmesh/agentmesh/internal/store/pg/gen"
+	"github.com/PheromoneAI/pheromoneai/internal/auth"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg/gen"
 )
 
 // ErrUserNotFound is returned when a user/identity lookup matches no row. It is

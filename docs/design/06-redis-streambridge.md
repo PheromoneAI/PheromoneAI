@@ -2,7 +2,7 @@
 
 ## 6.1 问题定义
 
-agentmesh 采用跨进程架构，Worker 和 Gateway 分离部署，Worker 和 SSE 消费者在同一个进程中：
+pheromoneai 采用跨进程架构，Worker 和 Gateway 分离部署，Worker 和 SSE 消费者在同一个进程中：
 
 ```
 ```

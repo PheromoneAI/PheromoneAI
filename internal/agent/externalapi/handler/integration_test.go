@@ -17,20 +17,20 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	redis "github.com/redis/go-redis/v9"
 
-	"github.com/agentmesh/agentmesh/internal/agent"
-	"github.com/agentmesh/agentmesh/internal/agent/callback"
-	"github.com/agentmesh/agentmesh/internal/agent/credentials"
-	exthandler "github.com/agentmesh/agentmesh/internal/agent/externalapi/handler"
-	agenthandler "github.com/agentmesh/agentmesh/internal/agent/handler"
-	"github.com/agentmesh/agentmesh/internal/agent/run"
-	"github.com/agentmesh/agentmesh/internal/config"
-	"github.com/agentmesh/agentmesh/internal/crypto"
-	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
-	"github.com/agentmesh/agentmesh/internal/rbac"
-	"github.com/agentmesh/agentmesh/internal/store/pg"
-	redisstore "github.com/agentmesh/agentmesh/internal/store/redis"
-	"github.com/agentmesh/agentmesh/internal/streambridge"
-	"github.com/agentmesh/agentmesh/test/dbtest"
+	"github.com/PheromoneAI/pheromoneai/internal/agent"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/callback"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/credentials"
+	exthandler "github.com/PheromoneAI/pheromoneai/internal/agent/externalapi/handler"
+	agenthandler "github.com/PheromoneAI/pheromoneai/internal/agent/handler"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/run"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/httpserver/middleware"
+	"github.com/PheromoneAI/pheromoneai/internal/rbac"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg"
+	redisstore "github.com/PheromoneAI/pheromoneai/internal/store/redis"
+	"github.com/PheromoneAI/pheromoneai/internal/streambridge"
+	"github.com/PheromoneAI/pheromoneai/test/dbtest"
 )
 
 func init() { gin.SetMode(gin.TestMode) }
@@ -120,8 +120,8 @@ func newExtEnv(t *testing.T) *extEnv {
 	// would sign with (the gateway verifies). Fixed test secret (>= 32 chars).
 	refTokenSigner := callback.NewRefTokenSigner(crypto.SignerConfig{
 		Secret:   []byte("0123456789abcdef0123456789abcdef"),
-		Issuer:   "agentmesh",
-		Audience: "agentmesh-web",
+		Issuer:   "pheromoneai",
+		Audience: "pheromoneai-web",
 	})
 	extH := exthandler.NewHandler(runStore, run.NewCreator(runStore, run.WithCallbackStore(runStore)), exthandler.HandlerConfig{
 		Subscriber:          sub,

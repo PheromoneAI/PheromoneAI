@@ -1,0 +1,137 @@
+# AlertManager / PrometheusRule for pheromoneai.
+#
+# This file is the source-of-truth rule set. It is rendered verbatim into the
+# Helm chart's templates/prometheusrule.yaml (so kube-prometheus-stack picks it
+# up automatically) and may also be applied standalone with:
+#   kubectl apply -f deploy/prometheus/rules/pheromoneai-alerts.yaml
+#
+# Severity routing (see design.md "告警严重级别"):
+#   P1 < 5 min  — phone / Feishu @all
+#   P2 < 1 hour — Feishu / email
+#   P3 < 1 workday — email
+#
+# The notification routing itself (Feishu / email / Slack webhooks) is owned by
+# the deployer's AlertManager config — this file only defines the rules + labels.
+groups:
+  - name: pheromoneai
+    interval: 30s
+    rules:
+      # --- P1: worker heartbeat lag ---------------------------------------
+      # Worker writes worker_heartbeat_timestamp every 5s. A lag > 60s for 2m
+      # means the worker pool is stuck (deadlocked / GC-thrashing / OOM-killed
+      # but probe still alive). Affects every in-flight run on that worker.
+      - alert: WorkerHeartbeatLag
+        expr: time() - worker_heartbeat_timestamp > 60
+        for: 2m
+        labels:
+          severity: P1
+          component: worker
+        annotations:
+          summary: "Worker 心跳超过 60s 未更新 (instance={{ $labels.instance }})"
+          description: "Worker {{ $labels.instance }} 的心跳时间戳已滞后 {{ $value | humanizeDuration }}，pool 可能卡死或被 OOM 杀。"
+
+      # --- P1: Redis disconnected storm -----------------------------------
+      # streambridge_redis_disconnected_seconds_total counts cumulative seconds
+      # the Publisher/Subscriber spent in the disconnected state. > 60s in 5m
+      # means Redis is flapping or unreachable — SSE streams fall back to the
+      # PG兜底 path and run delivery degrades.
+      - alert: RedisDisconnected
+        expr: increase(streambridge_redis_disconnected_seconds_total[5m]) > 60
+        for: 1m
+        labels:
+          severity: P1
+          component: streambridge
+        annotations:
+          summary: "Redis 断连累计 {{ $value | humanizeDuration }} (5m 内)"
+          description: "StreamBridge Redis 断连时间过长，SSE 降级到 PG 兜底，请检查 Redis 健康/网络。"
+
+      # --- P1: admin unhealthy --------------------------------------------
+      # blackbox exporter probes the admin readiness endpoint. probe_success==0
+      # for 2m means the B 端 Web / 后台 API is down — affects all Web users.
+      - alert: AdminUnhealthy
+        expr: probe_success{job="admin-readiness"} == 0
+        for: 2m
+        labels:
+          severity: P1
+          component: admin
+        annotations:
+          summary: "admin readiness 探针失败"
+          description: "admin /ready 探针连续 2m 失败，B 端 Web 不可用。"
+
+      # --- P1: gateway unhealthy ------------------------------------------
+      # Same probe against the gateway readiness endpoint. Affects external
+      # Bearer clients + SSE connections + A2A callers.
+      - alert: GatewayUnhealthy
+        expr: probe_success{job="gateway-readiness"} == 0
+        for: 2m
+        labels:
+          severity: P1
+          component: gateway
+        annotations:
+          summary: "gateway readiness 探针失败"
+          description: "gateway /ready 探针连续 2m 失败，外部 API / SSE / A2A 不可用。"
+
+      # --- P2: cronjob last-success lag -----------------------------------
+      # kube-state-metrics exposes last_schedule_time vs last_successful_time.
+      # A gap > 7200s (2h) means a cronjob has not succeeded since its last
+      # schedule — cleanup tasks (agent_purge / memory_retention / ...) stalled.
+      - alert: CronjobFailure
+        expr: kube_cronjob_status_last_schedule_time - kube_cronjob_status_last_successful_time > 7200
+        labels:
+          severity: P2
+          component: cronjobs
+        annotations:
+          summary: "CronJob {{ $labels.cronjob }} 连续未成功"
+          description: "CronJob {{ $labels.cronjob }} 距上次成功已超过 {{ $value | humanizeDuration }}，清理任务可能停滞。"
+
+      # --- P2: quota breach storm -----------------------------------------
+      # > 10 breaches in 5m across all callers means quotas are mis-set or a
+      # client is hammering. Soft-limit runs still execute (c.Set warn), so this
+      # is a leading indicator, not a hard outage.
+      - alert: QuotaBreachStorm
+        expr: sum(rate(agent_quota_breach_total[5m])) > 10
+        labels:
+          severity: P2
+          component: gateway
+        annotations:
+          summary: "配额触发暴增 ({{ $value | humanize }} /s)"
+          description: "5m 内配额触发速率过高，可能配额设置过低或客户端异常刷量。"
+
+      # --- P2: LLM error rate high ----------------------------------------
+      # error rate = llm_errors / output_tokens. > 5% for 5m signals provider
+      # outage / model mis-config / rate limiting upstream. Tokens denom avoids
+      # false positives when traffic is low (no tokens → no rate).
+      - alert: LLMErrorRateHigh
+        expr: sum(rate(llm_errors_total[5m])) / sum(rate(llm_tokens_total{type="output"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: P2
+          component: worker
+        annotations:
+          summary: "LLM 错误率 > 5%"
+          description: "Worker LLM 调用错误率过高 ({{ $value | humanizePercentage }})，检查模型 provider / API key / 限流。"
+
+      # --- P2: A2A timeout spike ------------------------------------------
+      # > 5 a2a_call timeouts in 5m. A2A calls are sync-wait on Redis
+      # run:status; timeouts mean downstream agents are slow or unreachable.
+      - alert: A2ATimeoutSpike
+        expr: sum(rate(a2a_tasks_total{status="timeout"}[5m])) > 5
+        labels:
+          severity: P2
+          component: a2a
+        annotations:
+          summary: "A2A 调用超时激增 ({{ $value | humanize }} /s)"
+          description: "A2A 调用超时速率过高，目标 Agent 可能响应慢或不可达。"
+
+      # --- P3: eval run failure rate --------------------------------------
+      # > 30% eval-run failure over 15m. Eval failures are batch (test-case)
+      # level; a high rate means the system under test regressed or the eval
+      # harness itself is broken.
+      - alert: EvalRunFailureRate
+        expr: sum(rate(eval_runs_total{status="failed"}[15m])) / sum(rate(eval_runs_total[15m])) > 0.3
+        labels:
+          severity: P3
+          component: eval
+        annotations:
+          summary: "评估运行失败率 > 30%"
+          description: "评估运行失败率 {{ $value | humanizePercentage }}，被测 Agent 可能回归或评估配置有误。"

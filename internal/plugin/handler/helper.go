@@ -8,9 +8,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/agentmesh/agentmesh/internal/crypto"
-	"github.com/agentmesh/agentmesh/internal/plugin"
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/plugin"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // idRandomBytes is the random-suffix length for skill/mcp ids (base62 → ~8

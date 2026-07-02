@@ -23,12 +23,12 @@ type ClaimType string
 
 const (
 	ClaimAccess   ClaimType = "access"    // B 端用户会话 token
-	ClaimService  ClaimType = "service"   // A2A Service Token（agentmesh 内部签发）
+	ClaimService  ClaimType = "service"   // A2A Service Token（pheromoneai 内部签发）
 	ClaimRefToken ClaimType = "ref_token" // MCP 异步回调 ref_token
 )
 
-// Claims is the agentmesh JWT claim set. It embeds RegisteredClaims (iss/aud/
-// exp/sub/jti) and adds agentmesh-specific identity fields. The Type field
+// Claims is the pheromoneai JWT claim set. It embeds RegisteredClaims (iss/aud/
+// exp/sub/jti) and adds pheromoneai-specific identity fields. The Type field
 // discriminates access/service/ref_token so a verifier can scope a token to its
 // domain.
 type Claims struct {

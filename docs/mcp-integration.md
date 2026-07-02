@@ -1,6 +1,6 @@
 # MCP 集成指南
 
-agentmesh 通过 `mcp_servers` 注册表管理 Model Context Protocol (MCP) 服务器，Agent 经 `agent_mcp_servers` 关联表挂载。本文档说明三种 transport 的注册方式与敏感字段加密。
+pheromoneai 通过 `mcp_servers` 注册表管理 Model Context Protocol (MCP) 服务器，Agent 经 `agent_mcp_servers` 关联表挂载。本文档说明三种 transport 的注册方式与敏感字段加密。
 
 ## 注册（仅平台 Admin）
 
@@ -54,7 +54,7 @@ HTTP SSE 型 MCP：
 
 ## 敏感 headers 加密
 
-`mcp_servers.headers` 是 JSONB，存任意 HTTP header。其中敏感字段在写入时自动 AES-256-GCM 加密（复用 `AGENTMESH_CRYPTO_ENCRYPTION_KEY`），存储形态：
+`mcp_servers.headers` 是 JSONB，存任意 HTTP header。其中敏感字段在写入时自动 AES-256-GCM 加密（复用 `PHEROMONEAI_CRYPTO_ENCRYPTION_KEY`），存储形态：
 
 ```json
 {

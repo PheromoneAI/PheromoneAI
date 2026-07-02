@@ -9,9 +9,9 @@ import (
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
 
-	"github.com/agentmesh/agentmesh/internal/agent"
-	"github.com/agentmesh/agentmesh/internal/eval"
-	"github.com/agentmesh/agentmesh/internal/model"
+	"github.com/PheromoneAI/pheromoneai/internal/agent"
+	"github.com/PheromoneAI/pheromoneai/internal/eval"
+	"github.com/PheromoneAI/pheromoneai/internal/model"
 )
 
 // Compile-time guarantee: *Runner satisfies eval.StepExecutor. The Engine

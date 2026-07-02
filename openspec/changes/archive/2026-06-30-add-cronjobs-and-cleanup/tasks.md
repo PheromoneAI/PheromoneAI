@@ -176,7 +176,7 @@ cronjobs:
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: agentmesh-worker-heartbeat
+  name: pheromoneai-worker-heartbeat
 spec:
   schedule: "* * * * *"
   jobTemplate:
@@ -185,7 +185,7 @@ spec:
         spec:
           containers:
           - name: cronjobs
-            image: agentmesh/cronjobs:latest
+            image: pheromoneai/cronjobs:latest
             args: ["-task", "worker_heartbeat_timeout"]
 ```
 - [x] 12.2 类似为其他 6 个任务

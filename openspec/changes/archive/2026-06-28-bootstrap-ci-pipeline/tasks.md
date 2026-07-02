@@ -69,10 +69,10 @@
   - docker/metadata-action@v5 生成 tag
   - aquasecurity/trivy-action 扫描镜像漏洞（CRITICAL/HIGH 阻塞，SARIF 上传）
 - [x] 7.4 镜像 tag 策略（遵循 spec/design，**不打 latest**）：
-  - `<registry>/agentmesh-<service>:v0.1.0`
-  - `<registry>/agentmesh-<service>:0.1`
-  - `<registry>/agentmesh-<service>:0`
-  - `<registry>/agentmesh-<service>:sha-<7位短哈希>`
+  - `<registry>/pheromoneai-<service>:v0.1.0`
+  - `<registry>/pheromoneai-<service>:0.1`
+  - `<registry>/pheromoneai-<service>:0`
+  - `<registry>/pheromoneai-<service>:sha-<7位短哈希>`
 
 ## 8. Dockerfile
 
@@ -92,7 +92,7 @@
 ## 10. PR 模板与 CODEOWNERS
 
 - [x] 10.1 `.github/pull_request_template.md`：变更描述 / 关联 OpenSpec change-id / 测试方式 / 风险评估 / 检查清单
-- [x] 10.2 `.github/CODEOWNERS`：`* @agentmesh/maintainers`、`/migrations/ @agentmesh/db-reviewers`、`/configs/ @agentmesh/ops`、`/openspec/ @agentmesh/architects`、`/.github/ + /Dockerfile.* @agentmesh/maintainers @agentmesh/ops`
+- [x] 10.2 `.github/CODEOWNERS`：`* /maintainers`、`/migrations/ /db-reviewers`、`/configs/ /ops`、`/openspec/ /architects`、`/.github/ + /Dockerfile.* /maintainers /ops`
 
 ## 11. 工具版本固定
 
@@ -102,7 +102,7 @@
 ## 12. 文档
 
 - [x] 12.1 `docs/operations.md` 增加"CI/CD 流水线"段（CI 5 job 表 + Release 4 镜像 + tag 策略 + 本地复现 + dependabot + PR 规范）
-- [x] 12.2 README 加 CI / Release 状态 badge（占位仓库 agentmesh/agentmesh，开源后替换）
+- [x] 12.2 README 加 CI / Release 状态 badge（占位仓库 pheromoneai/pheromoneai，开源后替换）
 
 ---
 

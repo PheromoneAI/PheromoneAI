@@ -1,0 +1,142 @@
+{
+  "annotations": { "list": [] },
+  "title": "pheromoneai-quota",
+  "uid": "pheromoneai-quota",
+  "version": 1,
+  "schemaVersion": 39,
+  "tags": ["pheromoneai", "quota"],
+  "time": { "from": "now-6h", "to": "now" },
+  "refresh": "30s",
+  "description": "配额面板：按 Agent / dimension / window 看 breach、Token 用量、RPM、check 延迟、Redis 错误。受众 Team Admin。注意：caller 级 TopCallers 数据在 Redis（不在 Prometheus），通过 admin /api/agents/:name/quota/usage 端点查看。",
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": { "text": "Prometheus", "value": "Prometheus" }
+      },
+      {
+        "name": "agent_id",
+        "type": "query",
+        "datasource": { "uid": "$datasource", "type": "prometheus" },
+        "query": "label_values(agent_quota_breach_total, agent_id)",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "current": { "text": "All", "value": "$__all" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "配额触发速率 (按 agent + dimension)",
+      "type": "timeseries",
+      "datasource": { "uid": "$datasource", "type": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": { "unit": "ops", "custom": { "drawStyle": "line", "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(agent_quota_breach_total{agent_id=~\"$agent_id\"}[1m])) by (agent_id, dimension)",
+          "legendFormat": "{{agent_id}} {{dimension}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "配额触发 Top Agent (1h 累计)",
+      "type": "bargauge",
+      "datasource": { "uid": "$datasource", "type": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "fieldConfig": {
+        "defaults": { "unit": "short" },
+        "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [
+        {
+          "expr": "topk(10, sum(increase(agent_quota_breach_total[1h])))",
+          "legendFormat": "{{agent_id}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Token 用量速率 (按 agent + window)",
+      "type": "timeseries",
+      "datasource": { "uid": "$datasource", "type": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "fieldConfig": {
+        "defaults": { "unit": "ops", "custom": { "drawStyle": "line", "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(agent_quota_tokens_used{agent_id=~\"$agent_id\"}[1m])) by (agent_id, window)",
+          "legendFormat": "{{agent_id}} {{window}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "当前 RPM (按 agent)",
+      "type": "timeseries",
+      "datasource": { "uid": "$datasource", "type": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "fieldConfig": {
+        "defaults": { "unit": "rpm", "custom": { "drawStyle": "line", "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "agent_quota_rpm_current{agent_id=~\"$agent_id\"}",
+          "legendFormat": "{{agent_id}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "配额检查耗时 p95",
+      "type": "timeseries",
+      "datasource": { "uid": "$datasource", "type": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "fieldConfig": {
+        "defaults": { "unit": "s", "custom": { "drawStyle": "line", "fillOpacity": 5 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(agent_quota_check_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p95",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "配额 Redis 错误速率 (按 operation)",
+      "type": "timeseries",
+      "datasource": { "uid": "$datasource", "type": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "fieldConfig": {
+        "defaults": { "unit": "ops", "custom": { "drawStyle": "line", "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(agent_quota_redis_errors_total[1m])) by (operation)",
+          "legendFormat": "{{operation}}",
+          "refId": "A"
+        }
+      ]
+    }
+  ]
+}

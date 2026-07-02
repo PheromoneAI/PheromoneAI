@@ -11,15 +11,15 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
 )
 
 func testSigner(t *testing.T) *crypto.Signer {
 	t.Helper()
 	s, err := crypto.NewSigner(crypto.SignerConfig{
 		Secret:   []byte("test-jwt-secret-0123456789abcdef0123456789"),
-		Issuer:   "agentmesh",
-		Audience: "agentmesh-web",
+		Issuer:   "pheromoneai",
+		Audience: "pheromoneai-web",
 	})
 	if err != nil {
 		t.Fatalf("NewSigner: %v", err)

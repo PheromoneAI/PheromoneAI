@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agentmesh/agentmesh/internal/agent"
+	"github.com/PheromoneAI/pheromoneai/internal/agent"
 )
 
 // --- 5. duplicate -----------------------------------------------------------

@@ -15,10 +15,10 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 
-	"github.com/agentmesh/agentmesh/internal/config"
-	"github.com/agentmesh/agentmesh/internal/cronjobs"
-	"github.com/agentmesh/agentmesh/internal/store/pg"
-	"github.com/agentmesh/agentmesh/test/dbtest"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/cronjobs"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg"
+	"github.com/PheromoneAI/pheromoneai/test/dbtest"
 )
 
 // newCronjobsDB migrates a fresh pgvector container and returns a CronjobStore

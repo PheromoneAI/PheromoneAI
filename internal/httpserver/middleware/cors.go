@@ -7,7 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
 )
 
 // CORS implements standard CORS handling without gin-contrib/cors (50 lines,

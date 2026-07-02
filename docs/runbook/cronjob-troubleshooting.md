@@ -1,6 +1,6 @@
 # CronJob 故障排查
 
-agentmesh cronjobs binary 的 7 个定时任务故障排查指南。任务定义见 `docs/operations.md` CronJobs 段。
+pheromoneai cronjobs binary 的 7 个定时任务故障排查指南。任务定义见 `docs/operations.md` CronJobs 段。
 
 ## 任务失败（K8s Job failed / exit 1）
 
@@ -8,7 +8,7 @@ cronjobs binary 任务错误时 exit 1，K8s 标记 Job 失败。
 
 ### 排查步骤
 
-1. **查 Job 日志**：`kubectl logs job/<cronjob-name>-<schedule-timestamp> -n agentmesh`
+1. **查 Job 日志**：`kubectl logs job/<cronjob-name>-<schedule-timestamp> -n pheromoneai`
    - 日志含 `cronjob failed task=<name> error=<...>` 行，error 描述根因。
 2. **查 exit code**：
    - exit 1 = 任务错误（store SQL 失败、事务回滚等）→ 看日志 error
@@ -63,7 +63,7 @@ K8s CronJob 可手动触发（不等 schedule）：
 
 ```bash
 # 创建一个一次性 Job 从 CronJob 模板
-kubectl create job --from=cronjob/agentmesh-agent-purge manual-agent-purge -n agentmesh
+kubectl create job --from=cronjob/pheromoneai-agent-purge manual-agent-purge -n pheromoneai
 
 # 或本地直跑（需 config + PG/Redis 可达）
 ./bin/cronjobs -task=agent_purge --config configs/default.yaml

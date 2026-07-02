@@ -1,4 +1,4 @@
-// Package pg wraps a pgx/v5 connection pool with agentmesh's pool sizing,
+// Package pg wraps a pgx/v5 connection pool with pheromoneai's pool sizing,
 // startup validation (reachability + pgvector extension), and a per-connection
 // statement_timeout guard. Every binary (admin/gateway/worker/cronjobs) opens
 // one Client at startup and closes it on shutdown.
@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/agentmesh/agentmesh/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
 )
 
 // ErrPgvectorMissing is returned by Open when the target database does not have

@@ -236,7 +236,7 @@ type AssertionResult struct {
 
 ### Requirement: LLM-as-Judge 集成
 
-系统 SHALL 在 `internal/eval/judge.go` 提供 LLM 评分接口，复用 agentmesh 已有 Provider（`model.BaseChatModel`）。
+系统 SHALL 在 `internal/eval/judge.go` 提供 LLM 评分接口，复用 pheromoneai 已有 Provider（`model.BaseChatModel`）。
 
 #### Scenario: Judge 接口
 
@@ -297,7 +297,7 @@ type JudgeResult struct {
 
 - **WHEN** Agent Admin POST `/api/agents/{name}/eval/runs/{rid}/share`，body 可选 `{require_password?: true, password?: "..."}`
 - **THEN** INSERT `eval_share_links` 行
-- **AND** 返回 `{share_url: "https://agentmesh.example.com/share/eval/{token}", expires_at}`
+- **AND** 返回 `{share_url: "https://pheromoneai.example.com/share/eval/{token}", expires_at}`
 
 #### Scenario: 访问分享链接
 

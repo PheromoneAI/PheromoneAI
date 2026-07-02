@@ -20,13 +20,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/agent/callback"
-	"github.com/agentmesh/agentmesh/internal/agent/credentials"
-	"github.com/agentmesh/agentmesh/internal/agent/run"
-	"github.com/agentmesh/agentmesh/internal/ratelimit"
-	"github.com/agentmesh/agentmesh/internal/rbac"
-	"github.com/agentmesh/agentmesh/internal/streambridge"
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/callback"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/credentials"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/run"
+	"github.com/PheromoneAI/pheromoneai/internal/ratelimit"
+	"github.com/PheromoneAI/pheromoneai/internal/rbac"
+	"github.com/PheromoneAI/pheromoneai/internal/streambridge"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // DefaultStreamTimeout is no longer used to hold the SSE connection (Phase 6

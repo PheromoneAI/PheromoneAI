@@ -5,7 +5,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/agentmesh/agentmesh/internal/metrics"
+	"github.com/PheromoneAI/pheromoneai/internal/metrics"
 )
 
 func TestDefaultRegistryIsUsable(t *testing.T) {

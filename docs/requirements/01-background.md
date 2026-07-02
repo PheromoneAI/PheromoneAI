@@ -3,9 +3,9 @@
 > 版本：v0.1.0-draft  
 > 日期：2026-06-27
 
-## 1.1 agentmesh 是什么
+## 1.1 pheromoneai 是什么
 
-agentmesh 是一个 **Agent 孵化平台**，让团队可以：
+pheromoneai 是一个 **Agent 孵化平台**，让团队可以：
 
 - 创建和管理多个 AI Agent（配置人设、技能、工具、模型）
 - 在 Web 沙盒中测试和调试 Agent
@@ -22,7 +22,7 @@ agentmesh 是一个 **Agent 孵化平台**，让团队可以：
 3. **无 Agent 间协作**：Agent 之间不能互相发现和调用，每个 Agent 是信息孤岛
 4. **无产品化界面**：缺少 Agent 管理后台、评估面板、监控日志等产品化功能
 
-agentmesh 借鉴 hermes-agent/deer-flow 的运行时架构经验，引入 CloudWeGo eino 框架（`github.com/cloudwego/eino`），从零开始按产品化标准来建。
+pheromoneai 借鉴 hermes-agent/deer-flow 的运行时架构经验，引入 CloudWeGo eino 框架（`github.com/cloudwego/eino`），从零开始按产品化标准来建。
 
 ## 1.3 参考项目
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Worker 层是 agentmesh 的执行引擎：从 PostgreSQL `runs` 表抢任务、用 eino 框架运行 Agent、通过 PostgreSQL CheckpointStore 持久化状态、通过 Redis 推流执行事件、心跳保活。Worker 无状态、可水平扩展，与 Gateway 完全解耦。
+Worker 层是 pheromoneai 的执行引擎：从 PostgreSQL `runs` 表抢任务、用 eino 框架运行 Agent、通过 PostgreSQL CheckpointStore 持久化状态、通过 Redis 推流执行事件、心跳保活。Worker 无状态、可水平扩展，与 Gateway 完全解耦。
 
 详细背景见 `docs/design/05-worker-layer.md`。
 ## Requirements
@@ -210,7 +210,7 @@ type CheckPointStore interface {
 
 - **WHEN** eino runner 调用 `cpStore.Set(ctx, threadID, blob)`
 - **THEN** UPSERT INTO `checkpoints (id, data, updated_at) VALUES (...) ON CONFLICT (id) DO UPDATE SET data=EXCLUDED.data, updated_at=NOW()`
-- **AND** id 字段格式 `{thread_id}` 由 eino 决定，agentmesh 不解析
+- **AND** id 字段格式 `{thread_id}` 由 eino 决定，pheromoneai 不解析
 
 #### Scenario: Get 读取
 

@@ -1,6 +1,6 @@
 package providers
 
-import "github.com/agentmesh/agentmesh/internal/model"
+import "github.com/PheromoneAI/pheromoneai/internal/model"
 
 // NewAnthropicProvider builds the Anthropic (Claude) provider stub. v0.1 holds
 // the config and returns ErrNotImplemented; Phase 6 wraps eino's Anthropic

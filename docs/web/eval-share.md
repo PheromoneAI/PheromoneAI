@@ -24,14 +24,14 @@
 
 ### 过期 / 无效
 
-- `410 share_token_expired`：渲染过期页「评估报告已过期，请联系分享者重新生成」+「访问 agentmesh」按钮。
+- `410 share_token_expired`：渲染过期页「评估报告已过期，请联系分享者重新生成」+「访问 pheromoneai」按钮。
 - `401 share_token_invalid`：渲染无效页「分享链接无效」。
 
 ### 报告内容
 
 成功访问（200）渲染只读 Dashboard（与 RunDetail 同款组件，但无分享/导出/取消按钮）：
 
-- 顶部 Banner：「这是只读评估报告 · 由 agentmesh 生成 · {expires_at} 过期」
+- 顶部 Banner：「这是只读评估报告 · 由 pheromoneai 生成 · {expires_at} 过期」
 - 状态 + 通过率（环形）+ 总 Token + 总耗时
 - 执行时间线（test_case × step）
 - 工具调用 / Token 分布 / Judge 分数图表

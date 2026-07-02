@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentmesh/agentmesh/internal/a2a"
-	"github.com/agentmesh/agentmesh/internal/plugin"
+	"github.com/PheromoneAI/pheromoneai/internal/a2a"
+	"github.com/PheromoneAI/pheromoneai/internal/plugin"
 )
 
 // fakeGateway is an in-memory A2AGateway for a2a_call unit tests.

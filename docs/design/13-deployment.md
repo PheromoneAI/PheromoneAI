@@ -4,7 +4,7 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                          K8s Namespace: agentmesh                        │
+│                          K8s Namespace: pheromoneai                        │
 │                                                                         │
 │  ┌─────────────────────────────────────────────────────────────────┐   │
 │  │                    Ingress (nginx-ingress)                       │   │
@@ -108,7 +108,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: gateway
-  namespace: agentmesh
+  namespace: pheromoneai
 spec:
   replicas: 2
   selector:
@@ -122,7 +122,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: gateway
-          image: agentmesh/gateway:v0.1.0
+          image: pheromoneai/gateway:v0.1.0
           ports:
             - containerPort: 8001
           env:
@@ -166,7 +166,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: gateway-service
-  namespace: agentmesh
+  namespace: pheromoneai
 spec:
   selector:
     app: gateway
@@ -184,7 +184,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: worker
-  namespace: agentmesh
+  namespace: pheromoneai
 spec:
   replicas: 3
   selector:
@@ -198,7 +198,7 @@ spec:
       terminationGracePeriodSeconds: 120        # 等待所有协程任务完成（考虑最坏情况）
       containers:
         - name: worker
-          image: agentmesh/worker:v0.1.0
+          image: pheromoneai/worker:v0.1.0
           env:
             - name: WORKER_ENABLED
               value: "true"
@@ -291,7 +291,7 @@ apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
   name: worker-hpa
-  namespace: agentmesh
+  namespace: pheromoneai
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
@@ -365,7 +365,7 @@ apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: task-timeout-checker
-  namespace: agentmesh
+  namespace: pheromoneai
 spec:
   schedule: "*/1 * * * *"                 # 每分钟执行
   concurrencyPolicy: Forbid               # 不允许并发执行
@@ -378,7 +378,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: checker
-              image: agentmesh/worker:v0.1.0
+              image: pheromoneai/worker:v0.1.0
               command:
                 - /app/bin/worker
                 - timeout-checker
@@ -516,7 +516,7 @@ volumes:
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│                   agentmesh Dashboard                        │
+│                   pheromoneai Dashboard                        │
 ├────────────────────────────┬───────────────────────────────────┤
 │                            │                                   │
 │  ▲ PENDING Queue Depth     │  Task Duration (P50/P95/P99)      │
@@ -731,7 +731,7 @@ eino Checkpoint（不控制的隐式负载）:
 
 ### 13.8.6 Thread 串行化的量化分析
 
-agentmesh 中同一 `thread_id` 只允许一个 RUNNING 任务，这个约束源于 eino Checkpoint 的数据依赖——后续任务必须基于前序任务的完整状态才能正确执行。
+pheromoneai 中同一 `thread_id` 只允许一个 RUNNING 任务，这个约束源于 eino Checkpoint 的数据依赖——后续任务必须基于前序任务的完整状态才能正确执行。
 
 在上述场景中：
 
@@ -786,7 +786,7 @@ Worker 的 fetch_and_lock_task 事务:
       锁不会跨事务残留 → 连接切换无副作用
 ```
 
-与 PgBouncer 冲突的常见反例（agentmesh 不存在）：`SET` 会话级变量、游标、`LISTEN/NOTIFY` 会话级订阅、长事务。agentmesh 不依赖任何一种。
+与 PgBouncer 冲突的常见反例（pheromoneai 不存在）：`SET` 会话级变量、游标、`LISTEN/NOTIFY` 会话级订阅、长事务。pheromoneai 不依赖任何一种。
 
 ### 13.9.4 Sidecar 部署
 
@@ -873,7 +873,7 @@ Sidecar:
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│                    K8s Namespace: agentmesh-scale                  │
+│                    K8s Namespace: pheromoneai-scale                  │
 │                                                                  │
 │  Gateway Deployment:        5 Pods (每 Pod 扛 6,000 SSE)          │
 │  Worker Deployment:       600 Pods (每 Pod 50 协程)               │

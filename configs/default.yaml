@@ -1,16 +1,16 @@
-# agentmesh default configuration.
+# pheromoneai default configuration.
 #
 # This file holds infrastructure-level defaults ONLY. Secrets (DB password,
-# encryption keys, JWT secret, API keys) MUST be supplied via AGENTMESH_*
+# encryption keys, JWT secret, API keys) MUST be supplied via PHEROMONEAI_*
 # environment variables or a Secret Manager — never committed here. If a
 # secret-shaped key appears in this file, Load emits a WARN.
 #
 # Layering (low → high precedence):
-#   default.yaml  →  configs/{AGENTMESH_ENV}.yaml  →  AGENTMESH_* env vars  →  --config
+#   default.yaml  →  configs/{PHEROMONEAI_ENV}.yaml  →  PHEROMONEAI_* env vars  →  --config
 
 app:
-  name: agentmesh
-  env: dev              # overridden by AGENTMESH_ENV / {env}.yaml
+  name: PheromoneAI
+  env: dev              # overridden by PHEROMONEAI_ENV / {env}.yaml
   # component is set per-binary by Load; do not set it here.
 
 http:
@@ -48,9 +48,9 @@ http:
 database:
   host: localhost
   port: 5432
-  name: agentmesh
-  user: agentmesh
-  # password: env-only (AGENTMESH_DATABASE_PASSWORD)
+  name: pheromoneai
+  user: pheromoneai
+  # password: env-only (PHEROMONEAI_DATABASE_PASSWORD)
   sslmode: prefer          # disable / require / verify-ca / verify-full (prod SHALL use verify-full)
   max_conns: 25
   min_conns: 2
@@ -61,7 +61,7 @@ database:
 
 redis:
   url: redis://localhost:6379/0
-  # password: env-only (AGENTMESH_REDIS_PASSWORD), only for non-URL auth schemes
+  # password: env-only (PHEROMONEAI_REDIS_PASSWORD), only for non-URL auth schemes
   pool_size: 0             # 0 → derive 10*GOMAXPROCS at Open time
   min_idle_conns: 2
   dial_timeout: 5s
@@ -78,13 +78,13 @@ logging:
   output: stdout        # stdout / stderr / file:/path
 
 jwt:
-  # secret: env-only (AGENTMESH_JWT_SECRET) — >= 32 chars, HS256 signing key
-  issuer: agentmesh        # iss claim, also enforced on parse
-  audience: agentmesh-web  # aud claim, also enforced on parse
+  # secret: env-only (PHEROMONEAI_JWT_SECRET) — >= 32 chars, HS256 signing key
+  issuer: pheromoneai        # iss claim, also enforced on parse
+  audience: pheromoneai-web  # aud claim, also enforced on parse
   access_ttl: 24h          # access token lifetime
 
 crypto:
-  # encryption_key: env-only (AGENTMESH_CRYPTO_ENCRYPTION_KEY)
+  # encryption_key: env-only (PHEROMONEAI_CRYPTO_ENCRYPTION_KEY)
   # base64(32 bytes) AES-256-GCM master key for model API keys / agent SK /
   # share-link passwords. Generate with: openssl rand -base64 32
 
@@ -92,7 +92,7 @@ auth:
   oidc:
     provider: github
     scopes: [read:user, user:email]
-    # client_id / client_secret / redirect_url: env-only (AGENTMESH_AUTH_OIDC_*)
+    # client_id / client_secret / redirect_url: env-only (PHEROMONEAI_AUTH_OIDC_*)
     # required for component=admin. redirect_url must match the GitHub OAuth App.
   state_cookie_name: _oidc_state
   state_ttl: 5m
@@ -108,9 +108,9 @@ object_store:
   # endpoint / access_key / secret_key / bucket: admin 与 worker 必填（env 注入）。
   # 本地默认指向同集群 MinIO；生产用 production.yaml 覆盖。
   endpoint: "minio:9000"
-  bucket: agentmesh-skills
-  uploads_bucket: agentmesh-uploads   # 头像上传独立 bucket，与 skills 内容隔离
+  bucket: pheromoneai-skills
+  uploads_bucket: pheromoneai-uploads   # 头像上传独立 bucket，与 skills 内容隔离
   region: us-east-1
   use_ssl: false
   auto_create: true   # dev 便利：bucket 缺失自动创建；生产 production.yaml 覆盖 false
-  # access_key / secret_key: env-only (AGENTMESH_OBJECT_STORE_ACCESS_KEY / _SECRET_KEY)
+  # access_key / secret_key: env-only (PHEROMONEAI_OBJECT_STORE_ACCESS_KEY / _SECRET_KEY)

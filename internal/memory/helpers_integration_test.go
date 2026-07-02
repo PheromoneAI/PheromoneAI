@@ -11,8 +11,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	redisstore "github.com/agentmesh/agentmesh/internal/store/redis"
-	"github.com/agentmesh/agentmesh/test/dbtest"
+	redisstore "github.com/PheromoneAI/pheromoneai/internal/store/redis"
+	"github.com/PheromoneAI/pheromoneai/test/dbtest"
 )
 
 // newRedisClientInternal opens a redisstore.Client for package-internal

@@ -21,7 +21,7 @@ pnpm dlx create-umi@latest web --preset antd-pro
 
 - [x] 2.1 `config/config.ts` 总入口
 - [x] 2.2 `config/defaultSettings.ts` 配置 ProLayout 默认设置：
-  - `title: 'agentmesh'`
+  - `title: 'pheromoneai'`
   - `logo: '/logo.svg'`（占位）
   - `navTheme: 'light'`（避免过深显得 AI 味重）
   - `layout: 'mix'`（顶栏 + 侧栏，统一布局）

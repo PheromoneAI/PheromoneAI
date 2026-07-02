@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentmesh/agentmesh/internal/eval"
-	"github.com/agentmesh/agentmesh/internal/rbac"
+	"github.com/PheromoneAI/pheromoneai/internal/eval"
+	"github.com/PheromoneAI/pheromoneai/internal/rbac"
 
 	"github.com/gin-gonic/gin"
 )

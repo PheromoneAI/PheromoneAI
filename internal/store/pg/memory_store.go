@@ -6,8 +6,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pgvector/pgvector-go"
 
-	"github.com/agentmesh/agentmesh/internal/memory"
-	"github.com/agentmesh/agentmesh/internal/store/pg/gen"
+	"github.com/PheromoneAI/pheromoneai/internal/memory"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg/gen"
 )
 
 // Compile-time check: MemoryStore satisfies memory.Store.

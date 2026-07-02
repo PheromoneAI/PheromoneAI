@@ -1,4 +1,4 @@
-// Package cronjobs implements the agentmesh cronjobs binary's task runner.
+// Package cronjobs implements the pheromoneai cronjobs binary's task runner.
 //
 // cronjobs is a short-lived process triggered by Kubernetes CronJob with
 // -task=<name> (or -all for local dev). Each of the 7 maintenance tasks runs

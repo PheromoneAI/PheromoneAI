@@ -1,4 +1,4 @@
-// Package crypto provides agentmesh's cryptographic primitives: AES-256-GCM
+// Package crypto provides pheromoneai's cryptographic primitives: AES-256-GCM
 // symmetric encryption, HS256 JWT sign/verify, HMAC request signing, bcrypt
 // password hashing, and CSPRNG-based random token generation.
 //

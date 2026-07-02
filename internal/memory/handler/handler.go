@@ -12,10 +12,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/agent"
-	"github.com/agentmesh/agentmesh/internal/memory"
-	"github.com/agentmesh/agentmesh/internal/rbac"
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/internal/agent"
+	"github.com/PheromoneAI/pheromoneai/internal/memory"
+	"github.com/PheromoneAI/pheromoneai/internal/rbac"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // Handler serves the memory management endpoints.

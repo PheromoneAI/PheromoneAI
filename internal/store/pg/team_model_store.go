@@ -7,8 +7,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/agentmesh/agentmesh/internal/model"
-	"github.com/agentmesh/agentmesh/internal/store/pg/gen"
+	"github.com/PheromoneAI/pheromoneai/internal/model"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg/gen"
 )
 
 // TeamModelStore implements model.Store against team_models / agents. It is the

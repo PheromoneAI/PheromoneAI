@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/agentmesh/agentmesh/internal/config"
-	"github.com/agentmesh/agentmesh/internal/storage"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/storage"
 )
 
 // BuildObjectStore opens the S3/MinIO object store against cfg and verifies

@@ -9,8 +9,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/eval"
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/internal/eval"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // evalProgressChannel is the Redis Pub/Sub channel name for an eval run's progress.

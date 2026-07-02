@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agentmesh/agentmesh/internal/eval"
+	"github.com/PheromoneAI/pheromoneai/internal/eval"
 )
 
 func TestNoopJudgeClient_PassesJudgeAssertions(t *testing.T) {

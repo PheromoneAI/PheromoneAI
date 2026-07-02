@@ -5,9 +5,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/crypto"
-	"github.com/agentmesh/agentmesh/internal/plugin"
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/plugin"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // --- Admin review console (all routes RequirePlatformAdmin, mounted in Register) ---

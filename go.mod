@@ -1,4 +1,4 @@
-module github.com/agentmesh/agentmesh
+module github.com/PheromoneAI/pheromoneai
 
 go 1.26.0
 

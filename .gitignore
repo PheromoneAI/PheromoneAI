@@ -40,8 +40,6 @@ web/dist/
 web/.umi/
 web/.umi-production/
 .codemap/
-.codemaker/codemap/
-.codemaker/codeindex/
 .mcp.json
 .claude/skills/codemap-*/
 .claude/skills/code-index-*/

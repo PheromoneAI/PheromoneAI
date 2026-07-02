@@ -9,10 +9,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/agentmesh/agentmesh/internal/memory"
-	"github.com/agentmesh/agentmesh/internal/store/pg"
-	redisstore "github.com/agentmesh/agentmesh/internal/store/redis"
-	"github.com/agentmesh/agentmesh/test/dbtest"
+	"github.com/PheromoneAI/pheromoneai/internal/memory"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg"
+	redisstore "github.com/PheromoneAI/pheromoneai/internal/store/redis"
+	"github.com/PheromoneAI/pheromoneai/test/dbtest"
 )
 
 // e2eFixedEmbedder returns a deterministic 1536-dim vector keyed off the text's

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agentmesh/agentmesh/internal/agent/run"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/run"
 )
 
 func TestBuildA2AResultMessage_Success(t *testing.T) {

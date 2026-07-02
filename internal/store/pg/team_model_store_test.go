@@ -7,9 +7,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/agentmesh/agentmesh/internal/crypto"
-	"github.com/agentmesh/agentmesh/internal/model"
-	"github.com/agentmesh/agentmesh/internal/store/pg"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/model"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg"
 )
 
 // modelTestCipher builds a 32-byte AES-256 cipher for integration tests.

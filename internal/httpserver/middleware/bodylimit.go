@@ -6,7 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // MaxBytesKey is the gin.Context key storing the configured body cap. Handlers

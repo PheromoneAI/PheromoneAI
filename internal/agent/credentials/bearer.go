@@ -8,7 +8,7 @@
 // AES-256-GCM-encrypted secret_key_encrypted. Plaintext secrets are returned to
 // the caller exactly once (display_once) and never persisted.
 //
-// Encryption reuses the single AGENTMESH_CRYPTO_ENCRYPTION_KEY via the shared
+// Encryption reuses the single PHEROMONEAI_CRYPTO_ENCRYPTION_KEY via the shared
 // *crypto.Cipher (no separate AGENT_SK_ENCRYPTION_KEY in v0.1, per the
 // crypto-and-jwt decision).
 package credentials
@@ -17,11 +17,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 
-	"github.com/agentmesh/agentmesh/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
 )
 
 // bearerPrefix marks an agent bearer token. Chosen so a leaked token is
-// identifiable as an agentmesh credential and so Authorization parsers can
+// identifiable as an pheromoneai credential and so Authorization parsers can
 // cheaply reject non-agent tokens.
 const bearerPrefix = "agt"
 

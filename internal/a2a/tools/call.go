@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/agentmesh/agentmesh/internal/a2a"
-	"github.com/agentmesh/agentmesh/internal/plugin"
+	"github.com/PheromoneAI/pheromoneai/internal/a2a"
+	"github.com/PheromoneAI/pheromoneai/internal/plugin"
 )
 
 // callTool implements plugin.Tool for a2a_call.

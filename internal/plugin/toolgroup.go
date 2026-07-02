@@ -22,7 +22,7 @@ import (
 	"sync"
 )
 
-// Tool is the agentmesh-internal tool contract. v0.1 ships stub tools that
+// Tool is the pheromoneai-internal tool contract. v0.1 ships stub tools that
 // satisfy this interface without depending on eino (eino is added by
 // add-worker-with-eino, which wraps these via an adapter). Invoke receives the
 // tool's arguments as a decoded map; the return is an arbitrary JSON-encodable

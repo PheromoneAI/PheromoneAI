@@ -1,4 +1,4 @@
-# Local development stack for agentmesh.
+# Local development stack for pheromoneai.
 #
 # Starts PostgreSQL 16 (with pgvector) and Redis 7 for local runs and
 # integration tests. Not a production deployment — passwords are fixed dev
@@ -6,30 +6,30 @@
 # proposal).
 #
 #   docker compose up -d
-#   export DATABASE_URL="pgx5://agentmesh:agentmesh@localhost:5432/agentmesh?sslmode=disable"
+#   export DATABASE_URL="pgx5://pheromoneai:pheromoneai@localhost:5432/pheromoneai?sslmode=disable"
 #   make migrate-up
 
 services:
   postgres:
     image: pgvector/pgvector:pg16
-    container_name: agentmesh-pg
+    container_name: pheromoneai-pg
     environment:
-      POSTGRES_USER: agentmesh
-      POSTGRES_PASSWORD: agentmesh
-      POSTGRES_DB: agentmesh
+      POSTGRES_USER: pheromoneai
+      POSTGRES_PASSWORD: pheromoneai
+      POSTGRES_DB: pheromoneai
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U agentmesh -d agentmesh"]
+      test: ["CMD-SHELL", "pg_isready -U pheromoneai -d pheromoneai"]
       interval: 5s
       timeout: 3s
       retries: 10
 
   redis:
     image: redis:7
-    container_name: agentmesh-redis
+    container_name: pheromoneai-redis
     ports:
       - "6379:6379"
     healthcheck:
@@ -40,7 +40,7 @@ services:
 
   minio:
     image: minio/minio:latest
-    container_name: agentmesh-minio
+    container_name: pheromoneai-minio
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: minioadmin

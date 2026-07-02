@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"strings"
 
-	redisstore "github.com/agentmesh/agentmesh/internal/store/redis"
+	redisstore "github.com/PheromoneAI/pheromoneai/internal/store/redis"
 )
 
 // InvalidationChannelPattern is the Redis Pub/Sub pattern the worker subscribes

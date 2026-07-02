@@ -5,7 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/agentmesh/agentmesh/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
 )
 
 // defaultTeamIDGen produces the random suffix of a team_id: base62 of

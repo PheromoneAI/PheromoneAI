@@ -9,9 +9,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/agentmesh/agentmesh/internal/agent/credentials"
-	"github.com/agentmesh/agentmesh/internal/crypto"
-	"github.com/agentmesh/agentmesh/internal/store/pg/gen"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/credentials"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg/gen"
 )
 
 // Compile-time check that CredentialStore satisfies credentials.Store.
@@ -19,7 +19,7 @@ var _ credentials.Store = (*CredentialStore)(nil)
 
 // CredentialStore implements credentials.Store against the agent_api_tokens
 // table (bearer rows + aksk rows). The shared *crypto.Cipher encrypts secret
-// keys (single AGENTMESH_CRYPTO_ENCRYPTION_KEY). IssueFirstPublish binds a
+// keys (single PHEROMONEAI_CRYPTO_ENCRYPTION_KEY). IssueFirstPublish binds a
 // tx-scoped Queries so the credential rows commit/rollback with the publish
 // status move; CRUD methods use the pool-bound Queries.
 type CredentialStore struct {

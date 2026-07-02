@@ -8,15 +8,15 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/agentmesh/agentmesh/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
 )
 
 func testRefSigner(t *testing.T) *RefTokenSigner {
 	t.Helper()
 	return NewRefTokenSigner(crypto.SignerConfig{
 		Secret:   []byte("0123456789abcdef0123456789abcdef"),
-		Issuer:   "agentmesh",
-		Audience: "agentmesh-web",
+		Issuer:   "pheromoneai",
+		Audience: "pheromoneai-web",
 	})
 }
 
@@ -56,11 +56,11 @@ func TestRefToken_SignParseRoundTrip(t *testing.T) {
 	if out.Type != string(crypto.ClaimRefToken) {
 		t.Errorf("type = %q, want %q", out.Type, crypto.ClaimRefToken)
 	}
-	if out.Issuer != "agentmesh" {
-		t.Errorf("iss = %q, want agentmesh", out.Issuer)
+	if out.Issuer != "pheromoneai" {
+		t.Errorf("iss = %q, want pheromoneai", out.Issuer)
 	}
-	if len(out.Audience) != 1 || out.Audience[0] != "agentmesh-web" {
-		t.Errorf("aud = %v, want [agentmesh-web]", out.Audience)
+	if len(out.Audience) != 1 || out.Audience[0] != "pheromoneai-web" {
+		t.Errorf("aud = %v, want [pheromoneai-web]", out.Audience)
 	}
 	if out.ExpiresAt == nil {
 		t.Error("exp should be set")
@@ -107,8 +107,8 @@ func TestRefToken_TamperedInvalid(t *testing.T) {
 func TestRefToken_RejectsAlgNone(t *testing.T) {
 	claims := RefClaims{
 		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:   "agentmesh",
-			Audience: []string{"agentmesh-web"},
+			Issuer:   "pheromoneai",
+			Audience: []string{"pheromoneai-web"},
 		},
 		Type:     string(crypto.ClaimRefToken),
 		ThreadID: "t",
@@ -130,8 +130,8 @@ func TestRefToken_WrongSecretFails(t *testing.T) {
 	tok, _ := s1.Sign(RefClaims{ThreadID: "t", RunID: "r"}, time.Hour)
 	s2 := NewRefTokenSigner(crypto.SignerConfig{
 		Secret:   []byte("99999999999999999999999999999999"),
-		Issuer:   "agentmesh",
-		Audience: "agentmesh-web",
+		Issuer:   "pheromoneai",
+		Audience: "pheromoneai-web",
 	})
 	if _, err := s2.Parse(tok); err == nil {
 		t.Fatal("token signed with a different secret must fail")
@@ -145,7 +145,7 @@ func TestRefToken_WrongIssuerFails(t *testing.T) {
 	other := NewRefTokenSigner(crypto.SignerConfig{
 		Secret:   []byte("0123456789abcdef0123456789abcdef"),
 		Issuer:   "someone-else",
-		Audience: "agentmesh-web",
+		Audience: "pheromoneai-web",
 	})
 	if _, err := other.Parse(tok); err == nil {
 		t.Fatal("mismatched issuer must fail")
@@ -158,8 +158,8 @@ func TestRefToken_RejectsWrongType(t *testing.T) {
 	// Hand-build a token with Type=access but otherwise valid signature.
 	claims := RefClaims{
 		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    "agentmesh",
-			Audience:  []string{"agentmesh-web"},
+			Issuer:    "pheromoneai",
+			Audience:  []string{"pheromoneai-web"},
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 		},
 		Type:     string(crypto.ClaimAccess),

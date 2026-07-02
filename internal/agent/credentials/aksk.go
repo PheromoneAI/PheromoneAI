@@ -4,7 +4,7 @@ import (
 	"encoding/hex"
 	"fmt"
 
-	"github.com/agentmesh/agentmesh/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
 )
 
 // accessKeyPrefix marks an agent access key.
@@ -48,7 +48,7 @@ func GenerateAKSK() (*GeneratedAKSK, error) {
 
 // EncryptSK encrypts a plaintext secret key with the shared AES-256-GCM cipher
 // and returns base64(nonce || ciphertext || tag). The same *crypto.Cipher is
-// shared with model API-key encryption (single AGENTMESH_CRYPTO_ENCRYPTION_KEY).
+// shared with model API-key encryption (single PHEROMONEAI_CRYPTO_ENCRYPTION_KEY).
 func EncryptSK(c *crypto.Cipher, plain string) (string, error) {
 	ct, err := c.EncryptString(plain)
 	if err != nil {

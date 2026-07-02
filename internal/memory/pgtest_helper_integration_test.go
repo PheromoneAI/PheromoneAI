@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentmesh/agentmesh/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
 )
 
 // configFromConnString parses a postgres:// URL into a config.DatabaseConfig
@@ -25,7 +25,7 @@ func configFromConnString(t *testing.T, connStr string) config.DatabaseConfig {
 		Host:              u.Hostname(),
 		Port:              port,
 		Name:              stringsTrimPrefix(u.Path, "/"),
-		User:              "agentmesh",
+		User:              "pheromoneai",
 		SSLMode:           "disable",
 		MaxConns:          5,
 		MinConns:          1,

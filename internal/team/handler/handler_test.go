@@ -12,9 +12,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
-	"github.com/agentmesh/agentmesh/internal/rbac"
-	"github.com/agentmesh/agentmesh/internal/team"
+	"github.com/PheromoneAI/pheromoneai/internal/httpserver/middleware"
+	"github.com/PheromoneAI/pheromoneai/internal/rbac"
+	"github.com/PheromoneAI/pheromoneai/internal/team"
 )
 
 func init() { gin.SetMode(gin.TestMode) }

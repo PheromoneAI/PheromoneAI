@@ -6,7 +6,7 @@
 
 ## 1. 背景与目标
 
-当前 agentmesh 前端存在三类入门体验问题：
+当前 pheromoneai 前端存在三类入门体验问题：
 
 1. **登录页**：用 ProComponents `LoginForm`，devHint `Alert` 触发 antd 弃用警告（`message` 已弃用，应改 `title`）；默认是"JWT 直填"开发态表单；GitHub 登录在次要位置；登录按钮区域出现左右滚动条。
 2. **左侧菜单**：静态两项（团队 / 平台管理），非平台管理员只剩"团队"一项，侧栏大片留白，整体很空。
@@ -38,7 +38,7 @@
 
 - 外层：浅灰渐变背景 `linear-gradient(180deg, #f5f5f7, #e8e8ed)`，`minHeight:100vh`，flex 居中。
 - 卡片：白底 `#fff`，细边框 `1px solid #d2d2d7`，`border-radius:16px`，宽度 `380px`，轻微 `box-shadow`。`box-sizing:border-box` + 固定宽度解决左右滚动条。
-- 内容：极简 logo（圆角方块）→ 标题"登录到 AgentMesh"→ 副标题"使用你的账户继续"→ 用户名/密码输入框（白底细边框圆角）→ 胶囊主按钮"登录"（`border-radius:980px`，`#0a84ff`）→ "或使用以下方式"分隔 → GitHub 圆形按钮（44px 圆，白底细边框）→ 底部"忘记密码？·需要帮助？"。
+- 内容：极简 logo（圆角方块）→ 标题"登录到 PheromoneAI"→ 副标题"使用你的账户继续"→ 用户名/密码输入框（白底细边框圆角）→ 胶囊主按钮"登录"（`border-radius:980px`，`#0a84ff`）→ "或使用以下方式"分隔 → GitHub 圆形按钮（44px 圆，白底细边框）→ 底部"忘记密码？·需要帮助？"。
 - **密码表单做实接线**：`handlePasswordLogin(username, password)` 调 `POST /api/auth/login`，校验/loading/错误展示按真实登录写，本次就接通后端。
 - **GitHub 登录**：圆形按钮调现有 `handleGithubLogin`（跳 `/api/auth/github/start`），真正可用。
 - **删除开发态**：删除 devHint Alert（同时消除 `message=` 弃用警告）+ 删除 JWT 直填表单 + 不保留任何开发者入口（因有密码登录）。
@@ -129,7 +129,7 @@ GitHub 用户和用户名密码用户**是同一个 user**，只是登录方式�
 | `GET /api/uploads/{key}` | 代理读 | 从 MinIO 读 bytes 返回，`Content-Type` + `Cache-Control: immutable, max-age=31536000`。**公开访问不挂 JWT**（靠 key 不可猜测；登录页/分享页需展示头像）。 |
 | `PATCH /api/auth/me` | 更新当前用户资料 | 接收 `{ username?, password?, display_name?, avatar? }`（全可选，部分 patch）。设密码时 bcrypt 写 `password_hash`；设/改 username 时唯一校验，重名 409 `username_taken`。进 `MeRoute()` JWT 组（handler.go:73-75）。 |
 
-- **存储**：复用 `internal/storage.ObjectStore`（MinIO），**新建独立 bucket `agentmesh-uploads`**（与 `agentmesh-skills` 隔离，避免 skill 内容暴露风险）。配置加 `uploads_bucket`，复用 `NewMinIOStore` 的 `AutoCreate` 逻辑。
+- **存储**：复用 `internal/storage.ObjectStore`（MinIO），**新建独立 bucket `pheromoneai-uploads`**（与 `pheromoneai-skills` 隔离，避免 skill 内容暴露风险）。配置加 `uploads_bucket`，复用 `NewMinIOStore` 的 `AutoCreate` 逻辑。
 - **avatar 字段校验放宽**：`ValidateAvatar`（`team/types.go:79-93`、`agent/types.go:222-232`）允许 http(s) URL **或** `/api/uploads/` 开头相对路径。`AvatarMaxLen=512` 够用。
 
 **前端新增**：
@@ -167,7 +167,7 @@ GitHub 用户和用户名密码用户**是同一个 user**，只是登录方式�
   └─ 路由 /teams/:tid/{overview,agents,models,members,usage,settings}
 
 头像上传
-  └─ <AvatarUploader> → POST /api/uploads → MinIO(agentmesh-uploads) → 返回 /api/uploads/{key}
+  └─ <AvatarUploader> → POST /api/uploads → MinIO(pheromoneai-uploads) → 返回 /api/uploads/{key}
      └─ Team/Agent/用户 avatar 字段存该路径
 
 用量页

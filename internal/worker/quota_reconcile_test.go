@@ -7,9 +7,9 @@ import (
 
 	"github.com/cloudwego/eino/adk"
 
-	"github.com/agentmesh/agentmesh/internal/agent"
-	"github.com/agentmesh/agentmesh/internal/plugin"
-	"github.com/agentmesh/agentmesh/internal/ratelimit"
+	"github.com/PheromoneAI/pheromoneai/internal/agent"
+	"github.com/PheromoneAI/pheromoneai/internal/plugin"
+	"github.com/PheromoneAI/pheromoneai/internal/ratelimit"
 )
 
 // fakeReconciler records every Reconcile call.

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/agentmesh/agentmesh/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
 )
 
 // evalShareCleanupTask physically deletes eval share links whose expires_at is

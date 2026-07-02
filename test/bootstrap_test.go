@@ -42,7 +42,7 @@ func (s *safeBuffer) String() string {
 func buildBinary(t *testing.T, name string) string {
 	t.Helper()
 	dir := t.TempDir()
-	binPath := filepath.Join(dir, "agentmesh-"+name)
+	binPath := filepath.Join(dir, "pheromoneai-"+name)
 	cmd := exec.CommandContext(context.Background(), "go", "build", "-o", binPath, "./cmd/"+name)
 	cmd.Dir = projectRoot(t)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -91,8 +91,8 @@ func startAndCaptureBanner(t *testing.T, cmd *exec.Cmd) string {
 // prints before any PG/Redis dial) still must pass Validate, so they inject
 // these. Values are non-secret test fixtures.
 var cryptoEnvExtras = []string{
-	"AGENTMESH_JWT_SECRET=test-jwt-secret-0123456789abcdef0123456789",
-	"AGENTMESH_CRYPTO_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", // base64(32 zero bytes)
+	"PHEROMONEAI_JWT_SECRET=test-jwt-secret-0123456789abcdef0123456789",
+	"PHEROMONEAI_CRYPTO_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", // base64(32 zero bytes)
 }
 
 // Scenario: 启动 banner — 正常启动输出含 service/version/env/pid 的 INFO 日志。
@@ -117,8 +117,8 @@ func TestStartupBanner(t *testing.T) {
 			t.Errorf("banner missing field %q: %s", key, line)
 		}
 	}
-	if m["service"] != "agentmesh-gateway" {
-		t.Errorf("service = %v, want agentmesh-gateway", m["service"])
+	if m["service"] != "pheromoneai-gateway" {
+		t.Errorf("service = %v, want pheromoneai-gateway", m["service"])
 	}
 	if m["msg"] != "starting" {
 		t.Errorf("msg = %v, want starting", m["msg"])
@@ -169,12 +169,12 @@ func TestWorkerRequiresConcurrency(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "no-concurrency.yaml")
 	if err := os.WriteFile(cfg, []byte(`
 app:
-  name: agentmesh
+  name: pheromoneai
   env: dev
 database:
   host: localhost
-  name: agentmesh
-  user: agentmesh
+  name: pheromoneai
+  user: pheromoneai
 redis:
   url: redis://localhost:6379/0
 logging:
@@ -186,7 +186,7 @@ logging:
 
 	cmd := exec.CommandContext(context.Background(), bin, "--config", cfg)
 	cmd.Dir = projectRoot(t)
-	cmd.Env = append(os.Environ(), "AGENTMESH_WORKER_CONCURRENCY=0")
+	cmd.Env = append(os.Environ(), "PHEROMONEAI_WORKER_CONCURRENCY=0")
 	out, err := cmd.CombinedOutput()
 	if err == nil {
 		t.Fatalf("expected non-zero exit, got nil. output: %s", out)
@@ -202,7 +202,7 @@ logging:
 	}
 }
 
-// Scenario: env var 覆盖 — AGENTMESH_DATABASE_HOST 注入到加载后的配置。
+// Scenario: env var 覆盖 — PHEROMONEAI_DATABASE_HOST 注入到加载后的配置。
 // 间接验证：用 --config 指定一个文件，env 覆盖 database.host，进程能打印启动
 // banner（banner 在 PG/Redis 连接之前输出，故无需真实 DB 即可观测）。
 func TestEnvVarOverrideAllowsStartup(t *testing.T) {
@@ -211,12 +211,12 @@ func TestEnvVarOverrideAllowsStartup(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "minimal.yaml")
 	if err := os.WriteFile(cfg, []byte(`
 app:
-  name: agentmesh
+  name: pheromoneai
 http:
   port: 8080
 database:
-  name: agentmesh
-  user: agentmesh
+  name: pheromoneai
+  user: pheromoneai
 redis:
   url: redis://localhost:6379/0
 logging:
@@ -228,7 +228,7 @@ logging:
 
 	cmd := exec.CommandContext(context.Background(), bin, "--config", cfg)
 	cmd.Dir = projectRoot(t)
-	cmd.Env = append(os.Environ(), append(cryptoEnvExtras, "AGENTMESH_DATABASE_HOST=db.from.env")...)
+	cmd.Env = append(os.Environ(), append(cryptoEnvExtras, "PHEROMONEAI_DATABASE_HOST=db.from.env")...)
 	captured := startAndCaptureBanner(t, cmd)
 
 	if !strings.Contains(captured, `"msg":"starting"`) {

@@ -1,6 +1,6 @@
 // Package tools implements the two A2A tools the Worker injects into every
 // Agent's tool list: discover_agents (catalog search) and a2a_call (invoke
-// another agent, sync or async). Both implement the agentmesh plugin.Tool
+// another agent, sync or async). Both implement the pheromoneai plugin.Tool
 // interface (Name/Description/Invoke); the Worker wraps them via
 // plugin.NewEinoTool so eino's ReAct loop can call them.
 //
@@ -14,8 +14,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/agentmesh/agentmesh/internal/a2a"
-	"github.com/agentmesh/agentmesh/internal/plugin"
+	"github.com/PheromoneAI/pheromoneai/internal/a2a"
+	"github.com/PheromoneAI/pheromoneai/internal/plugin"
 )
 
 // discoverTool implements plugin.Tool for discover_agents.

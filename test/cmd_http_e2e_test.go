@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentmesh/agentmesh/test/dbtest"
+	"github.com/PheromoneAI/pheromoneai/test/dbtest"
 )
 
 // parsePgURL2 extracts host/port/db/user/pass from a postgres:// URL so the
@@ -45,8 +45,8 @@ func startBinaryWithStores(t *testing.T, name, addr string, env []string) *exec.
 	cmd.Dir = projectRoot(t)
 	cmd.Env = append(os.Environ(), env...)
 	cmd.Env = append(cmd.Env,
-		"AGENTMESH_HTTP_GATEWAY_ADDR="+addr,
-		"AGENTMESH_HTTP_ADMIN_ADDR="+addr,
+		"PHEROMONEAI_HTTP_GATEWAY_ADDR="+addr,
+		"PHEROMONEAI_HTTP_ADMIN_ADDR="+addr,
 	)
 	// admin/gateway need a JWT secret + AES key to clear Validate and OpenCrypto
 	// (add-crypto-and-jwt-utilities). worker only needs the AES key; injecting
@@ -85,15 +85,15 @@ func TestGatewayReadyProbeE2E(t *testing.T) {
 	host, port, db, user, pass := parsePgURL2(pgH.ConnString)
 	addr := freePort(t)
 	env := []string{
-		"AGENTMESH_ENV=development",
-		"AGENTMESH_DATABASE_HOST=" + host,
-		"AGENTMESH_DATABASE_PORT=" + port,
-		"AGENTMESH_DATABASE_NAME=" + db,
-		"AGENTMESH_DATABASE_USER=" + user,
-		"AGENTMESH_DATABASE_PASSWORD=" + pass,
-		"AGENTMESH_DATABASE_SSLMODE=disable",
-		"AGENTMESH_REDIS_URL=" + redisH.URL,
-		"AGENTMESH_HTTP_GATEWAY_ADDR=" + addr,
+		"PHEROMONEAI_ENV=development",
+		"PHEROMONEAI_DATABASE_HOST=" + host,
+		"PHEROMONEAI_DATABASE_PORT=" + port,
+		"PHEROMONEAI_DATABASE_NAME=" + db,
+		"PHEROMONEAI_DATABASE_USER=" + user,
+		"PHEROMONEAI_DATABASE_PASSWORD=" + pass,
+		"PHEROMONEAI_DATABASE_SSLMODE=disable",
+		"PHEROMONEAI_REDIS_URL=" + redisH.URL,
+		"PHEROMONEAI_HTTP_GATEWAY_ADDR=" + addr,
 	}
 
 	cmd := startBinaryWithStores(t, "gateway", addr, env)

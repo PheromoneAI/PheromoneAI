@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/agentmesh/agentmesh/internal/eval"
+	"github.com/PheromoneAI/pheromoneai/internal/eval"
 )
 
 // fakeStore is an in-memory eval.Store for handler tests.

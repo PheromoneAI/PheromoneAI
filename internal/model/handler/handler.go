@@ -6,11 +6,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
-	"github.com/agentmesh/agentmesh/internal/model"
-	"github.com/agentmesh/agentmesh/internal/rbac"
-	"github.com/agentmesh/agentmesh/internal/team"
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/internal/httpserver/middleware"
+	"github.com/PheromoneAI/pheromoneai/internal/model"
+	"github.com/PheromoneAI/pheromoneai/internal/rbac"
+	"github.com/PheromoneAI/pheromoneai/internal/team"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // Handler serves all /api/teams/:tid/models routes. A single instance is

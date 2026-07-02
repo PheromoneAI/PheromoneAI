@@ -1,4 +1,4 @@
-// Command worker is the entry point of the agentmesh worker binary.
+// Command worker is the entry point of the pheromoneai worker binary.
 //
 // worker runs the eino execution engine. It has no business HTTP entry point
 // (only /health, /ready, /metrics on a lightweight mux) and consumes the runs
@@ -16,24 +16,24 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/agentmesh/agentmesh/internal/a2a"
-	"github.com/agentmesh/agentmesh/internal/agent/callback"
-	"github.com/agentmesh/agentmesh/internal/agent/run"
-	"github.com/agentmesh/agentmesh/internal/bootstrap"
-	"github.com/agentmesh/agentmesh/internal/config"
-	"github.com/agentmesh/agentmesh/internal/crypto"
-	"github.com/agentmesh/agentmesh/internal/eval"
-	"github.com/agentmesh/agentmesh/internal/health"
-	"github.com/agentmesh/agentmesh/internal/memory"
-	"github.com/agentmesh/agentmesh/internal/model"
-	"github.com/agentmesh/agentmesh/internal/model/providers"
-	"github.com/agentmesh/agentmesh/internal/plugin"
-	pluginbuiltin "github.com/agentmesh/agentmesh/internal/plugin/builtin"
-	"github.com/agentmesh/agentmesh/internal/ratelimit"
-	"github.com/agentmesh/agentmesh/internal/store/pg"
-	"github.com/agentmesh/agentmesh/internal/streambridge"
-	"github.com/agentmesh/agentmesh/internal/worker"
-	"github.com/agentmesh/agentmesh/internal/worker/checkpoint"
+	"github.com/PheromoneAI/pheromoneai/internal/a2a"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/callback"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/run"
+	"github.com/PheromoneAI/pheromoneai/internal/bootstrap"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/eval"
+	"github.com/PheromoneAI/pheromoneai/internal/health"
+	"github.com/PheromoneAI/pheromoneai/internal/memory"
+	"github.com/PheromoneAI/pheromoneai/internal/model"
+	"github.com/PheromoneAI/pheromoneai/internal/model/providers"
+	"github.com/PheromoneAI/pheromoneai/internal/plugin"
+	pluginbuiltin "github.com/PheromoneAI/pheromoneai/internal/plugin/builtin"
+	"github.com/PheromoneAI/pheromoneai/internal/ratelimit"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg"
+	"github.com/PheromoneAI/pheromoneai/internal/streambridge"
+	"github.com/PheromoneAI/pheromoneai/internal/worker"
+	"github.com/PheromoneAI/pheromoneai/internal/worker/checkpoint"
 )
 
 func main() {

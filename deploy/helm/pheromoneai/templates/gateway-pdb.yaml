@@ -1,0 +1,16 @@
+{{- if and .Values.gateway.enabled .Values.gateway.pdb.enabled -}}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "pheromoneai.fullname" . }}-gateway
+  labels:
+    {{- include "pheromoneai.labels" . | nindent 4 }}
+    component: gateway
+spec:
+  minAvailable: {{ .Values.gateway.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "pheromoneai.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      component: gateway
+{{- end -}}

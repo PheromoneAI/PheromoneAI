@@ -2,7 +2,7 @@
 
 ## Purpose
 
-为 agentmesh **B 端平台用户**（Web 后台的运营/开发者）提供基于 OIDC（GitHub 优先）的统一登录、JWT 鉴权和 RBAC 权限控制；为 **C 端终端用户**（通过 IM 渠道与 Agent 对话的人）提供跨来源身份映射。B 端与 C 端身份严格分离、不互通。
+为 pheromoneai **B 端平台用户**（Web 后台的运营/开发者）提供基于 OIDC（GitHub 优先）的统一登录、JWT 鉴权和 RBAC 权限控制；为 **C 端终端用户**（通过 IM 渠道与 Agent 对话的人）提供跨来源身份映射。B 端与 C 端身份严格分离、不互通。
 
 详细背景见 `docs/design/03-oidc-authentication.md`。
 ## Requirements
@@ -85,7 +85,7 @@
 
 - **WHEN** 用户访问 `/login` 点击「GitHub 登录」
 - **THEN** Gateway 生成 `state` 随机串存入 cookie（防 CSRF）
-- **AND** 重定向到 `https://github.com/login/oauth/authorize?client_id=...&redirect_uri=https://agentmesh.example.com/api/auth/callback&scope=read:user&state=<state>`
+- **AND** 重定向到 `https://github.com/login/oauth/authorize?client_id=...&redirect_uri=https://pheromoneai.example.com/api/auth/callback&scope=read:user&state=<state>`
 - **AND** 用户在 GitHub 授权后回调到 `/api/auth/callback?code=...&state=...`
 - **AND** Gateway 校验 `state` 与 cookie 一致
 - **AND** Gateway 用 `code` 调用 `https://github.com/login/oauth/access_token` 换取 `access_token`
@@ -205,8 +205,8 @@
   - `sub`：`user_id`
   - `iat`：签发时间（秒）
   - `exp`：过期时间，默认 `iat + 86400`（24h）
-  - `iss`：`agentmesh`
-  - `aud`：可选，默认 `agentmesh-web`
+  - `iss`：`pheromoneai`
+  - `aud`：可选，默认 `pheromoneai-web`
 
 #### Scenario: 密钥未配置时拒绝启动
 

@@ -1,4 +1,4 @@
-// Package handler holds the shared HTTP handlers mounted on every agentmesh
+// Package handler holds the shared HTTP handlers mounted on every pheromoneai
 // HTTP server (admin, gateway). The worker does not use gin and reuses the
 // underlying internal/health check directly via its own mux.
 package handler
@@ -8,7 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/health"
+	"github.com/PheromoneAI/pheromoneai/internal/health"
 )
 
 // Liveness is the /health handler: always 200. It never touches dependencies so

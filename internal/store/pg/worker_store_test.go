@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentmesh/agentmesh/internal/store/pg"
-	"github.com/agentmesh/agentmesh/internal/worker"
-	"github.com/agentmesh/agentmesh/test/dbtest"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg"
+	"github.com/PheromoneAI/pheromoneai/internal/worker"
+	"github.com/PheromoneAI/pheromoneai/test/dbtest"
 )
 
 // newWorkerDB migrates a fresh pgvector container and returns the pg.Client

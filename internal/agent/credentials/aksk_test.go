@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agentmesh/agentmesh/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
 )
 
 func TestGenerateAKSKFormat(t *testing.T) {
@@ -54,7 +54,7 @@ func TestGenerateAKSKUniqueness(t *testing.T) {
 }
 
 // fakeCipher builds a deterministic AES-256-GCM cipher for round-trip tests so
-// the suite does not depend on a real AGENTMESH_CRYPTO_ENCRYPTION_KEY env var.
+// the suite does not depend on a real PHEROMONEAI_CRYPTO_ENCRYPTION_KEY env var.
 func fakeCipher(t *testing.T) *crypto.Cipher {
 	t.Helper()
 	key := sha256.Sum256([]byte("test-key-credentials"))

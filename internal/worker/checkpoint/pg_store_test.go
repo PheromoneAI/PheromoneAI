@@ -8,8 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/agentmesh/agentmesh/internal/worker/checkpoint"
-	"github.com/agentmesh/agentmesh/test/dbtest"
+	"github.com/PheromoneAI/pheromoneai/internal/worker/checkpoint"
+	"github.com/PheromoneAI/pheromoneai/test/dbtest"
 )
 
 // newPool migrates a fresh pgvector container and returns a pgxpool over it

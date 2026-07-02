@@ -3,7 +3,7 @@
 -- DDL aligns with docs/design/08-database-schema.md §8.4.1 (runs), §8.4.2
 -- (threads_meta), §8.4.3 (run_events), §8.4.4 (feedback), and the HITL/eval
 -- extensions. This is a fresh, complete schema (NOT an incremental ALTER on
--- top of hermes-agent); agentmesh is a greenfield project.
+-- top of hermes-agent); pheromoneai is a greenfield project.
 --
 -- No FKs point at runs/threads_meta from the event/audit tables:
 --   runs.assistant_id        -> agents.agent_id   NO FK (Agent soft/purge delete

@@ -1,0 +1,176 @@
+{
+  "annotations": { "list": [] },
+  "title": "pheromoneai-agent-detail",
+  "uid": "pheromoneai-agent-detail",
+  "version": 1,
+  "schemaVersion": 39,
+  "tags": ["pheromoneai", "agent"],
+  "time": { "from": "now-6h", "to": "now" },
+  "refresh": "30s",
+  "description": "单 Agent 详情。注意：worker / cancel / http 指标按设计不含 agent_id 标签（高基数排除），仅 eval / quota / a2a 指标可按 agent 切片。下面可切片的 panel 用 $agent_id 过滤；不可切片的 panel 展示全局视图作为上下文。",
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": { "text": "Prometheus", "value": "Prometheus" }
+      },
+      {
+        "name": "agent_id",
+        "type": "query",
+        "datasource": { "uid": "$datasource", "type": "prometheus" },
+        "query": "label_values(eval_runs_total, agent_id)",
+        "refresh": 2,
+        "includeAll": false,
+        "multi": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "该 Agent 评估运行 (按 status)",
+      "type": "timeseries",
+      "datasource": { "uid": "$datasource", "type": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": { "unit": "ops", "custom": { "drawStyle": "line", "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(eval_runs_total{agent_id=\"$agent_id\"}[1m])) by (status)",
+          "legendFormat": "{{status}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "该 Agent 评估 test_case 通过率",
+      "type": "timeseries",
+      "datasource": { "uid": "$datasource", "type": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "fieldConfig": {
+        "defaults": { "unit": "percentunit", "custom": { "drawStyle": "line", "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(eval_test_cases_total{agent_id=\"$agent_id\",status=\"passed\"}[5m])) / sum(rate(eval_test_cases_total{agent_id=\"$agent_id\"}[5m]))",
+          "legendFormat": "pass rate",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "该 Agent 配额触发 (按 dimension)",
+      "type": "timeseries",
+      "datasource": { "uid": "$datasource", "type": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "fieldConfig": {
+        "defaults": { "unit": "ops", "custom": { "drawStyle": "line", "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(agent_quota_breach_total{agent_id=\"$agent_id\"}[1m])) by (dimension)",
+          "legendFormat": "{{dimension}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "该 Agent Token 用量 (按 window)",
+      "type": "timeseries",
+      "datasource": { "uid": "$datasource", "type": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "fieldConfig": {
+        "defaults": { "unit": "short", "custom": { "drawStyle": "line", "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(agent_quota_tokens_used{agent_id=\"$agent_id\"}[1m])) by (window)",
+          "legendFormat": "{{window}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "该 Agent 作为 caller 的 A2A 调用 (按 status)",
+      "type": "timeseries",
+      "datasource": { "uid": "$datasource", "type": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "fieldConfig": {
+        "defaults": { "unit": "ops", "custom": { "drawStyle": "line", "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(a2a_tasks_total{caller_agent=\"$agent_id\"}[1m])) by (status)",
+          "legendFormat": "{{status}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "该 Agent 作为 target 的 A2A 调用 (按 status)",
+      "type": "timeseries",
+      "datasource": { "uid": "$datasource", "type": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "fieldConfig": {
+        "defaults": { "unit": "ops", "custom": { "drawStyle": "line", "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(a2a_tasks_total{target_agent=\"$agent_id\"}[1m])) by (status)",
+          "legendFormat": "{{status}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "全局 Worker 任务 (无 agent 切片, 上下文)",
+      "type": "timeseries",
+      "datasource": { "uid": "$datasource", "type": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "fieldConfig": {
+        "defaults": { "unit": "ops", "custom": { "drawStyle": "line", "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(worker_tasks_completed_total[1m])) by (status)",
+          "legendFormat": "{{status}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "全局 LLM Token 吞吐 (无 agent 切片, 上下文)",
+      "type": "timeseries",
+      "datasource": { "uid": "$datasource", "type": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+      "fieldConfig": {
+        "defaults": { "unit": "ops", "custom": { "drawStyle": "line", "fillOpacity": 10 } },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(llm_tokens_total[1m])) by (model_provider, type)",
+          "legendFormat": "{{model_provider}} {{type}}",
+          "refId": "A"
+        }
+      ]
+    }
+  ]
+}

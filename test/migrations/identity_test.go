@@ -14,8 +14,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/agentmesh/agentmesh/migrations"
-	"github.com/agentmesh/agentmesh/test/dbtest"
+	"github.com/PheromoneAI/pheromoneai/migrations"
+	"github.com/PheromoneAI/pheromoneai/test/dbtest"
 )
 
 // tableExists reports whether a table exists in the public schema.

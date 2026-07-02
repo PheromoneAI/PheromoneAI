@@ -1,6 +1,6 @@
 # 评估面板使用指南
 
-agentmesh 评估面板（`/agents/:name/eval/*`）用于为 Agent 编写评估场景、运行评估、查看结果与对比。后端能力由 `add-eval-system` 提供，前端由 `add-web-eval-panel` 实现。
+pheromoneai 评估面板（`/agents/:name/eval/*`）用于为 Agent 编写评估场景、运行评估、查看结果与对比。后端能力由 `add-eval-system` 提供，前端由 `add-web-eval-panel` 实现。
 
 ## 入口
 

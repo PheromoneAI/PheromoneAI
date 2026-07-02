@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // Field-length / value bounds matching the 0004 agents columns.

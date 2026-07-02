@@ -3,7 +3,7 @@ package worker
 import (
 	"context"
 
-	"github.com/agentmesh/agentmesh/internal/eval"
+	"github.com/PheromoneAI/pheromoneai/internal/eval"
 )
 
 // noopJudgeClient is a v0.1 stand-in for the real LLM-backed JudgeClient. The

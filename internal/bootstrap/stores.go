@@ -8,9 +8,9 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/agentmesh/agentmesh/internal/config"
-	"github.com/agentmesh/agentmesh/internal/store/pg"
-	redisstore "github.com/agentmesh/agentmesh/internal/store/redis"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg"
+	redisstore "github.com/PheromoneAI/pheromoneai/internal/store/redis"
 )
 
 // Stores holds the open PG and Redis clients. Components that need data access
@@ -23,7 +23,7 @@ type Stores struct {
 
 // OpenStores opens the PG and Redis clients against the loaded config, failing
 // fast (exit 1) if either is unreachable. PG is opened first because Redis-only
-// operation is not useful in agentmesh (every Redis consumer also reads PG).
+// operation is not useful in pheromoneai (every Redis consumer also reads PG).
 func OpenStores(cfg *config.Config) *Stores {
 	ctx := context.Background()
 

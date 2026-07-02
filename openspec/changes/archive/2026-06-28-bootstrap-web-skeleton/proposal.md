@@ -2,7 +2,7 @@
 
 ## Why
 
-agentmesh 是中后台管理界面，需要：界面统一专业、功能开箱即用（Layout / 菜单 / 权限 / 面包屑 / 国际化）、符合国内用户审美、组件丰富、AI 友好。
+pheromoneai 是中后台管理界面，需要：界面统一专业、功能开箱即用（Layout / 菜单 / 权限 / 面包屑 / 国际化）、符合国内用户审美、组件丰富、AI 友好。
 
 **不自己从 Vite + React 拼装骨架**，而是直接采用蚂蚁集团 **Ant Design Pro V6**（2026 发布的全新版本），它是国内中后台事实标准方案，提供完整的脚手架 + 设计语言 + 业务组件（ProComponents），让我们专注业务而非基础设施。
 
@@ -44,5 +44,5 @@ agentmesh 是中后台管理界面，需要：界面统一专业、功能开箱�
 - 不实现业务页面（Team 列表、Agent 详情等由后续 web proposal 写）
 - 不引入 Storybook（ProComponents 已自带文档与示例）
 - 不实现 i18n（v0.1 中文为主，AntD Pro 国际化能力保留备用）
-- 不引入 SSR / Next.js（agentmesh 是 SPA 后台，Umi CSR 足够）
+- 不引入 SSR / Next.js（pheromoneai 是 SPA 后台，Umi CSR 足够）
 - 不引入 redux / mobx（TanStack Query + Umi model 已够）

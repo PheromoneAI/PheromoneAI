@@ -10,7 +10,7 @@
 
 ## 不用 ORM 的理由
 
-agentmesh 大量使用 PostgreSQL 高级特性：
+pheromoneai 大量使用 PostgreSQL 高级特性：
 - **Advisory Lock + FOR UPDATE SKIP LOCKED**：runs 表任务队列
 - **JSONB 操作符**：`@>` `->>'eval'`
 - **pgvector**：`embedding <=> $1` 余弦距离
@@ -68,7 +68,7 @@ migrations/
 | Stream / Pub-Sub | ✅ | ✅ |
 | OTel 集成 | ⭐ 官方 | ⭐ 官方 |
 
-**选 `go-redis/v9`**：API 易用、社区熟悉度最高、文档丰富。性能差距在 agentmesh 场景（事件流 ~100/s）不构成瓶颈。
+**选 `go-redis/v9`**：API 易用、社区熟悉度最高、文档丰富。性能差距在 pheromoneai 场景（事件流 ~100/s）不构成瓶颈。
 
 ## 连接池默认值
 

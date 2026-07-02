@@ -19,11 +19,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/eval"
-	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
-	"github.com/agentmesh/agentmesh/internal/rbac"
-	redisstore "github.com/agentmesh/agentmesh/internal/store/redis"
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/internal/eval"
+	"github.com/PheromoneAI/pheromoneai/internal/httpserver/middleware"
+	"github.com/PheromoneAI/pheromoneai/internal/rbac"
+	redisstore "github.com/PheromoneAI/pheromoneai/internal/store/redis"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // Handler serves all /api/agents/:name/eval/* + /api/eval/templates routes on

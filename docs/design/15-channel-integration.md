@@ -19,7 +19,7 @@
   │ POST (消息回调)
   ▼
 ┌─────────────────────────┐
-│  agentmesh Gateway       │
+│  pheromoneai Gateway       │
 │  /api/webhook/feishu     │
 │                          │
 │  1. 验签 (app_secret)    │
@@ -39,9 +39,9 @@ Agent 详情页 → 「渠道」Tab → 启用飞书
 1. 飞书开放平台创建应用:
    - 获取 App ID + App Secret
    - 配置消息卡片能力
-   - 配置回调地址: https://agentmesh.example.com/api/webhook/feishu
+   - 配置回调地址: https://pheromoneai.example.com/api/webhook/feishu
 
-2. agentmesh 端配置:
+2. pheromoneai 端配置:
    - 填入 App ID + App Secret (加密存储)
    - 配置路由规则: 群聊 / 关键词 / 命令
    

@@ -1,4 +1,4 @@
-// Command admin is the entry point of the agentmesh admin binary.
+// Command admin is the entry point of the pheromoneai admin binary.
 //
 // admin serves the B-side backoffice API (JWT domain): Team / Agent / Skill /
 // MCP / credential management / evaluation / sandbox / platform administration.
@@ -12,30 +12,30 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	adminhandler "github.com/agentmesh/agentmesh/internal/admin/handler"
-	credhandler "github.com/agentmesh/agentmesh/internal/agent/credentials/handler"
-	extapi "github.com/agentmesh/agentmesh/internal/agent/externalapi/handler"
-	"github.com/agentmesh/agentmesh/internal/agent/run"
-	"github.com/agentmesh/agentmesh/internal/auth"
-	"github.com/agentmesh/agentmesh/internal/bootstrap"
-	"github.com/agentmesh/agentmesh/internal/config"
-	evalhandler "github.com/agentmesh/agentmesh/internal/eval/handler"
-	"github.com/agentmesh/agentmesh/internal/httpserver"
-	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
-	"github.com/agentmesh/agentmesh/internal/memory"
-	memoryhandler "github.com/agentmesh/agentmesh/internal/memory/handler"
-	"github.com/agentmesh/agentmesh/internal/model"
-	modelhandler "github.com/agentmesh/agentmesh/internal/model/handler"
-	"github.com/agentmesh/agentmesh/internal/model/providers"
-	pluginbuiltin "github.com/agentmesh/agentmesh/internal/plugin/builtin"
-	pluginhandler "github.com/agentmesh/agentmesh/internal/plugin/handler"
-	"github.com/agentmesh/agentmesh/internal/ratelimit"
-	rlhandler "github.com/agentmesh/agentmesh/internal/ratelimit/handler"
-	"github.com/agentmesh/agentmesh/internal/rbac"
-	"github.com/agentmesh/agentmesh/internal/store/pg"
-	"github.com/agentmesh/agentmesh/internal/streambridge"
-	teamhandler "github.com/agentmesh/agentmesh/internal/team/handler"
-	"github.com/agentmesh/agentmesh/internal/upload"
+	adminhandler "github.com/PheromoneAI/pheromoneai/internal/admin/handler"
+	credhandler "github.com/PheromoneAI/pheromoneai/internal/agent/credentials/handler"
+	extapi "github.com/PheromoneAI/pheromoneai/internal/agent/externalapi/handler"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/run"
+	"github.com/PheromoneAI/pheromoneai/internal/auth"
+	"github.com/PheromoneAI/pheromoneai/internal/bootstrap"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
+	evalhandler "github.com/PheromoneAI/pheromoneai/internal/eval/handler"
+	"github.com/PheromoneAI/pheromoneai/internal/httpserver"
+	"github.com/PheromoneAI/pheromoneai/internal/httpserver/middleware"
+	"github.com/PheromoneAI/pheromoneai/internal/memory"
+	memoryhandler "github.com/PheromoneAI/pheromoneai/internal/memory/handler"
+	"github.com/PheromoneAI/pheromoneai/internal/model"
+	modelhandler "github.com/PheromoneAI/pheromoneai/internal/model/handler"
+	"github.com/PheromoneAI/pheromoneai/internal/model/providers"
+	pluginbuiltin "github.com/PheromoneAI/pheromoneai/internal/plugin/builtin"
+	pluginhandler "github.com/PheromoneAI/pheromoneai/internal/plugin/handler"
+	"github.com/PheromoneAI/pheromoneai/internal/ratelimit"
+	rlhandler "github.com/PheromoneAI/pheromoneai/internal/ratelimit/handler"
+	"github.com/PheromoneAI/pheromoneai/internal/rbac"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg"
+	"github.com/PheromoneAI/pheromoneai/internal/streambridge"
+	teamhandler "github.com/PheromoneAI/pheromoneai/internal/team/handler"
+	"github.com/PheromoneAI/pheromoneai/internal/upload"
 )
 
 func main() {

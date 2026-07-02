@@ -2,17 +2,17 @@
 
 ## 1. Go 工程初始化
 
-- [x] 1.1 创建 `go.mod`，module path `github.com/agentmesh/agentmesh`，go directive `1.26`
+- [x] 1.1 创建 `go.mod`，module path `github.com/PheromoneAI/pheromoneai`，go directive `1.26`
 - [x] 1.2 创建 `.gitignore`（排除 `bin/`、`dist/`、`*.log`、`coverage.out`、`.env`、IDE 文件）
 - [x] 1.3 创建 `.editorconfig`（统一缩进 / LF 行尾 / UTF-8）
 - [x] 1.4 创建标准目录结构：`cmd/admin`、`cmd/gateway`、`cmd/worker`、`cmd/cronjobs`、`internal/`、`pkg/`、`configs/`、`migrations/`、`scripts/`、`test/`、`docs/`
 
 ## 2. 最小可编译入口
 
-- [x] 2.1 `cmd/admin/main.go`：打印 `agentmesh-admin version <ver>` 后退出
-- [x] 2.2 `cmd/gateway/main.go`：打印 `agentmesh-gateway version <ver>` 后退出
-- [x] 2.3 `cmd/worker/main.go`：打印 `agentmesh-worker version <ver>` 后退出
-- [x] 2.4 `cmd/cronjobs/main.go`：打印 `agentmesh-cronjobs version <ver>` 后退出（接受 `-task=<name>` 参数占位）
+- [x] 2.1 `cmd/admin/main.go`：打印 `pheromoneai-admin version <ver>` 后退出
+- [x] 2.2 `cmd/gateway/main.go`：打印 `pheromoneai-gateway version <ver>` 后退出
+- [x] 2.3 `cmd/worker/main.go`：打印 `pheromoneai-worker version <ver>` 后退出
+- [x] 2.4 `cmd/cronjobs/main.go`：打印 `pheromoneai-cronjobs version <ver>` 后退出（接受 `-task=<name>` 参数占位）
 - [x] 2.5 使用 `-ldflags "-X main.version=..."` 注入版本号
 - [x] 2.6 `pkg/version/version.go`：导出 `Version`、`Commit`、`BuildTime` 三个变量
 

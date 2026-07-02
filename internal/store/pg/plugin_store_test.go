@@ -8,9 +8,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/agentmesh/agentmesh/internal/crypto"
-	"github.com/agentmesh/agentmesh/internal/plugin"
-	"github.com/agentmesh/agentmesh/internal/store/pg"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/plugin"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg"
 )
 
 func pluginTestCipher(t *testing.T) *crypto.Cipher {

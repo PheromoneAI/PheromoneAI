@@ -13,7 +13,7 @@
 
 本 proposal 把它们一次性补齐，作为 v0.1 上线的运维基础设施。
 
-完成后 agentmesh 可一键 `helm install agentmesh` 完整部署。
+完成后 pheromoneai 可一键 `helm install pheromoneai` 完整部署。
 
 ## What Changes
 
@@ -22,17 +22,17 @@
   - 提供 `WrapPushgateway(jobName, registry)` 供 cronjobs push 用
 - 新增 `/metrics` 端点（**admin 8080、gateway 8081、worker 8090**，独立端口）
 - 新增 Loki/Promtail 集成：slog JSON 输出 → Promtail 自动采集（label `component ∈ {admin, gateway, worker, cronjob}`）
-- 新增 Grafana Dashboard JSON 文件（agentmesh-overview, agentmesh-agent-detail, agentmesh-eval, agentmesh-quota）
-- 新增 AlertManager 规则（agentmesh-alerts.yaml）：
+- 新增 Grafana Dashboard JSON 文件（pheromoneai-overview, pheromoneai-agent-detail, pheromoneai-eval, pheromoneai-quota）
+- 新增 AlertManager 规则（pheromoneai-alerts.yaml）：
   - Worker 心跳 lag
   - Redis 不可达比例
   - CronJob 连续失败
   - 软限触发暴增
   - LLM 错误率高
   - admin / gateway 健康端点失败
-- 新增 Helm Chart `deploy/helm/agentmesh/`：
-  - **admin Deployment + Service + Ingress**（B 端 Web 域名，如 `agentmesh.example.com`）
-  - **gateway Deployment + Service + Ingress**（外部 API 域名，如 `api.agentmesh.example.com`）
+- 新增 Helm Chart `deploy/helm/pheromoneai/`：
+  - **admin Deployment + Service + Ingress**（B 端 Web 域名，如 `pheromoneai.example.com`）
+  - **gateway Deployment + Service + Ingress**（外部 API 域名，如 `api.pheromoneai.example.com`）
   - Worker Deployment + Service（仅 metrics）
   - CronJobs 7 个
   - Postgres / Redis / MinIO（v0.1 自带 chart 依赖，v0.2 可拆为生产数据库）
@@ -49,9 +49,9 @@
   - `web-frontend` ADDED Requirements（运维监控页面占位，由 Grafana 接管，不在 Web 实现）
 - 影响代码：
   - 新建 `internal/metrics/{registry,pushgateway}.go`
-  - 新建 `deploy/helm/agentmesh/` 完整目录（含 admin + gateway 独立 Deployment）
+  - 新建 `deploy/helm/pheromoneai/` 完整目录（含 admin + gateway 独立 Deployment）
   - 新建 `deploy/grafana/dashboards/*.json`
-  - 新建 `deploy/prometheus/rules/agentmesh-alerts.yaml`
+  - 新建 `deploy/prometheus/rules/pheromoneai-alerts.yaml`
   - 修改 `cmd/{admin,gateway,worker,cronjobs}/main.go`：注册 /metrics 端点
 
 ## Dependencies

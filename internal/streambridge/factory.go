@@ -5,7 +5,7 @@ import (
 	"os"
 	"time"
 
-	redisstore "github.com/agentmesh/agentmesh/internal/store/redis"
+	redisstore "github.com/PheromoneAI/pheromoneai/internal/store/redis"
 )
 
 // BackendRedis / BackendMemory are the supported stream_bridge.backend values.

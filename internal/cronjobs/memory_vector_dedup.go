@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"math"
 
-	"github.com/agentmesh/agentmesh/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
 )
 
 // memoryVectorDedupTask scans each (uid, agent_id) fact group and removes

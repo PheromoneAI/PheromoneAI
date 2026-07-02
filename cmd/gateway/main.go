@@ -1,4 +1,4 @@
-// Command gateway is the entry point of the agentmesh gateway binary.
+// Command gateway is the entry point of the pheromoneai gateway binary.
 //
 // gateway is the external entry point (Bearer/HMAC domain): /api/v1/* runs,
 // /a2a/* protocol, /share/* public reports, and /api/v1/callbacks/mcp/* async
@@ -12,20 +12,20 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/a2a"
-	a2ahandler "github.com/agentmesh/agentmesh/internal/a2a/handler"
-	"github.com/agentmesh/agentmesh/internal/agent/callback"
-	"github.com/agentmesh/agentmesh/internal/agent/credentials"
-	"github.com/agentmesh/agentmesh/internal/agent/externalapi/handler"
-	"github.com/agentmesh/agentmesh/internal/agent/run"
-	"github.com/agentmesh/agentmesh/internal/bootstrap"
-	"github.com/agentmesh/agentmesh/internal/config"
-	"github.com/agentmesh/agentmesh/internal/crypto"
-	"github.com/agentmesh/agentmesh/internal/httpserver"
-	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
-	"github.com/agentmesh/agentmesh/internal/ratelimit"
-	"github.com/agentmesh/agentmesh/internal/store/pg"
-	"github.com/agentmesh/agentmesh/internal/streambridge"
+	"github.com/PheromoneAI/pheromoneai/internal/a2a"
+	a2ahandler "github.com/PheromoneAI/pheromoneai/internal/a2a/handler"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/callback"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/credentials"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/externalapi/handler"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/run"
+	"github.com/PheromoneAI/pheromoneai/internal/bootstrap"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/httpserver"
+	"github.com/PheromoneAI/pheromoneai/internal/httpserver/middleware"
+	"github.com/PheromoneAI/pheromoneai/internal/ratelimit"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg"
+	"github.com/PheromoneAI/pheromoneai/internal/streambridge"
 )
 
 func main() {

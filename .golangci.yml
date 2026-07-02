@@ -1,4 +1,4 @@
-# golangci-lint configuration for agentmesh
+# golangci-lint configuration for PheromoneAI
 #
 # Uses golangci-lint v2.x. The v1.x series (v1.63.4 originally pinned by the
 # spec) is no longer installable: its transitive dependency
@@ -105,7 +105,7 @@ formatters:
   settings:
     goimports:
       local-prefixes:
-        - github.com/agentmesh/agentmesh
+        - github.com/PheromoneAI/pheromoneai
 
 issues:
   max-issues-per-linter: 0

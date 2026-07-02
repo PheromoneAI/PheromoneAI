@@ -2,7 +2,7 @@
 
 ## 项目介绍
 
-**agentmesh** 是单公司内的 **Agent 孵化平台**，采用类 GitHub 的 Team → Agent 两层模型。让团队可以：
+**PheromoneAI** 是单公司内的 **Agent 孵化平台**，采用类 GitHub 的 Team → Agent 两层模型。让团队可以：
 
 - 创建和管理多个 AI Agent（配置人设、技能、工具、模型）
 - 在 Web 沙盒中测试和调试 Agent
@@ -27,7 +27,7 @@
 
 ## 架构总览
 
-agentmesh 是**四层无状态架构**：
+PheromoneAI 是**四层无状态架构**：
 
 ```
 Web (React + TS)
@@ -63,7 +63,7 @@ Redis Stream/Pub-Sub ┘
 | `eino/schema` | 消息类型 |
 | `eino/callbacks` | 观测/中间件接口 |
 
-**注意**：eino 不内置 PostgreSQL CheckpointStore。agentmesh 自行实现 `adk.CheckPointStore` 接口（`Get(ctx, id) ([]byte, bool, error)` / `Set(ctx, id, data)`），底层存储为 PostgreSQL。
+**注意**：eino 不内置 PostgreSQL CheckpointStore。PheromoneAI 自行实现 `adk.CheckPointStore` 接口（`Get(ctx, id) ([]byte, bool, error)` / `Set(ctx, id, data)`），底层存储为 PostgreSQL。
 
 ## 核心术语
 
@@ -77,7 +77,7 @@ Redis Stream/Pub-Sub ┘
 | **StreamBridge** | 跨进程事件管道：Worker → Redis Stream → Gateway → SSE → 前端 |
 | **A2A** | Agent-to-Agent，Agent 之间互相发现和调用的协议 |
 | **Agent Card** | Agent 的能力描述，用于 A2A 运行时发现 |
-| **B 端用户** | 通过 Web 登录 agentmesh 后台的运营/开发者，认证用 JWT，主键 `user_id` |
+| **B 端用户** | 通过 Web 登录 PheromoneAI 后台的运营/开发者，认证用 JWT，主键 `user_id` |
 | **C 端用户** | 通过 IM 渠道与 Agent 对话的终端用户，主键 `uid`（来自 `user_mappings`） |
 | **Visibility** | Agent 可见性：`private`（仅同 Team）/ `public`（全平台） |
 
@@ -278,5 +278,5 @@ font-family:
 1. **Agent 是组织资产，不是个人工具**：Agent 必须归属 Team，`created_by` 仅审计字段
 2. **Gateway/Worker 严格分离**：Gateway 不执行 Agent，Worker 不接入网络请求
 3. **生产/评估隔离**：评估通过 thread_id 前缀（`eval-...`）和 `metadata_json.eval=true` 隔离，不计入配额
-4. **eino 是依赖，不是 fork**：所有 agentmesh 特有能力（PG CheckpointStore、StreamBridge、Memory）走 callback/middleware 接口扩展
+4. **eino 是依赖，不是 fork**：所有 PheromoneAI 特有能力（PG CheckpointStore、StreamBridge、Memory）走 callback/middleware 接口扩展
 5. **不重复造轮子**：成熟库优先（pgx 而非自实现连接池、AntD Pro 而非自拼 Layout）

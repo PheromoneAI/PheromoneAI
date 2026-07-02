@@ -27,7 +27,7 @@
 
 - **WHEN** BuildAgentCard 被调用
 - **THEN** 返回 JSON 含：
-  - `name`, `description`, `url`, `provider="agentmesh"`
+  - `name`, `description`, `url`, `provider="pheromoneai"`
   - `visibility`, `team_id`
   - `capabilities: {streaming: true, pushNotifications: false}`
   - `skills: [{name, description, inputModes, outputModes}, ...]`

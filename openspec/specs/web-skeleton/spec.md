@@ -62,7 +62,7 @@ TBD - created by archiving change bootstrap-web-skeleton. Update Purpose after a
 
 - **GIVEN** `src/app.tsx` 中的 `layout` 函数
 - **THEN** 返回 ProLayoutProps，至少含：
-  - `title: 'agentmesh'`
+  - `title: 'pheromoneai'`
   - `logo`：本地 logo.svg
   - `navTheme: 'light'`（避免深色 AI 味）
   - `layout: 'mix'`（顶栏 + 侧栏混合）

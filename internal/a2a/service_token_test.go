@@ -8,15 +8,15 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/agentmesh/agentmesh/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
 )
 
 func testSigner(t *testing.T) *ServiceTokenSigner {
 	t.Helper()
 	s, err := NewServiceTokenSigner(crypto.SignerConfig{
 		Secret:   []byte("test-secret-at-least-32-characters-long-xxxx"),
-		Issuer:   "agentmesh",
-		Audience: "agentmesh",
+		Issuer:   "pheromoneai",
+		Audience: "pheromoneai",
 	})
 	if err != nil {
 		t.Fatalf("NewServiceTokenSigner: %v", err)

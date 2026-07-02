@@ -152,7 +152,7 @@ Worker 通过以下步骤执行一个 run：
 2. **加载模型**：用 `agents.model_name` 查 `team_models` 表，获取 `api_key_encrypted` 和 `model_name`，解密后初始化对应的 `model.BaseChatModel` 实现（如 Anthropic Provider）。
 3. **加载工具和 Skill**：按 Agent 配置的 `tool_groups` 过滤工具列表；按 `agent_skills` 关联关系加载对应 SKILL.md 文件（通过 eino `adk/middlewares/skill` Backend 接口）。
 4. **构建 Agent**：调用 `adk.NewChatModelAgent(ctx, &adk.ChatModelAgentConfig{Model: model, ToolsConfig: ..., Instruction: soulMD, ...})` 构建 Agent 实例。
-5. **构建 Runner**：调用 `adk.NewRunner(ctx, adk.RunnerConfig{Agent: agent, CheckPointStore: pgStore})` 创建 Runner，其中 `pgStore` 是 agentmesh 自实现的 PostgreSQL CheckpointStore。
+5. **构建 Runner**：调用 `adk.NewRunner(ctx, adk.RunnerConfig{Agent: agent, CheckPointStore: pgStore})` 创建 Runner，其中 `pgStore` 是 pheromoneai 自实现的 PostgreSQL CheckpointStore。
 6. **执行**：
    - 新 run（无 checkpoint）：`runner.Run(ctx, input.Messages)`
    - 续跑（有 checkpoint，thread_id 已存在）：`runner.Resume(ctx, run.ThreadID)`（eino 自动从 CheckpointStore 加载上次状态）
@@ -164,11 +164,11 @@ Worker 通过以下步骤执行一个 run：
 // internal/worker/runner.go — 接口约定（非完整实现）
 
 type Runner struct {
-    modelProvider model.LLMProvider    // agentmesh 自定义 Provider 包装接口
+    modelProvider model.LLMProvider    // pheromoneai 自定义 Provider 包装接口
     toolRegistry  *agent.ToolRegistry
     skillBackend  skill.Backend        // eino adk/middlewares/skill Backend 接口
     mcpClients    map[string]*mcp.Client
-    cpStore       adk.CheckPointStore  // agentmesh 自实现的 PostgreSQL CheckpointStore
+    cpStore       adk.CheckPointStore  // pheromoneai 自实现的 PostgreSQL CheckpointStore
     publisher     *redis.Publisher
     store         store.RunStore
 }
@@ -210,7 +210,7 @@ K8s CronJob, 每分钟执行一次:
 
 ## 5.8 断点续传
 
-eino 的 CheckpointStore 机制自动处理状态持久化。agentmesh 实现 `adk.CheckPointStore` 接口（`Get/Set` 方法），底层存储为 PostgreSQL `checkpoints` 表。
+eino 的 CheckpointStore 机制自动处理状态持久化。pheromoneai 实现 `adk.CheckPointStore` 接口（`Get/Set` 方法），底层存储为 PostgreSQL `checkpoints` 表。
 
 ```
 Worker Pod 被 Kill:

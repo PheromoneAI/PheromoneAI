@@ -6,9 +6,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/agentmesh/agentmesh/internal/config"
-	"github.com/agentmesh/agentmesh/internal/storage"
-	"github.com/agentmesh/agentmesh/test/dbtest"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/storage"
+	"github.com/PheromoneAI/pheromoneai/test/dbtest"
 )
 
 // Scenario: NewMinIOStore 启动期校验/创建 uploads bucket（与 skills bucket 同样的
@@ -20,8 +20,8 @@ func TestNewMinIOStore_AutoCreatesUploadsBucket(t *testing.T) {
 
 	// 用两个不同的 bucket 名，验证都被自动创建。
 	const (
-		skillsBucket  = "agentmesh-skills-test"
-		uploadsBucket = "agentmesh-uploads-test"
+		skillsBucket  = "pheromoneai-skills-test"
+		uploadsBucket = "pheromoneai-uploads-test"
 	)
 	store, err := storage.NewMinIOStore(ctx, config.ObjectStoreConfig{
 		Endpoint:      minioH.Endpoint,
@@ -64,8 +64,8 @@ func TestNewMinIOStore_UploadsBucketMissing_NoAutoCreate(t *testing.T) {
 		Endpoint:      minioH.Endpoint,
 		AccessKey:     minioH.AccessKey,
 		SecretKey:     minioH.SecretKey,
-		Bucket:        "agentmesh-skills-prep",
-		UploadsBucket: "agentmesh-skills-prep", // 同名占位，确保 skills bucket 存在
+		Bucket:        "pheromoneai-skills-prep",
+		UploadsBucket: "pheromoneai-skills-prep", // 同名占位，确保 skills bucket 存在
 		Region:        "us-east-1",
 		AutoCreate:    true,
 	}); err != nil {
@@ -77,8 +77,8 @@ func TestNewMinIOStore_UploadsBucketMissing_NoAutoCreate(t *testing.T) {
 		Endpoint:      minioH.Endpoint,
 		AccessKey:     minioH.AccessKey,
 		SecretKey:     minioH.SecretKey,
-		Bucket:        "agentmesh-skills-prep",
-		UploadsBucket: "agentmesh-uploads-missing",
+		Bucket:        "pheromoneai-skills-prep",
+		UploadsBucket: "pheromoneai-uploads-missing",
 		Region:        "us-east-1",
 		AutoCreate:    false,
 	})

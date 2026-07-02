@@ -43,7 +43,7 @@
 1. **member 唯一**：`ZADD` 同一 member 只更新 score，天然去重——同一用户多次入队自动合并
 2. **score 做防抖窗口**：`score = now + debounce`，只取到期的，没到期的不处理
 3. **ZREM 原子认领**：返回 1 = 抢到了，返回 0 = 别人抢了——不需要额外的锁
-4. **对齐 StreamBridge**：agentmesh 已经引入 Redis，不增加新组件
+4. **对齐 StreamBridge**：pheromoneai 已经引入 Redis，不增加新组件
 
 ## 9.4 Redis 数据结构设计
 
@@ -304,7 +304,7 @@ Key 前缀隔离，互不冲突。
 
 ## 9.12 画像 vs 事实：两种数据，两种策略
 
-agentmesh v0.1 **直接使用 PostgreSQL `agent_memories` 表 + pgvector**，不经过文件存储阶段。
+pheromoneai v0.1 **直接使用 PostgreSQL `agent_memories` 表 + pgvector**，不经过文件存储阶段。
 
 | | 用户画像 (profile) | 离散事实 (facts) |
 |---|---|---|
@@ -346,13 +346,13 @@ agentmesh v0.1 **直接使用 PostgreSQL `agent_memories` 表 + pgvector**，不
 精排: cross-encoder 重排序 → top-10
 ```
 
-**agentmesh 的事实检索不需要重排序，三个条件都不满足：**
+**pheromoneai 的事实检索不需要重排序，三个条件都不满足：**
 
-**条件一：候选池太小。** 典型 RAG 从百万文档中召回 50 份再精排。agentmesh 的用户事实池只有 50-200 条，直接取 top-10，embedding 已经够准。重排序要解决的问题（"50 份里混了很多噪音"）根本不存在。
+**条件一：候选池太小。** 典型 RAG 从百万文档中召回 50 份再精排。pheromoneai 的用户事实池只有 50-200 条，直接取 top-10，embedding 已经够准。重排序要解决的问题（"50 份里混了很多噪音"）根本不存在。
 
-**条件二：事实短且含义独立。** 典型 RAG 面对的是长文档："React 18 并发特性如何影响 SSR？"——5 篇 5000 字文档，讨论不同方面，需要 cross-encoder 理解哪个真正回答了问题。agentmesh 的事实是 "用户喜欢标题带数字" vs "用户偏好正式语气" vs "用户是 SEO 运营"——每条 5-30 字，含义截然不同，embedding 直接能区分。
+**条件二：事实短且含义独立。** 典型 RAG 面对的是长文档："React 18 并发特性如何影响 SSR？"——5 篇 5000 字文档，讨论不同方面，需要 cross-encoder 理解哪个真正回答了问题。pheromoneai 的事实是 "用户喜欢标题带数字" vs "用户偏好正式语气" vs "用户是 SEO 运营"——每条 5-30 字，含义截然不同，embedding 直接能区分。
 
-**条件三：容错成本低。** 重排序需要额外调用 cross-encoder（BGE-reranker-v2 或 Cohere Rerank API），每次 50-200ms + 模型成本。但 agentmesh 的场景中：多召回一条无关事实 → LLM 自己忽略，影响极低；少召回一条相关事实 → 只是缺了一条偏好提示，LLM 仍然能完成任务。花额外延迟和成本去优化"可能少一条事实"的边际情况，不值。
+**条件三：容错成本低。** 重排序需要额外调用 cross-encoder（BGE-reranker-v2 或 Cohere Rerank API），每次 50-200ms + 模型成本。但 pheromoneai 的场景中：多召回一条无关事实 → LLM 自己忽略，影响极低；少召回一条相关事实 → 只是缺了一条偏好提示，LLM 仍然能完成任务。花额外延迟和成本去优化"可能少一条事实"的边际情况，不值。
 
 **什么时候需要加重排序：** 三个条件满足任意一个时再考虑——
 - 事实池 > 1000 条

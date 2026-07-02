@@ -12,7 +12,7 @@ export default defineMock({
     username: 'demo',
     display_name: '演示用户',
     avatar_url: 'https://api.dicebear.com/7.x/initials/svg?seed=Demo',
-    email: 'demo@agentmesh.dev',
+    email: 'demo@pheromoneai.dev',
     is_platform_admin: true,
     current_team_id: 'mock-team-001',
     current_team_role: 'owner',

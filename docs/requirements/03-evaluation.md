@@ -694,7 +694,7 @@ Worker 执行:
 
 ## 3.6 后端架构约定
 
-评估模块是 agentmesh 后端的一个子模块（`internal/eval/`），与 Worker 层共享基础设施。
+评估模块是 pheromoneai 后端的一个子模块（`internal/eval/`），与 Worker 层共享基础设施。
 
 ### 3.6.1 模块职责
 
@@ -726,7 +726,7 @@ Worker 执行:
 `internal/eval/judge.go` 封装 LLM 评分接口。每个 LLM 辅助断言类型对应一个评分方法，返回 `score float64`（0-1）和 `reason string`。
 
 支持的实现：
-- 直接调用 LLM API（与 agentmesh 已有的模型 Provider 复用，使用 `model.BaseChatModel`）
+- 直接调用 LLM API（与 pheromoneai 已有的模型 Provider 复用，使用 `model.BaseChatModel`）
 - 可选集成 DeepEval 兼容库（通过配置切换）
 
 ### 3.6.4 SSE 进度推送约定

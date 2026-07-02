@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // Role constants mirror the team_members.role CHECK constraint

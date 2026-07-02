@@ -5,7 +5,7 @@ import (
 
 	"github.com/cloudwego/eino-ext/components/model/openai"
 
-	"github.com/agentmesh/agentmesh/internal/model"
+	"github.com/PheromoneAI/pheromoneai/internal/model"
 )
 
 // NewEinoOpenAIProvider builds an eino ChatModel backed by eino-ext's OpenAI

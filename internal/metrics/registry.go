@@ -1,5 +1,5 @@
 // Package metrics provides the shared Prometheus registry helpers and the
-// Pushgateway integration used by the agentmesh binaries.
+// Pushgateway integration used by the pheromoneai binaries.
 //
 // Each long-running process (admin / gateway / worker) already owns a private
 // *prometheus.Registry — created in internal/httpserver.Server and

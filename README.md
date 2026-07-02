@@ -1,11 +1,11 @@
-# agentmesh
+# PheromoneAI
 
-[![CI](https://github.com/agentmesh/agentmesh/actions/workflows/ci.yml/badge.svg)](https://github.com/agentmesh/agentmesh/actions/workflows/ci.yml)
-[![Release](https://github.com/agentmesh/agentmesh/actions/workflows/release.yml/badge.svg)](https://github.com/agentmesh/agentmesh/actions/workflows/release.yml)
+[![CI](https://github.com/PheromoneAI/pheromoneai/actions/workflows/ci.yml/badge.svg)](https://github.com/PheromoneAI/pheromoneai/actions/workflows/ci.yml)
+[![Release](https://github.com/PheromoneAI/pheromoneai/actions/workflows/release.yml/badge.svg)](https://github.com/PheromoneAI/pheromoneai/actions/workflows/release.yml)
 
 > 单公司内的 Agent 孵化平台。类 GitHub 的 Team → Agent 两层模型，让团队创建、测试、发布和评估 AI Agent。
 
-agentmesh 让团队可以：
+PheromoneAI 让团队可以：
 
 - 创建和管理多个 AI Agent（配置人设、技能、工具、模型）
 - 在 Web 沙盒中测试和调试 Agent
@@ -14,7 +14,7 @@ agentmesh 让团队可以：
 
 ## 架构
 
-agentmesh 后端按职责拆为 **4 个独立 Go binary**，共享 `internal/` 包，单仓库单 release：
+PheromoneAI 后端按职责拆为 **4 个独立 Go binary**，共享 `internal/` 包，单仓库单 release：
 
 | Binary | 职责 | 端口 | 鉴权域 |
 |--------|------|:----:|--------|
@@ -50,7 +50,7 @@ External ──Bearer/HMAC──▶ gateway ┤
 ## 目录结构
 
 ```
-agentmesh/
+pheromoneai/
 ├── cmd/            # 四个 binary 入口：admin / gateway / worker / cronjobs
 ├── internal/       # 不对外暴露的实现（编译器强制）
 ├── pkg/            # 可被外部 import 的工具（version 等）
@@ -108,20 +108,20 @@ dev 模式下前端代理 `/api/*`、`/share/*` 到 admin（:8080），需先启
 
 ### 如何配置
 
-配置分层（优先级从低到高）：`configs/default.yaml` → `configs/{AGENTMESH_ENV}.yaml` → `AGENTMESH_*` 环境变量 → `--config <path>`。
+配置分层（优先级从低到高）：`configs/default.yaml` → `configs/{PHEROMONEAI_ENV}.yaml` → `PHEROMONEAI_*` 环境变量 → `--config <path>`。
 
 ```bash
 # 1. 复制环境变量模板并填入密钥（密钥禁止写入 YAML）
 cp configs/.env.example .env
-#   编辑 .env：AGENTMESH_DATABASE_PASSWORD / AGENTMESH_JWT_SECRET 等
+#   编辑 .env：PHEROMONEAI_DATABASE_PASSWORD / PHEROMONEAI_JWT_SECRET 等
 
 # 2. 选择环境（对应 configs/{env}.yaml 覆盖）
-export AGENTMESH_ENV=development   # development | staging | production
+export PHEROMONEAI_ENV=development   # development | staging | production
 
 # 3. 启动（自动加载 configs/default.yaml + 环境覆盖 + env vars）
 ./bin/gateway
 #   或显式指定配置文件（替换 YAML 基底，env vars 仍叠加）
-./bin/gateway --config /etc/agentmesh/gateway.yaml
+./bin/gateway --config /etc/pheromoneai/gateway.yaml
 ```
 
 - **密钥类字段**（DB 密码、JWT secret、加密主密钥、API Key）**仅从环境变量注入**，YAML 中误写会触发 WARN。
@@ -133,11 +133,11 @@ export AGENTMESH_ENV=development   # development | staging | production
 `admin` / `gateway` 启动需要 JWT secret + AES 加密主密钥；`worker` 仅需加密主密钥。开发环境用以下命令生成（**不要用于生产**）：
 
 ```bash
-export AGENTMESH_JWT_SECRET="$(openssl rand -base64 48)"          # >= 32 字符
-export AGENTMESH_CRYPTO_ENCRYPTION_KEY="$(openssl rand -base64 32)" # base64(32 字节)
+export PHEROMONEAI_JWT_SECRET="$(openssl rand -base64 48)"          # >= 32 字符
+export PHEROMONEAI_CRYPTO_ENCRYPTION_KEY="$(openssl rand -base64 32)" # base64(32 字节)
 ```
 
-`AGENTMESH_CRYPTO_ENCRYPTION_KEY` 必须 base64 解码后恰好 32 字节，否则启动报 `bad_encryption_key`；`AGENTMESH_JWT_SECRET` 少于 32 字符报 `weak_jwt_secret`。dev 环境允许占位符，生产环境（`app.env=production`）禁止占位符（`weak_crypto_secret`）。
+`PHEROMONEAI_CRYPTO_ENCRYPTION_KEY` 必须 base64 解码后恰好 32 字节，否则启动报 `bad_encryption_key`；`PHEROMONEAI_JWT_SECRET` 少于 32 字符报 `weak_jwt_secret`。dev 环境允许占位符，生产环境（`app.env=production`）禁止占位符（`weak_crypto_secret`）。
 
 #### 配置 GitHub OAuth App（本地开发）
 
@@ -147,11 +147,11 @@ admin 启动还需要 GitHub OAuth 凭证（admin 是唯一 OIDC consumer）：
 2. **Authorization callback URL** 填 `http://localhost:8080/api/auth/callback`（GitHub 允许 localhost 具体端口，不支持通配）。
 3. 拿到 Client ID / Client Secret，export：
    ```bash
-   export AGENTMESH_AUTH_OIDC_CLIENT_ID="<client id>"
-   export AGENTMESH_AUTH_OIDC_CLIENT_SECRET="<client secret>"
-   export AGENTMESH_AUTH_OIDC_REDIRECT_URL="http://localhost:8080/api/auth/callback"
+   export PHEROMONEAI_AUTH_OIDC_CLIENT_ID="<client id>"
+   export PHEROMONEAI_AUTH_OIDC_CLIENT_SECRET="<client secret>"
+   export PHEROMONEAI_AUTH_OIDC_REDIRECT_URL="http://localhost:8080/api/auth/callback"
    ```
-4. （可选）首次部署绑 Admin：`export AGENTMESH_AUTH_BOOTSTRAP_ADMIN_GITHUB_SUBJECT="<你的 GitHub 数字 id>"`，首次登录会绑到 seed 的 `u_admin`。
+4. （可选）首次部署绑 Admin：`export PHEROMONEAI_AUTH_BOOTSTRAP_ADMIN_GITHUB_SUBJECT="<你的 GitHub 数字 id>"`，首次登录会绑到 seed 的 `u_admin`。
 
 如果需要公网回调地址调试，用 `ngrok http 8080` 把本地映射到公网域名，再把回调 URL 改为 ngrok 域名。
 
@@ -282,19 +282,19 @@ curl -X DELETE http://localhost:8080/api/teams/team-abc123/models/tm-abc123 -H "
 
 ```bash
 docker compose up -d                    # 启动 pg + redis
-export DATABASE_URL="pgx5://agentmesh:agentmesh@localhost:5432/agentmesh?sslmode=disable"
+export DATABASE_URL="pgx5://pheromoneai:pheromoneai@localhost:5432/pheromoneai?sslmode=disable"
 make migrate-up                         # 应用迁移（启用 vector / uuid-ossp 扩展）
 ```
 
 对应的 `.env` 片段（密钥仅 env 注入）：
 
 ```bash
-AGENTMESH_DATABASE_HOST=localhost
-AGENTMESH_DATABASE_PORT=5432
-AGENTMESH_DATABASE_NAME=agentmesh
-AGENTMESH_DATABASE_USER=agentmesh
-AGENTMESH_DATABASE_PASSWORD=agentmesh
-AGENTMESH_REDIS_URL=redis://localhost:6379/0
+PHEROMONEAI_DATABASE_HOST=localhost
+PHEROMONEAI_DATABASE_PORT=5432
+PHEROMONEAI_DATABASE_NAME=pheromoneai
+PHEROMONEAI_DATABASE_USER=pheromoneai
+PHEROMONEAI_DATABASE_PASSWORD=pheromoneai
+PHEROMONEAI_REDIS_URL=redis://localhost:6379/0
 ```
 
 > 生产环境 `database.sslmode` 须为 `require` / `verify-ca` / `verify-full`，`disable` 在 `app.env=production` 下会被拒绝。迁移与 sqlc 命令详见 [`docs/operations.md`](docs/operations.md#数据库与迁移)。
@@ -304,22 +304,22 @@ AGENTMESH_REDIS_URL=redis://localhost:6379/0
 生产用 Helm chart 一键部署 4 个 binary + Postgres/Redis/MinIO/Pushgateway：
 
 ```bash
-cd deploy/helm/agentmesh
+cd deploy/helm/pheromoneai
 helm dependency build
 
-helm install agentmesh . --namespace agentmesh --create-namespace \
+helm install pheromoneai . --namespace pheromoneai --create-namespace \
   --set secrets.jwt_secret=$(openssl rand -hex 32) \
   --set secrets.model_encryption_key=$(openssl rand -base64 32) \
   --set secrets.database_password=$(openssl rand -hex 16) \
   --set secrets.redis_password=$(openssl rand -hex 16) \
-  --set admin.ingress.host=agentmesh.example.com \
-  --set gateway.ingress.host=api.agentmesh.example.com
+  --set admin.ingress.host=pheromoneai.example.com \
+  --set gateway.ingress.host=api.pheromoneai.example.com
 ```
 
 admin / gateway 独立 image tag，支持独立发布节奏（admin 高频迭代不影响 gateway）：
 
 ```bash
-helm upgrade agentmesh deploy/helm/agentmesh --reuse-values --set admin.image.tag=0.1.0-rc.5
+helm upgrade pheromoneai deploy/helm/pheromoneai --reuse-values --set admin.image.tag=0.1.0-rc.5
 ```
 
 完整部署流程、Secrets 管理、外部托管依赖、扩缩说明见 [`docs/deployment.md`](docs/deployment.md)。监控 / 日志 / 告警速查见 [`docs/observability.md`](docs/observability.md)，故障处置见 [`docs/runbook/`](docs/runbook/)。

@@ -1,4 +1,4 @@
-// Command cronjobs is the entry point of the agentmesh cronjobs binary.
+// Command cronjobs is the entry point of the pheromoneai cronjobs binary.
 //
 // cronjobs is triggered by Kubernetes CronJob with args=[-task=<name>] to run
 // one scheduled maintenance task (worker_heartbeat_timeout, agent_purge,
@@ -20,10 +20,10 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/push"
 
-	"github.com/agentmesh/agentmesh/internal/bootstrap"
-	"github.com/agentmesh/agentmesh/internal/config"
-	"github.com/agentmesh/agentmesh/internal/cronjobs"
-	"github.com/agentmesh/agentmesh/internal/store/pg"
+	"github.com/PheromoneAI/pheromoneai/internal/bootstrap"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/cronjobs"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg"
 )
 
 func main() {
@@ -66,7 +66,7 @@ func main() {
 	// completion. A push failure is a monitoring concern, not a business
 	// failure — log WARN and do not alter the exit code.
 	if url := res.Cfg.Cronjobs.PushgatewayURL; url != "" {
-		if perr := push.New(url, "agentmesh-cronjobs").Gatherer(reg).Push(); perr != nil {
+		if perr := push.New(url, "pheromoneai-cronjobs").Gatherer(reg).Push(); perr != nil {
 			slog.Warn("pushgateway push failed", "error", perr)
 		}
 	}

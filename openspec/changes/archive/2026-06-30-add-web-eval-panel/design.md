@@ -143,7 +143,7 @@ import { Line } from '@ant-design/plots';
 
 独立简洁页：
 
-- 顶部小 Banner（agentmesh logo + 「只读报告」）
+- 顶部小 Banner（pheromoneai logo + 「只读报告」）
 - 中部 RunDetail Dashboard 复用组件
 - 不显示菜单 / 用户头像
 

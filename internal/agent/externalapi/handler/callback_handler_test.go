@@ -11,9 +11,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/agent/callback"
-	"github.com/agentmesh/agentmesh/internal/agent/run"
-	"github.com/agentmesh/agentmesh/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/callback"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/run"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
 )
 
 // testStore callback-path state (add-async-mcp-callback). The maps are keyed
@@ -95,8 +95,8 @@ var _ run.CallbackStore = (*testCallbackState)(nil)
 func testRefSigner() *callback.RefTokenSigner {
 	return callback.NewRefTokenSigner(crypto.SignerConfig{
 		Secret:   []byte("0123456789abcdef0123456789abcdef"),
-		Issuer:   "agentmesh",
-		Audience: "agentmesh-web",
+		Issuer:   "pheromoneai",
+		Audience: "pheromoneai-web",
 	})
 }
 

@@ -3,8 +3,8 @@ package main
 import (
 	"time"
 
-	"github.com/agentmesh/agentmesh/internal/config"
-	"github.com/agentmesh/agentmesh/internal/streambridge"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/streambridge"
 )
 
 // publisherOptions maps the config.StreamBridgeConfig (ms/s integers) to the

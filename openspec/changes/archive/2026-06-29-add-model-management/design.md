@@ -2,12 +2,12 @@
 
 ## Provider 接口与 eino 集成
 
-eino 已有 `model.BaseChatModel` 接口，agentmesh 不复刻、而是让 Provider **同时** 实现 `model.BaseChatModel` 与 agentmesh 自己的 `LLMProvider`，原因：
+eino 已有 `model.BaseChatModel` 接口，pheromoneai 不复刻、而是让 Provider **同时** 实现 `model.BaseChatModel` 与 pheromoneai 自己的 `LLMProvider`，原因：
 
 | 用途 | 接口 |
 |------|------|
 | eino runner 直接调用 | `model.BaseChatModel`（Generate / Stream） |
-| 平台自有功能（健康检查、计费、log/metric 包装） | `LLMProvider`（语义更贴 agentmesh） |
+| 平台自有功能（健康检查、计费、log/metric 包装） | `LLMProvider`（语义更贴 pheromoneai） |
 
 具体实现：Provider 结构 embed `eino/components/model` 的已有实现（如 `openai.ChatModel`），通过 method forward 满足 `LLMProvider` 接口。
 

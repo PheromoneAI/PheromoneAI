@@ -1,4 +1,4 @@
-# agentmesh development overlay (AGENTMESH_ENV=development).
+# pheromoneai development overlay (PHEROMONEAI_ENV=development).
 #
 # Merged on top of default.yaml. Local-dev conveniences: verbose logging,
 # local DB/Redis. Secrets are still env-only.

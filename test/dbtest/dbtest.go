@@ -25,7 +25,7 @@ import (
 	tcredis "github.com/testcontainers/testcontainers-go/modules/redis"
 	"github.com/testcontainers/testcontainers-go/wait"
 
-	"github.com/agentmesh/agentmesh/migrations"
+	"github.com/PheromoneAI/pheromoneai/migrations"
 )
 
 const (
@@ -33,13 +33,13 @@ const (
 	redisImage = "redis:7"
 	minioImage = "minio/minio:latest"
 
-	pgUser     = "agentmesh"
-	pgPassword = "agentmesh"
-	pgDatabase = "agentmesh"
+	pgUser     = "pheromoneai"
+	pgPassword = "pheromoneai"
+	pgDatabase = "pheromoneai"
 
 	minioUser     = "minioadmin"
 	minioPassword = "minioadmin"
-	minioBucket   = "agentmesh-skills"
+	minioBucket   = "pheromoneai-skills"
 )
 
 // PostgresHandle holds a started PG container and its connection string.

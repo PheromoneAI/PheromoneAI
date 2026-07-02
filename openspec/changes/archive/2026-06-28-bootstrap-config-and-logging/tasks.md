@@ -31,8 +31,8 @@ type LoggingConfig struct {
 
 - [x] 2.1 创建 `internal/config/loader.go`，函数 `Load(component string, configPath string) (*Config, error)`：
   - 默认从 `./configs/default.yaml` 加载
-  - 然后按 env (`AGENTMESH_ENV`) 加载 `configs/{env}.yaml`
-  - 最后 env vars 覆盖（前缀 `AGENTMESH_`，下划线分隔，如 `AGENTMESH_DATABASE_HOST`）
+  - 然后按 env (`PHEROMONEAI_ENV`) 加载 `configs/{env}.yaml`
+  - 最后 env vars 覆盖（前缀 `PHEROMONEAI_`，下划线分隔，如 `PHEROMONEAI_DATABASE_HOST`）
   - `mapstructure` decode 到 `Config` 结构体
 - [x] 2.2 处理 `--config <path>` CLI 参数，优先级最高（覆盖 env 变量）
 - [x] 2.3 启动期严格校验函数 `Validate(cfg *Config) error`：

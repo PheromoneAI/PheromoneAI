@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/agentmesh/agentmesh/internal/agent"
+	"github.com/PheromoneAI/pheromoneai/internal/agent"
 )
 
 // fakeCardStore is an in-memory CardStore for unit tests.
@@ -60,8 +60,8 @@ func TestBuildAgentCard_FullFields(t *testing.T) {
 	if c.Description != "中英互译" {
 		t.Errorf("Description = %q", c.Description)
 	}
-	if c.Provider != "agentmesh" {
-		t.Errorf("Provider = %q, want agentmesh", c.Provider)
+	if c.Provider != "pheromoneai" {
+		t.Errorf("Provider = %q, want pheromoneai", c.Provider)
 	}
 	if c.Visibility != "public" {
 		t.Errorf("Visibility = %q", c.Visibility)

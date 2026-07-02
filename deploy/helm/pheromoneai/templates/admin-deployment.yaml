@@ -1,0 +1,70 @@
+{{- if .Values.admin.enabled -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "pheromoneai.fullname" . }}-admin
+  labels:
+    {{- include "pheromoneai.labels" . | nindent 4 }}
+    component: admin
+spec:
+  replicas: {{ .Values.admin.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "pheromoneai.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      component: admin
+  template:
+    metadata:
+      labels:
+        {{- include "pheromoneai.labels" . | nindent 8 }}
+        component: admin
+        app: pheromoneai
+    spec:
+      serviceAccountName: {{ include "pheromoneai.serviceAccountName" (dict "root" . "binary" .Values.admin "component" "admin") }}
+      securityContext:
+        {{- include "pheromoneai.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: admin
+          image: {{ include "pheromoneai.image" (dict "root" . "binary" .Values.admin) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["admin"]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            {{- include "pheromoneai.commonEnv" (dict "root" . "component" "admin") | nindent 12 }}
+            - name: PHEROMONEAI_AUTH_OIDC_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "pheromoneai.fullname" . }}-secret
+                  key: github_oauth_client_id
+            - name: PHEROMONEAI_AUTH_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "pheromoneai.fullname" . }}-secret
+                  key: github_oauth_client_secret
+          volumeMounts:
+            - name: config
+              mountPath: /etc/pheromoneai
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            httpGet: { path: /ready, port: 8080 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          securityContext:
+            {{- include "pheromoneai.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.admin.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "pheromoneai.fullname" . }}-config
+        - name: tmp
+          emptyDir: {}
+{{- end -}}

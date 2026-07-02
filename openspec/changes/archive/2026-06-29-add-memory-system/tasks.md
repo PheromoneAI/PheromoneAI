@@ -221,11 +221,11 @@ memory:
 
 ## 落地总结（add-memory-system，Phase 8，2026-06-30）
 
-实现完整跨会话记忆链路：MemoryMiddleware（agentmesh-owned hook，非 eino callback）→ Redis Sorted Set 防抖队列 → ExtractorLoop LLM 提取 → pgvector 混合检索 → SOUL 注入。`internal/memory` 包（store/queue/middleware/extractor/retriever/dedup/embedding/metrics + embeddings 子包 + handler 子包）+ `internal/store/pg/memory_store.go` + `memories.sql`（8 查询）+ `internal/worker/runner.go` 集成 + cmd/worker + cmd/admin 装配。
+实现完整跨会话记忆链路：MemoryMiddleware（pheromoneai-owned hook，非 eino callback）→ Redis Sorted Set 防抖队列 → ExtractorLoop LLM 提取 → pgvector 混合检索 → SOUL 注入。`internal/memory` 包（store/queue/middleware/extractor/retriever/dedup/embedding/metrics + embeddings 子包 + handler 子包）+ `internal/store/pg/memory_store.go` + `memories.sql`（8 查询）+ `internal/worker/runner.go` 集成 + cmd/worker + cmd/admin 装配。
 
 ### 落点偏差（以现有代码为准，spec/tasks 笔误）
 
-1. **task 1.1**：MemoryMiddleware 不是 eino callback.Handler（eino v0.9.1 的 adk.Runner.Run 返回 AsyncIterator 无 callback 注入点），是 agentmesh-owned hook，由 `runner.finishRun`→`enqueueMemory` 在 success 时调用（同 SetCallbackConfig hook 模式）。
+1. **task 1.1**：MemoryMiddleware 不是 eino callback.Handler（eino v0.9.1 的 adk.Runner.Run 返回 AsyncIterator 无 callback 注入点），是 pheromoneai-owned hook，由 `runner.finishRun`→`enqueueMemory` 在 success 时调用（同 SetCallbackConfig hook 模式）。
 2. **task 10.1**：handler 落 `internal/memory/handler`（非 `internal/gateway/handler`，该目录不存在）。管理 API 挂 admin JWT 组（ARCHITECTURE §2 admin 表）。
 3. **task 1.4 / spec eval-skip**：用 `thread_id` 前缀 `eval-`（spec 原文），非 metadata.eval=true。跨 worktree 契约：eval-system 需给 thread_id 加 eval- 前缀。
 4. **task 9.1**：retriever 注入点 = Execute step 4（LoadCapabilities）后、step 5（buildAgent）前。

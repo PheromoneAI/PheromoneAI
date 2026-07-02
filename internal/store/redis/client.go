@@ -1,4 +1,4 @@
-// Package redisstore wraps redis/go-redis/v9 with agentmesh's pool sizing and
+// Package redisstore wraps redis/go-redis/v9 with pheromoneai's pool sizing and
 // startup validation (reachability + minimum server version). The package is
 // named redisstore (not redis) to avoid colliding with the upstream import path
 // github.com/redis/go-redis/v9.
@@ -15,14 +15,14 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	"github.com/agentmesh/agentmesh/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
 )
 
 // ErrRedisTooOld is returned by Open when the server reports a version below
-// the 7.0 minimum. agentmesh relies on 7.0+ Streams persistence behavior.
+// the 7.0 minimum. pheromoneai relies on 7.0+ Streams persistence behavior.
 var ErrRedisTooOld = errors.New("redis version >=7.0 required")
 
-// minRedisVersion is the lowest server version agentmesh supports. 7.0 brought
+// minRedisVersion is the lowest server version pheromoneai supports. 7.0 brought
 // Streams persistence hardening that StreamBridge depends on.
 const minRedisVersion = "7.0"
 
@@ -66,7 +66,7 @@ func Open(ctx context.Context, cfg Config) (*Client, error) {
 	return c, nil
 }
 
-// applyPoolDefaults layers agentmesh's configured pool knobs onto the parsed
+// applyPoolDefaults layers pheromoneai's configured pool knobs onto the parsed
 // options. A zero PoolSize means "use go-redis default (10*GOMAXPROCS)"; the
 // other knobs override only when set.
 func applyPoolDefaults(opts *redis.Options, cfg Config) {

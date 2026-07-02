@@ -1,18 +1,18 @@
 # 运维手册
 
-> agentmesh 部署与配置参考。进程拆分见 [`openspec/ARCHITECTURE.md`](../openspec/ARCHITECTURE.md)。
+> pheromoneai 部署与配置参考。进程拆分见 [`openspec/ARCHITECTURE.md`](../openspec/ARCHITECTURE.md)。
 
 ## 配置说明
 
-agentmesh 采用分层配置，优先级从低到高：
+pheromoneai 采用分层配置，优先级从低到高：
 
 ```
-configs/default.yaml  →  configs/{AGENTMESH_ENV}.yaml  →  AGENTMESH_* 环境变量  →  --config <path>
+configs/default.yaml  →  configs/{PHEROMONEAI_ENV}.yaml  →  PHEROMONEAI_* 环境变量  →  --config <path>
 ```
 
 - **`configs/default.yaml`**：所有字段的安全默认值（仅基础设施级：host、port、连接池、超时），**不含任何密钥**。
-- **`configs/{env}.yaml`**：按 `AGENTMESH_ENV` 选择的环境覆盖（`development` / `staging` / `production`），合并到 default 之上。
-- **`AGENTMESH_*` 环境变量**：覆盖任意 YAML 字段。命名规则：`AGENTMESH_` 前缀 + 下划线分隔的嵌套路径，如 `AGENTMESH_DATABASE_HOST` → `database.host`。
+- **`configs/{env}.yaml`**：按 `PHEROMONEAI_ENV` 选择的环境覆盖（`development` / `staging` / `production`），合并到 default 之上。
+- **`PHEROMONEAI_*` 环境变量**：覆盖任意 YAML 字段。命名规则：`PHEROMONEAI_` 前缀 + 下划线分隔的嵌套路径，如 `PHEROMONEAI_DATABASE_HOST` → `database.host`。
 - **`--config <path>`**：CLI flag，优先级最高。指定后**替换** YAML 基底（不再读 `configs/`），但环境变量仍可叠加覆盖。
 
 ### 敏感字段来源约束
@@ -28,22 +28,22 @@ configs/default.yaml  →  configs/{AGENTMESH_ENV}.yaml  →  AGENTMESH_* 环境
 
 | 环境变量 | 用途 | 必填于 |
 |---------|------|--------|
-| `AGENTMESH_ENV` | 选择环境覆盖文件 | 全部（建议） |
-| `AGENTMESH_DATABASE_HOST` / `_PORT` / `_NAME` / `_USER` | PG 连接 | 全部 |
-| `AGENTMESH_DATABASE_PASSWORD` | PG 密码（**仅 env**） | 全部 |
-| `AGENTMESH_REDIS_URL` | Redis 连接 URL | 全部 |
-| `AGENTMESH_REDIS_PASSWORD` | Redis 密码（**仅 env**） | Redis 需认证时 |
-| `AGENTMESH_HTTP_PORT` | HTTP 端口（admin 8080 / gateway 8081） | admin / gateway |
-| `AGENTMESH_WORKER_CONCURRENCY` | Worker 并发数（>0） | worker |
-| `AGENTMESH_LOGGING_LEVEL` | 日志级别（debug/info/warn/error） | 全部 |
-| `AGENTMESH_LOGGING_FORMAT` | 日志格式（json/text） | 全部 |
-| `AGENTMESH_JWT_SECRET` | JWT HS256 签名密钥（**仅 env**，>= 32 字符） | admin / gateway |
-| `AGENTMESH_CRYPTO_ENCRYPTION_KEY` | AES-256-GCM 主密钥，base64(32 字节)（**仅 env**） | admin / gateway / worker |
-| `AGENTMESH_GITHUB_OAUTH_CLIENT_ID` / `_SECRET` | GitHub OIDC | admin |
+| `PHEROMONEAI_ENV` | 选择环境覆盖文件 | 全部（建议） |
+| `PHEROMONEAI_DATABASE_HOST` / `_PORT` / `_NAME` / `_USER` | PG 连接 | 全部 |
+| `PHEROMONEAI_DATABASE_PASSWORD` | PG 密码（**仅 env**） | 全部 |
+| `PHEROMONEAI_REDIS_URL` | Redis 连接 URL | 全部 |
+| `PHEROMONEAI_REDIS_PASSWORD` | Redis 密码（**仅 env**） | Redis 需认证时 |
+| `PHEROMONEAI_HTTP_PORT` | HTTP 端口（admin 8080 / gateway 8081） | admin / gateway |
+| `PHEROMONEAI_WORKER_CONCURRENCY` | Worker 并发数（>0） | worker |
+| `PHEROMONEAI_LOGGING_LEVEL` | 日志级别（debug/info/warn/error） | 全部 |
+| `PHEROMONEAI_LOGGING_FORMAT` | 日志格式（json/text） | 全部 |
+| `PHEROMONEAI_JWT_SECRET` | JWT HS256 签名密钥（**仅 env**，>= 32 字符） | admin / gateway |
+| `PHEROMONEAI_CRYPTO_ENCRYPTION_KEY` | AES-256-GCM 主密钥，base64(32 字节)（**仅 env**） | admin / gateway / worker |
+| `PHEROMONEAI_GITHUB_OAUTH_CLIENT_ID` / `_SECRET` | GitHub OIDC | admin |
 
-> `AGENTMESH_JWT_SECRET` 与 `AGENTMESH_CRYPTO_ENCRYPTION_KEY` 自 `add-crypto-and-jwt-utilities` 起强制校验：admin / gateway 缺任一即 exit 2；worker 仅需加密密钥（不在 JWT 域）。生产环境（`app.env=production`）额外禁止使用占位符密钥（如 `change-me-in-production`），返回 `weak_crypto_secret`。OIDC 字段由 `add-oidc-github-login` 落地后强制。
+> `PHEROMONEAI_JWT_SECRET` 与 `PHEROMONEAI_CRYPTO_ENCRYPTION_KEY` 自 `add-crypto-and-jwt-utilities` 起强制校验：admin / gateway 缺任一即 exit 2；worker 仅需加密密钥（不在 JWT 域）。生产环境（`app.env=production`）额外禁止使用占位符密钥（如 `change-me-in-production`），返回 `weak_crypto_secret`。OIDC 字段由 `add-oidc-github-login` 落地后强制。
 
-> **Agent SK 加密**（`add-agent-credentials`）：v0.1 Agent 的 Secret Key（HMAC 签名密钥）复用同一把 `AGENTMESH_CRYPTO_ENCRYPTION_KEY` 做 AES-256-GCM 加密落库（与模型 API Key 同域，无独立 `AGENT_SK_ENCRYPTION_KEY`）。这意味着旋转 `AGENTMESH_CRYPTO_ENCRYPTION_KEY` 需同时迁移模型 API Key 与 Agent SK 密文。生产环境若需分域隔离（SK 旋转不影响模型 Key），可于 v0.2 引入独立 `AGENT_SK_ENCRYPTION_KEY`——`EncryptSK`/`DecryptSK` 已显式接受 `*crypto.Cipher` 参数，切换为独立密钥只需在 admin/gateway 装配处注入不同 Cipher，无业务代码改动。
+> **Agent SK 加密**（`add-agent-credentials`）：v0.1 Agent 的 Secret Key（HMAC 签名密钥）复用同一把 `PHEROMONEAI_CRYPTO_ENCRYPTION_KEY` 做 AES-256-GCM 加密落库（与模型 API Key 同域，无独立 `AGENT_SK_ENCRYPTION_KEY`）。这意味着旋转 `PHEROMONEAI_CRYPTO_ENCRYPTION_KEY` 需同时迁移模型 API Key 与 Agent SK 密文。生产环境若需分域隔离（SK 旋转不影响模型 Key），可于 v0.2 引入独立 `AGENT_SK_ENCRYPTION_KEY`——`EncryptSK`/`DecryptSK` 已显式接受 `*crypto.Cipher` 参数，切换为独立密钥只需在 admin/gateway 装配处注入不同 Cipher，无业务代码改动。
 
 ### 加密与 JWT 密钥生成
 
@@ -61,26 +61,26 @@ K8s 部署通过 `valueFrom.secretKeyRef` 从 Secret 注入。两套密钥刻意
 
 | 环境变量 | 生成命令 | 校验规则 |
 |---------|---------|---------|
-| `AGENTMESH_CRYPTO_ENCRYPTION_KEY` | `openssl rand -base64 32` | base64 解码后必须 = 32 字节，否则 `bad_encryption_key` |
-| `AGENTMESH_JWT_SECRET` | `openssl rand -base64 48` | 长度 >= 32 字符，否则 `weak_jwt_secret` |
+| `PHEROMONEAI_CRYPTO_ENCRYPTION_KEY` | `openssl rand -base64 32` | base64 解码后必须 = 32 字节，否则 `bad_encryption_key` |
+| `PHEROMONEAI_JWT_SECRET` | `openssl rand -base64 48` | 长度 >= 32 字符，否则 `weak_jwt_secret` |
 
 ### GitHub OAuth App 配置
 
-agentmesh B 端登录用 GitHub OAuth2（admin 是唯一 OIDC consumer）。配置步骤：
+pheromoneai B 端登录用 GitHub OAuth2（admin 是唯一 OIDC consumer）。配置步骤：
 
 1. 在 GitHub 创建 OAuth App：`Settings → Developer settings → OAuth Apps → New OAuth App`。
-2. **Authorization callback URL** 必须与 `AGENTMESH_AUTH_OIDC_REDIRECT_URL` 完全一致：
-   - 生产：`https://agentmesh.example.com/api/auth/callback`
+2. **Authorization callback URL** 必须与 `PHEROMONEAI_AUTH_OIDC_REDIRECT_URL` 完全一致：
+   - 生产：`https://pheromoneai.example.com/api/auth/callback`
    - 开发：`http://localhost:8080/api/auth/callback`（GitHub 允许 localhost 具体端口，不支持通配）
 3. 拿到 Client ID / Client Secret，通过 env 注入 admin：
    ```
-   AGENTMESH_AUTH_OIDC_CLIENT_ID=<github client id>
-   AGENTMESH_AUTH_OIDC_CLIENT_SECRET=<github client secret>
-   AGENTMESH_AUTH_OIDC_REDIRECT_URL=http://localhost:8080/api/auth/callback
+   PHEROMONEAI_AUTH_OIDC_CLIENT_ID=<github client id>
+   PHEROMONEAI_AUTH_OIDC_CLIENT_SECRET=<github client secret>
+   PHEROMONEAI_AUTH_OIDC_REDIRECT_URL=http://localhost:8080/api/auth/callback
    ```
 4. （可选）平台 Admin 首次绑定：把部署者自己的 GitHub user id（数字，可通过 `curl -H "Authorization: token <pat>" https://api.github.com/user` 获取 `.id`）填入：
    ```
-   AGENTMESH_AUTH_BOOTSTRAP_ADMIN_GITHUB_SUBJECT=<your github numeric id>
+   PHEROMONEAI_AUTH_BOOTSTRAP_ADMIN_GITHUB_SUBJECT=<your github numeric id>
    ```
    首次以此账号登录会绑定到 seed 的 `u_admin`（`is_platform_admin=true`）。一旦 `u_admin` 已绑定任何 identity，后续同 subject 登录按普通新用户处理（不重绑），防止 Admin 配置被滥用。
 
@@ -138,7 +138,7 @@ Team Admin 在 `team_models` 表配置模型池：每个模型记录 provider、
 
 > v0.1 Provider 实现为 stub（满足 `model.LLMProvider` 接口，`Chat`/`ChatStream` 返回 `ErrNotImplemented`）；Phase 6（`add-worker-with-eino`）替换为 eino 适配，届时同时满足 eino `model.BaseChatModel`，可直接喂 `adk.ChatModelAgentConfig.Model`。
 
-**加密密钥**：模型 API Key 复用单一 `AGENTMESH_CRYPTO_ENCRYPTION_KEY`（见上「加密与 JWT 密钥生成」），不另设 `MODEL_ENCRYPTION_KEY`。密钥旋转需 SQL 脚本批量解密 + 重新加密所有 `team_models.api_key_encrypted`（v0.2 可演进到 Envelope Encryption，`EncryptAPIKey`/`DecryptAPIKey` 接口不变）。
+**加密密钥**：模型 API Key 复用单一 `PHEROMONEAI_CRYPTO_ENCRYPTION_KEY`（见上「加密与 JWT 密钥生成」），不另设 `MODEL_ENCRYPTION_KEY`。密钥旋转需 SQL 脚本批量解密 + 重新加密所有 `team_models.api_key_encrypted`（v0.2 可演进到 Envelope Encryption，`EncryptAPIKey`/`DecryptAPIKey` 接口不变）。
 
 **API Key 暴露面**：列表/详情 API 仅返回 `api_key_preview`（前 3 + `…` + 后 4，≤7 字符全 `*`）；日志/metric/trace/错误响应均不写密钥片段或长度。审计日志 `model_changed` 的 `fields_changed` 不含 `api_key`/`api_key_encrypted`，密钥轮换记为 `action=rotate_key`。
 
@@ -165,7 +165,7 @@ Team Admin 在 `team_models` 表配置模型池：每个模型记录 provider、
 Makefile 命令（`DATABASE_URL` 须为 `pgx5://` URL，migrate CLI 以 `pgx5` tag 编译以匹配 pgx/v5 驱动）：
 
 ```bash
-export DATABASE_URL="pgx5://agentmesh:secret@localhost:5432/agentmesh?sslmode=disable"
+export DATABASE_URL="pgx5://pheromoneai:secret@localhost:5432/pheromoneai?sslmode=disable"
 
 make migrate-up        # 应用所有待执行迁移
 make migrate-down      # 回滚最近一个迁移
@@ -216,7 +216,7 @@ make migrate-force v=1 # 强制设定版本（修复脏状态）
 | `0008_team_models` | `team_models` | Team 级 LLM 模型池，`team_id` FK CASCADE；`api_key_encrypted` 存 AES-256-GCM 密文（明文永不入库）；`default_max_tokens`/`default_temperature`/`default_top_p` 带 CHECK 兜底；`(team_id,name)` UNIQUE；物理删除（无软删，模型数量少且人类标签可辨） |
 | | （`agents` ALTER） | 补齐 `agents.model_name` → `team_models.id` 的延后 FK（`fk_agents_model`，ON DELETE SET NULL：删模型置空 Agent 的 model_name，留给 owner 重配，而非级联删 Agent） |
 
-> **与 hermes-agent 的差异**：agentmesh 是全新项目，runtime 表走 **完整 DDL**（对齐 D8 §8.4 全字段，含 A2A 扩展与 Token 计量），不是 hermes-agent 那套"增量 ALTER"补丁路径。`runs.assistant_id`、`run_events.run_id`、`feedback.run_id`、`run_approvals.run_id` 均 **不加 FK**——run 历史与事件审计的保留期长于 Agent / run 本体，物理清理由 CronJob 按保留策略单独执行（详见 cronjobs proposal），FK 会阻塞删除或误级联。`checkpoints` 表 **不在本迁移创建**：eino 框架的 CheckPointStore 在 worker 启动时自管理表 schema，agentmesh 迁移不越界（避免与 eino 内部协议冲突）。评估子系统（0006）测试用例/步骤/断言用 JSONB 内嵌在 `eval_scenarios.steps_json`/`var_sets`，**不拆独立表**（整体替换编辑语义，查询路径只有"按场景拉全部"）；`eval_scenarios.template_id` **无 FK**（模板可独立删除，场景已自包含快照）；`eval_share_links.share_token` 直接做 PK（仅按 token 查，省一个索引）。
+> **与 hermes-agent 的差异**：pheromoneai 是全新项目，runtime 表走 **完整 DDL**（对齐 D8 §8.4 全字段，含 A2A 扩展与 Token 计量），不是 hermes-agent 那套"增量 ALTER"补丁路径。`runs.assistant_id`、`run_events.run_id`、`feedback.run_id`、`run_approvals.run_id` 均 **不加 FK**——run 历史与事件审计的保留期长于 Agent / run 本体，物理清理由 CronJob 按保留策略单独执行（详见 cronjobs proposal），FK 会阻塞删除或误级联。`checkpoints` 表 **不在本迁移创建**：eino 框架的 CheckPointStore 在 worker 启动时自管理表 schema，pheromoneai 迁移不越界（避免与 eino 内部协议冲突）。评估子系统（0006）测试用例/步骤/断言用 JSONB 内嵌在 `eval_scenarios.steps_json`/`var_sets`，**不拆独立表**（整体替换编辑语义，查询路径只有"按场景拉全部"）；`eval_scenarios.template_id` **无 FK**（模板可独立删除，场景已自包含快照）；`eval_share_links.share_token` 直接做 PK（仅按 token 查，省一个索引）。
 
 > **B/C 端隔离**：`users` + `user_identities` 服务 B 端（Web 后台运营/开发，JWT 认 `user_id`）；`user_mappings` 服务 C 端（IM 渠道终端用户，业务认 `uid`）。两套不互通。
 
@@ -258,13 +258,13 @@ WHERE memory_type = 'fact';
 示例：
 
 ```json
-{"time":"2026-06-28T10:30:00.123Z","level":"INFO","msg":"run started","run_id":"abc","agent_id":"xyz","service":"agentmesh-gateway","version":"v0.1.0"}
+{"time":"2026-06-28T10:30:00.123Z","level":"INFO","msg":"run started","run_id":"abc","agent_id":"xyz","service":"pheromoneai-gateway","version":"v0.1.0"}
 ```
 
 启动 banner（每个 binary 启动后第一条 INFO）：
 
 ```json
-{"level":"INFO","msg":"starting","commit":"abc1234","env":"production","pid":12345,"service":"agentmesh-gateway","version":"v0.1.0"}
+{"level":"INFO","msg":"starting","commit":"abc1234","env":"production","pid":12345,"service":"pheromoneai-gateway","version":"v0.1.0"}
 ```
 
 ## HTTP 服务器
@@ -275,8 +275,8 @@ admin 与 gateway 共用 `internal/httpserver` 装配模板（Gin v1.10+），wo
 
 | 进程 | 默认端口 | 端点 | 公开/内网 | 框架 |
 |------|:------:|------|:--------:|------|
-| `admin` | `:8080` | `/api/*`（JWT）+ `/share/*` + `/health` `/ready` `/metrics` | 内网（Ingress `agentmesh.example.com`，可仅内网） | Gin |
-| `gateway` | `:8081` | `/api/v1/*` + `/a2a/*` + `/share/*` + `/.well-known/*` + 探针 | 对外（Ingress `api.agentmesh.example.com`） | Gin |
+| `admin` | `:8080` | `/api/*`（JWT）+ `/share/*` + `/health` `/ready` `/metrics` | 内网（Ingress `pheromoneai.example.com`，可仅内网） | Gin |
+| `gateway` | `:8081` | `/api/v1/*` + `/a2a/*` + `/share/*` + `/.well-known/*` + 探针 | 对外（Ingress `api.pheromoneai.example.com`） | Gin |
 | `worker` | `:8090` | `/health` `/ready` `/metrics` | 内网（仅 metrics 抓取 + 探针） | net/http |
 | `cronjobs` | — | 无 HTTP | — | — |
 
@@ -298,7 +298,7 @@ http:
     max_body_bytes: 10485760    # 10MB（IM 文件上传走独立路径）
     trusted_proxies: ["10.0.0.0/8"]   # X-Forwarded-For 解析来源
     cors:
-      allowed_origins: ["https://agentmesh.example.com"]
+      allowed_origins: ["https://pheromoneai.example.com"]
       allowed_methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
       allowed_headers: [Authorization, Content-Type, X-Request-Id, traceparent]
       expose_headers: [X-Request-Id]
@@ -390,11 +390,11 @@ CI/CD 基于 GitHub Actions，定义在 `.github/workflows/`。详见 openspec c
 镜像 tag（`docker/metadata-action`，以 `v0.1.0` 为例）：
 
 ```
-<registry>/agentmesh-<service>:v0.1.0
-<registry>/agentmesh-<service>:0.1.0
-<registry>/agentmesh-<service>:0.1
-<registry>/agentmesh-<service>:0
-<registry>/agentmesh-<service>:sha-abc1234
+<registry>/pheromoneai-<service>:v0.1.0
+<registry>/pheromoneai-<service>:0.1.0
+<registry>/pheromoneai-<service>:0.1
+<registry>/pheromoneai-<service>:0
+<registry>/pheromoneai-<service>:sha-abc1234
 ```
 
 **不打 `:latest`**——明确 tag 才能 rollback 到精确版本（避免 K8s 滚动更新混乱）。
@@ -413,7 +413,7 @@ make ci-local
 
 ```bash
 docker build -f Dockerfile.gateway --build-arg VERSION=$(git describe --tags) \
-  --build-arg COMMIT=$(git rev-parse --short HEAD) -t agentmesh-gateway .
+  --build-arg COMMIT=$(git rev-parse --short HEAD) -t pheromoneai-gateway .
 ```
 
 ### 依赖更新（Dependabot）
@@ -438,25 +438,25 @@ docker build -f Dockerfile.gateway --build-arg VERSION=$(git describe --tags) \
 
 ## 对象存储（S3 / MinIO）
 
-agentmesh 用 S3 兼容对象存储保存 Skill 的 `SKILL.md` 内容（`skills_registry.storage_url` 指向 `s3://{bucket}/{skill_id}/SKILL.md`）。生产用 AWS S3 或自建 MinIO；开发用同集群 MinIO。
+pheromoneai 用 S3 兼容对象存储保存 Skill 的 `SKILL.md` 内容（`skills_registry.storage_url` 指向 `s3://{bucket}/{skill_id}/SKILL.md`）。生产用 AWS S3 或自建 MinIO；开发用同集群 MinIO。
 
 ### 配置
 
 | 配置项 | env | 说明 |
 |--------|-----|------|
-| `object_store.endpoint` | `AGENTMESH_OBJECT_STORE_ENDPOINT` | `minio:9000` 或 `s3.amazonaws.com`（host[:port]） |
-| `object_store.access_key` | `AGENTMESH_OBJECT_STORE_ACCESS_KEY` | env-only |
-| `object_store.secret_key` | `AGENTMESH_OBJECT_STORE_SECRET_KEY` | env-only |
-| `object_store.bucket` | `AGENTMESH_OBJECT_STORE_BUCKET` | 默认 `agentmesh-skills` |
-| `object_store.region` | `AGENTMESH_OBJECT_STORE_REGION` | 默认 `us-east-1` |
-| `object_store.use_ssl` | `AGENTMESH_OBJECT_STORE_USE_SSL` | 生产 `true` |
-| `object_store.auto_create` | `AGENTMESH_OBJECT_STORE_AUTO_CREATE` | dev `true`（bucket 缺失自动建）；prod `false`（缺失则 exit 2） |
+| `object_store.endpoint` | `PHEROMONEAI_OBJECT_STORE_ENDPOINT` | `minio:9000` 或 `s3.amazonaws.com`（host[:port]） |
+| `object_store.access_key` | `PHEROMONEAI_OBJECT_STORE_ACCESS_KEY` | env-only |
+| `object_store.secret_key` | `PHEROMONEAI_OBJECT_STORE_SECRET_KEY` | env-only |
+| `object_store.bucket` | `PHEROMONEAI_OBJECT_STORE_BUCKET` | 默认 `pheromoneai-skills` |
+| `object_store.region` | `PHEROMONEAI_OBJECT_STORE_REGION` | 默认 `us-east-1` |
+| `object_store.use_ssl` | `PHEROMONEAI_OBJECT_STORE_USE_SSL` | 生产 `true` |
+| `object_store.auto_create` | `PHEROMONEAI_OBJECT_STORE_AUTO_CREATE` | dev `true`（bucket 缺失自动建）；prod `false`（缺失则 exit 2） |
 
 admin（上传 SKILL.md）与 worker（LoadCapabilities 拉取）均要求配置对象存储，启动校验缺失则 exit 2（见 `config.requireObjectStore`）。
 
 ### Bucket 命名与 IAM 最小权限
 
-- Bucket：`agentmesh-skills`（全局唯一，跨 Team 共享；Skill 通过 `skill_source` 区分 builtin/organization）。
+- Bucket：`pheromoneai-skills`（全局唯一，跨 Team 共享；Skill 通过 `skill_source` 区分 builtin/organization）。
 - IAM 策略仅授予该 bucket 的 `s3:PutObject` / `s3:GetObject` / `s3:DeleteObject`，**不授予** `s3:DeleteBucket` / `s3:ListAllMyBuckets`：
 
 ```json
@@ -465,7 +465,7 @@ admin（上传 SKILL.md）与 worker（LoadCapabilities 拉取）均要求配置
   "Statement": [{
     "Effect": "Allow",
     "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
-    "Resource": ["arn:aws:s3:::agentmesh-skills/*"]
+    "Resource": ["arn:aws:s3:::pheromoneai-skills/*"]
   }]
 }
 ```
@@ -504,10 +504,10 @@ Worker 启动必须满足（缺一即 exit 非 0）：
 
 | 依赖 | 来源 | 用途 |
 |------|------|------|
-| `AGENTMESH_DATABASE_*` | env / K8s Secret | runs 表抢任务 + run_events 落库 + checkpoints |
-| `AGENTMESH_REDIS_URL` | env / K8s Secret | StreamBridge Publisher/Subscriber（事件 + cancel） |
-| `AGENTMESH_CRYPTO_ENCRYPTION_KEY` | env / K8s Secret | 解密 model API key（复用单一主密钥） |
-| `AGENTMESH_OBJECT_STORE_*` | env / K8s Secret | 拉取 SKILL.md 内容（LoadCapabilities） |
+| `PHEROMONEAI_DATABASE_*` | env / K8s Secret | runs 表抢任务 + run_events 落库 + checkpoints |
+| `PHEROMONEAI_REDIS_URL` | env / K8s Secret | StreamBridge Publisher/Subscriber（事件 + cancel） |
+| `PHEROMONEAI_CRYPTO_ENCRYPTION_KEY` | env / K8s Secret | 解密 model API key（复用单一主密钥） |
+| `PHEROMONEAI_OBJECT_STORE_*` | env / K8s Secret | 拉取 SKILL.md 内容（LoadCapabilities） |
 | `HOSTNAME` | K8s Pod 名 | Worker ID（进程级唯一，盖在 runs.worker_id） |
 
 ### 配置（`worker:` 段）
@@ -599,14 +599,14 @@ cancel 采用双通道（Redis Stream 主 + 心跳兜底），健康度靠以下
 | 现象 | 排查 |
 |------|------|
 | run 卡 running 不终态 | 查 `runs.worker_id`/`last_heartbeat_time`；心跳超时被 cronjob 重置（Phase 10）；`/metrics` 看 `worker_concurrency_in_use` 是否打满 |
-| run 一直 failed `model_unavailable` | model API key 解密失败 → 查 `AGENTMESH_CRYPTO_ENCRYPTION_KEY` 一致性；provider 未注册 → 查 `RegisterAllBuiltinEinoProviders` |
+| run 一直 failed `model_unavailable` | model API key 解密失败 → 查 `PHEROMONEAI_CRYPTO_ENCRYPTION_KEY` 一致性；provider 未注册 → 查 `RegisterAllBuiltinEinoProviders` |
 | 事件不到 SSE 客户端 | 查 Redis Stream `XLEN run:{id}:stream`；`run:{id}:status` 是否 "ended"；Gateway Subscriber 重连日志 |
 | cancel 不生效 | 查 `run:{id}:cancel` Stream（`XLEN run:{id}:cancel`，应有 1 条 `action=interrupt`）；Worker watchCancel XREAD 日志 `cancel_received`；兜底通道查 `cancel_via_heartbeat_total` 是否在涨（涨说明主通道漏了）；run 是否已 `interrupted` 但 Worker 未消费（Worker 崩溃 → cronjob 重置） |
 | Worker 退出码非 0 | `pg.Open`/`streambridge.NewPublisher` 启动校验失败 → exit 1；pool 致命错误 → stop() 触发 shutdown |
 
 ## CronJobs（定时清理任务）
 
-agentmesh 的 7 个定时维护任务由独立 `cronjobs` binary 执行，K8s CronJob 调度（`-task=<name>` 单任务），PG Advisory Lock 保证多副本至多一个执行。任务跑完 push 指标到 Pushgateway（短任务，Prometheus 抓取窗口可能错过）。
+pheromoneai 的 7 个定时维护任务由独立 `cronjobs` binary 执行，K8s CronJob 调度（`-task=<name>` 单任务），PG Advisory Lock 保证多副本至多一个执行。任务跑完 push 指标到 Pushgateway（短任务，Prometheus 抓取窗口可能错过）。
 
 ### 任务清单
 

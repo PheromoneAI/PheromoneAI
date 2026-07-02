@@ -5,7 +5,7 @@ import (
 
 	"github.com/cloudwego/eino-ext/components/model/qwen"
 
-	"github.com/agentmesh/agentmesh/internal/model"
+	"github.com/PheromoneAI/pheromoneai/internal/model"
 )
 
 // NewEinoQwenProvider builds an eino ChatModel backed by eino-ext's Qwen

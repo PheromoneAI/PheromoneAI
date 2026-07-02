@@ -1,0 +1,20 @@
+{{- if .Values.prometheus.prometheusRule.enabled -}}
+{{/*
+Renders the pheromoneai alert rules as a PrometheusRule CRD. kube-prometheus-stack
+auto-loads rules with the `prometheus` release label if additionalLabels is set.
+
+The rule source is deploy/prometheus/rules/pheromoneai-alerts.yaml (kept in sync
+with this template). We embed via .Files.Get so the chart is self-contained.
+*/}}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "pheromoneai.fullname" . }}-alerts
+  labels:
+    {{- include "pheromoneai.labels" . | nindent 4 }}
+    {{- with .Values.prometheus.prometheusRule.additionalLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+{{ .Files.Get "rules/pheromoneai-alerts.yaml" | indent 2 }}
+{{- end -}}

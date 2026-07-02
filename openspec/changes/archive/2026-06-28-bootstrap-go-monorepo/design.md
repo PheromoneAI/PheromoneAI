@@ -15,7 +15,7 @@
 按 [golang-standards/project-layout](https://github.com/golang-standards/project-layout) 社区惯例：
 
 ```
-agentmesh/
+pheromoneai/
 ├── cmd/
 │   ├── gateway/    # Gateway binary 入口
 │   └── worker/     # Worker binary 入口
@@ -48,11 +48,9 @@ agentmesh/
 
 ## Module path 选择
 
-`github.com/agentmesh/agentmesh`，理由：
+`github.com/PheromoneAI/pheromoneai`，理由：
 - 短，社区习惯
 - 对应可能的开源/镜像仓库路径
-
-**注意**：目前项目实际路径在 `g.hz.netease.com/grap/119agent/agentmesh`，但 Go module path 不必等于 git 路径，社区主流是按 GitHub-style 命名（即使不开源），方便后续迁移。
 
 ## golangci-lint v1.63 vs v2.x
 

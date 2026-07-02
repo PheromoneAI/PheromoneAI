@@ -14,7 +14,7 @@ import { proLayoutToken } from './theme';
  * 经 .umirc.ts 的 antd.configProvider 注入；这里只放 ProLayout 专属 token。
  */
 const defaultSettings: ProLayoutProps = {
-  title: 'agentmesh',
+  title: 'PheromoneAI',
   logo: '/logo.svg',
   navTheme: 'light',
   layout: 'mix',

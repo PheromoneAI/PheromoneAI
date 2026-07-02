@@ -1,4 +1,4 @@
-// Package middleware holds agentmesh's shared HTTP middleware. This file adds
+// Package middleware holds pheromoneai's shared HTTP middleware. This file adds
 // the JWT verification middleware used by the admin binary's /api/* routes.
 package middleware
 
@@ -12,8 +12,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/crypto"
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // Context keys set by the JWT middleware. Handlers read these instead of

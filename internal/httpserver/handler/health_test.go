@@ -10,7 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/health"
+	"github.com/PheromoneAI/pheromoneai/internal/health"
 )
 
 func init() {

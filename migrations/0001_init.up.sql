@@ -1,4 +1,4 @@
--- 0001_init: enable the extensions agentmesh depends on.
+-- 0001_init: enable the extensions pheromoneai depends on.
 --
 -- vector:    pgvector, for agent_memories.embedding (1536-dim cosine search).
 -- uuid-ossp: uuid_generate_v4(), used by surrogate keys in later migrations.

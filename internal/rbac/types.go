@@ -1,4 +1,4 @@
-// Package rbac implements agentmesh's role-based access control middleware for
+// Package rbac implements pheromoneai's role-based access control middleware for
 // the admin binary's JWT-protected routes. It enforces the two-layer model
 // (Team role → Agent role) with a Team-Owner short-circuit and a platform-admin
 // bypass, backed by a short-TTL LRU cache to keep the per-request DB cost low.

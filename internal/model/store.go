@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // Provider constants mirror the built-in providers registered by

@@ -7,7 +7,7 @@ import (
 
 	redislib "github.com/redis/go-redis/v9"
 
-	redisstore "github.com/agentmesh/agentmesh/internal/store/redis"
+	redisstore "github.com/PheromoneAI/pheromoneai/internal/store/redis"
 )
 
 // PublisherConfig tunes the RedisPublisher. Values come from

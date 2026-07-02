@@ -6,11 +6,11 @@
 
 ## 2.1 定位
 
-agentmesh 是**单公司内的 Agent 孵化平台**。Agent 不是孤立存在的个人工具，而是**组织的共享资产**——它们需要被团队共同维护、在组织内被发现和调用（A2A）。
+pheromoneai 是**单公司内的 Agent 孵化平台**。Agent 不是孤立存在的个人工具，而是**组织的共享资产**——它们需要被团队共同维护、在组织内被发现和调用（A2A）。
 
 产品形态参考 GitHub 的 Organization-Repository 模型：
 
-| GitHub | agentmesh |
+| GitHub | pheromoneai |
 |--------|----------|
 | Organization | Team |
 | Repository | Agent |

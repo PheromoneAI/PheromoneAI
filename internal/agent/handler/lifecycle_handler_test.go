@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/agentmesh/agentmesh/internal/agent"
+	"github.com/PheromoneAI/pheromoneai/internal/agent"
 )
 
 // --- 4. lifecycle transition matrix (handler-level, complements lifecycle_test) --

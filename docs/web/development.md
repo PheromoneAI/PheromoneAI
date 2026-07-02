@@ -1,6 +1,6 @@
 # Web 前端开发指南
 
-agentmesh 管理后台前端，位于 `web/`，技术栈：Ant Design Pro V6 + Umi 4 (@umijs/max) + React 19 + TanStack Query v5 + TypeScript。
+pheromoneai 管理后台前端，位于 `web/`，技术栈：Ant Design Pro V6 + Umi 4 (@umijs/max) + React 19 + TanStack Query v5 + TypeScript。
 
 ## 环境要求
 
@@ -84,7 +84,7 @@ web/
 ## 鉴权流程
 
 1. **登录**：`/login` → GitHub OIDC → 后端签 JWT → 回调 `/auth/callback?token=<jwt>`
-2. **持久化**：`AuthCallback` 调 `setJWT(token)` 写 `localStorage`（key `agentmesh_jwt`）
+2. **持久化**：`AuthCallback` 调 `setJWT(token)` 写 `localStorage`（key `pheromoneai_jwt`）
 3. **用户信息**：`app.tsx` 的 `getInitialState` 调 `GET /api/auth/me` 拿 `currentUser`
 4. **请求注入**：`app.tsx` 的 `requestInterceptors` 自动给 `/api/*` 加 `Authorization: Bearer <jwt>`
 5. **401**：`responseInterceptors` 清 JWT + 跳 `/login`

@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/agentmesh/agentmesh/internal/agent"
+	"github.com/PheromoneAI/pheromoneai/internal/agent"
 )
 
-// ProtocolVersion is the A2A protocol version this agentmesh build speaks.
+// ProtocolVersion is the A2A protocol version this pheromoneai build speaks.
 const ProtocolVersion = "0.3.0"
 
 // defaultModes are the input/output modes every Agent Card advertises (v0.1
@@ -38,7 +38,7 @@ type SkillDescriptor struct {
 
 // AgentCard is the A2A Agent Card written to agents.agent_card and served at
 // /.well-known/agent-card.json. Field shape follows the A2A protocol card spec
-// (v0.3.0); provider/visibility/team_id are agentmesh-specific extensions.
+// (v0.3.0); provider/visibility/team_id are pheromoneai-specific extensions.
 type AgentCard struct {
 	Name               string            `json:"name"`
 	Description        string            `json:"description"`
@@ -99,7 +99,7 @@ func BuildAgentCard(ctx context.Context, store CardStore, agentID, gatewayBaseUR
 		Name:               row.Name,
 		Description:        row.Description,
 		URL:                fmt.Sprintf("%s/agents/%s/.well-known/agent-card.json", gatewayBaseURL, agentID),
-		Provider:           "agentmesh",
+		Provider:           "pheromoneai",
 		Visibility:         row.Visibility,
 		TeamID:             row.TeamID,
 		Capabilities:       Capabilities{Streaming: true, PushNotifications: false},

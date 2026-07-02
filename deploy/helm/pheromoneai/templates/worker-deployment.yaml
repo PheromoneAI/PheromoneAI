@@ -1,0 +1,65 @@
+{{- if .Values.worker.enabled -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "pheromoneai.fullname" . }}-worker
+  labels:
+    {{- include "pheromoneai.labels" . | nindent 4 }}
+    component: worker
+spec:
+  replicas: {{ .Values.worker.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "pheromoneai.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      component: worker
+  template:
+    metadata:
+      labels:
+        {{- include "pheromoneai.labels" . | nindent 8 }}
+        component: worker
+        app: pheromoneai
+    spec:
+      serviceAccountName: {{ include "pheromoneai.serviceAccountName" (dict "root" . "binary" .Values.worker "component" "worker") }}
+      securityContext:
+        {{- include "pheromoneai.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: worker
+          image: {{ include "pheromoneai.image" (dict "root" . "binary" .Values.worker) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["worker"]
+          ports:
+            # Probe-only port: /health /ready /metrics. No business HTTP.
+            - name: probe
+              containerPort: 8090
+          env:
+            {{- include "pheromoneai.commonEnv" (dict "root" . "component" "worker") | nindent 12 }}
+            - name: PHEROMONEAI_WORKER_CONCURRENCY
+              value: {{ .Values.worker.concurrency | quote }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/pheromoneai
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            httpGet: { path: /ready, port: 8090 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8090 }
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          securityContext:
+            {{- include "pheromoneai.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "pheromoneai.fullname" . }}-config
+        - name: tmp
+          emptyDir: {}
+      # No PDB: worker tasks are re-claimable (SKIP LOCKED lets another worker
+      # pick up a pending run), so voluntary disruption does not stall work.
+{{- end -}}

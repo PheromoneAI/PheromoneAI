@@ -5,7 +5,7 @@
 // consumer, per project convention).
 //
 // API keys are encrypted with the single AES-256-GCM master key already loaded
-// by the crypto capability (AGENTMESH_CRYPTO_ENCRYPTION_KEY). There is no
+// by the crypto capability (PHEROMONEAI_CRYPTO_ENCRYPTION_KEY). There is no
 // separate MODEL_ENCRYPTION_KEY: bootstrap.OpenCrypto fail-fast validates the
 // key at startup (exit 2), so model encryption inherits that contract. The
 // EncryptAPIKey/DecryptAPIKey surface stays stable if a future proposal moves
@@ -16,7 +16,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/agentmesh/agentmesh/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
 )
 
 // ErrEncryptionFailed is returned by EncryptAPIKey when the AES-GCM seal fails

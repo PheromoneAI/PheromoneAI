@@ -8,7 +8,7 @@
 
 - **WHEN** 访问 `/login`
 - **THEN** 渲染浅灰渐变背景 + 白色细边框大圆角卡片（宽度 380px，box-sizing border-box）
-- **AND** 卡片含极简 logo + 标题"登录到 AgentMesh" + 用户名/密码输入框 + 胶囊主按钮"登录"
+- **AND** 卡片含极简 logo + 标题"登录到 PheromoneAI" + 用户名/密码输入框 + 胶囊主按钮"登录"
 - **AND** 主按钮点击 → POST `/api/auth/login` `{username, password}`
   - 成功 → 走与 OIDC 回调相同的 setJWT + /api/auth/me + onboarding 跳转路径
   - 401 → 显示"用户名或密码错误"

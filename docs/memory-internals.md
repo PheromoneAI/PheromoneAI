@@ -1,6 +1,6 @@
 # Memory System Internals
 
-agentmesh 的双层记忆系统：
+pheromoneai 的双层记忆系统：
 
 1. **eino Checkpoint**（单 thread 上下文）— 由 `add-worker-with-eino` 的 PG `CheckPointStore` 实现，`checkpoint id = thread_id`，保留同一 thread 内的多轮对话状态。
 2. **跨会话记忆提取**（本文档）— 通过 Redis Sorted Set 防抖队列 + LLM 提取 + pgvector 混合检索，让 Agent 跨 session 记住用户偏好。
@@ -109,7 +109,7 @@ memory:
     embedding_provider: "openai"     # openai / bge_m3
     embedding_model: "text-embedding-3-small"
     embedding_dimensions: 1536       # schema 锁定
-    embedding_api_key: ""            # env-only secret（AGENTMESH_MEMORY_RETRIEVAL_EMBEDDING_API_KEY）
+    embedding_api_key: ""            # env-only secret（PHEROMONEAI_MEMORY_RETRIEVAL_EMBEDDING_API_KEY）
     embedding_base_url: ""
     rrf_k: 60
   fact_retention:

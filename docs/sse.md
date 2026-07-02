@@ -1,6 +1,6 @@
 # SSE 端点与客户端接入
 
-agentmesh 的实时执行事件通过 Server-Sent-Events（SSE）下发。三个端点共用同一套转发逻辑（`internal/gateway/sse.ServeSSE`）：订阅 Redis Stream → 转 SSE 帧 → 15s 心跳保活 → end 帧关闭。
+pheromoneai 的实时执行事件通过 Server-Sent-Events（SSE）下发。三个端点共用同一套转发逻辑（`internal/gateway/sse.ServeSSE`）：订阅 Redis Stream → 转 SSE 帧 → 15s 心跳保活 → end 帧关闭。
 
 ## 端点
 
@@ -89,7 +89,7 @@ import httpx
 from httpx_sse import connect_sse
 
 with httpx.stream("POST",
-    "https://api.agentmesh.example.com/api/v1/agents/agent-1/runs/stream",
+    "https://api.pheromoneai.example.com/api/v1/agents/agent-1/runs/stream",
     headers={"Authorization": "Bearer agt-..."},
     json={"input": [{"role": "user", "content": "你好"}]},
 ) as resp:
@@ -104,7 +104,7 @@ with httpx.stream("POST",
 ### curl
 
 ```bash
-curl -N -X POST https://api.agentmesh.example.com/api/v1/agents/agent-1/runs/stream \
+curl -N -X POST https://api.pheromoneai.example.com/api/v1/agents/agent-1/runs/stream \
   -H "Authorization: Bearer agt-..." \
   -H "Content-Type: application/json" \
   -d '{"input":[{"role":"user","content":"你好"}]}'

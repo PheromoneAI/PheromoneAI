@@ -60,7 +60,7 @@ run_events 用于**审计与历史回看**，实时事件流走 Redis Stream。r
 
 ## 不创建 checkpoints 表
 
-eino 框架内置 `checkpoints` 表，agentmesh 自实现的 PG CheckpointStore 在 `Set` 时由 eino 协议层管理表 schema。**不在 agentmesh 迁移中创建该表**，避免与 eino 内部协议冲突。
+eino 框架内置 `checkpoints` 表，pheromoneai 自实现的 PG CheckpointStore 在 `Set` 时由 eino 协议层管理表 schema。**不在 pheromoneai 迁移中创建该表**，避免与 eino 内部协议冲突。
 
 具体方案：
 - worker-eino proposal 中 CheckpointStore 启动时调 `CREATE TABLE IF NOT EXISTS checkpoints ...`

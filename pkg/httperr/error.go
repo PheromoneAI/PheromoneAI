@@ -1,4 +1,4 @@
-// Package httperr defines agentmesh's unified HTTP error type and the central
+// Package httperr defines pheromoneai's unified HTTP error type and the central
 // Respond helper that renders it. Every business handler returns *Error (or a
 // plain error that Respond maps to 500) so the wire format is consistent across
 // admin and gateway:

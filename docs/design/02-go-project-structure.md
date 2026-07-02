@@ -5,10 +5,10 @@
 
 ## 2.1 项目布局
 
-遵循 Go 社区标准布局（[golang-standards/project-layout](https://github.com/golang-standards/project-layout)），结合 agentmesh 自身特点：
+遵循 Go 社区标准布局（[golang-standards/project-layout](https://github.com/golang-standards/project-layout)），结合 pheromoneai 自身特点：
 
 ```
-agentmesh/
+pheromoneai/
 ├── cmd/
 │   ├── gateway/main.go          # Gateway 服务入口
 │   └── worker/main.go           # Worker 服务入口

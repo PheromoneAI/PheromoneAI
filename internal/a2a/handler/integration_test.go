@@ -15,19 +15,19 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/agentmesh/agentmesh/internal/a2a"
-	a2ahandler "github.com/agentmesh/agentmesh/internal/a2a/handler"
-	"github.com/agentmesh/agentmesh/internal/agent/credentials"
-	agenthandler "github.com/agentmesh/agentmesh/internal/agent/handler"
-	"github.com/agentmesh/agentmesh/internal/agent/run"
-	"github.com/agentmesh/agentmesh/internal/config"
-	"github.com/agentmesh/agentmesh/internal/crypto"
-	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
-	"github.com/agentmesh/agentmesh/internal/rbac"
-	"github.com/agentmesh/agentmesh/internal/store/pg"
-	redisstore "github.com/agentmesh/agentmesh/internal/store/redis"
-	"github.com/agentmesh/agentmesh/internal/streambridge"
-	"github.com/agentmesh/agentmesh/test/dbtest"
+	"github.com/PheromoneAI/pheromoneai/internal/a2a"
+	a2ahandler "github.com/PheromoneAI/pheromoneai/internal/a2a/handler"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/credentials"
+	agenthandler "github.com/PheromoneAI/pheromoneai/internal/agent/handler"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/run"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/httpserver/middleware"
+	"github.com/PheromoneAI/pheromoneai/internal/rbac"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg"
+	redisstore "github.com/PheromoneAI/pheromoneai/internal/store/redis"
+	"github.com/PheromoneAI/pheromoneai/internal/streambridge"
+	"github.com/PheromoneAI/pheromoneai/test/dbtest"
 )
 
 func init() { gin.SetMode(gin.TestMode) }
@@ -104,7 +104,7 @@ func newA2AEnv(t *testing.T) *a2aEnv {
 
 	userStore := pg.NewUserStore(c.Pool)
 	signer, err := crypto.NewSigner(crypto.SignerConfig{
-		Secret: []byte("0123456789abcdef0123456789abcdef"), Issuer: "agentmesh", Audience: "agentmesh-web",
+		Secret: []byte("0123456789abcdef0123456789abcdef"), Issuer: "pheromoneai", Audience: "pheromoneai-web",
 	})
 	if err != nil {
 		t.Fatalf("NewSigner: %v", err)
@@ -112,7 +112,7 @@ func newA2AEnv(t *testing.T) *a2aEnv {
 	jwtMW := middleware.NewJWT(signer, userStore)
 
 	svcSigner, err := a2a.NewServiceTokenSigner(crypto.SignerConfig{
-		Secret: []byte("0123456789abcdef0123456789abcdef"), Issuer: "agentmesh", Audience: "agentmesh-web",
+		Secret: []byte("0123456789abcdef0123456789abcdef"), Issuer: "pheromoneai", Audience: "pheromoneai-web",
 	})
 	if err != nil {
 		t.Fatalf("NewServiceTokenSigner: %v", err)

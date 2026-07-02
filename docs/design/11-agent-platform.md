@@ -2,7 +2,7 @@
 
 ## 11.1 定位
 
-agentmesh 从"内部内容改写工具"升级为 **Agent 孵化平台**。平台采用类 GitHub 的 **Team → Agent** 两层模型：
+pheromoneai 从"内部内容改写工具"升级为 **Agent 孵化平台**。平台采用类 GitHub 的 **Team → Agent** 两层模型：
 
 ```
 登录平台
@@ -114,7 +114,7 @@ Agent A（内容改写）    Agent B（客服）      Agent C（审核）
 **飞书 (`channel_type = 'feishu'`)**：
 - `credential_json`：`{"app_id":"cli_xxx", "app_secret_encrypted":"enc:xxx"}`（app_secret 为 AES-256-GCM 加密）
 - `route_config`：`{"type":"group","group_id":"oc_xxx"}` 或 `{"type":"keyword","keywords":["/改写"]}`
-- webhook_url 由系统自动生成：`https://agentmesh.example.com/api/v1/channels/feishu/{agent_id}`
+- webhook_url 由系统自动生成：`https://pheromoneai.example.com/api/v1/channels/feishu/{agent_id}`
 
 **Kafka (`channel_type = 'kafka'`)**：
 - `credential_json`：`{"bootstrap_servers":"...","topic":"input-topic","group_id":"...","sasl_username":"...","sasl_password_encrypted":"enc:..."}`
@@ -129,7 +129,7 @@ Agent 详情页 → "渠道" Tab → 启用飞书
 
 1. 用户填飞书应用的 app_id + app_secret
 2. 系统生成 webhook URL:
-   https://agentmesh.example.com/api/v1/channels/feishu/agent_3f2a1b8c
+   https://pheromoneai.example.com/api/v1/channels/feishu/agent_3f2a1b8c
 3. 用户把 URL 填到飞书应用后台
 4. 配置路由: 哪些群 / 哪些关键词触发此 Agent
 5. 保存 → Agent status = published → 渠道生效
@@ -211,7 +211,7 @@ spec:
     spec:
       containers:
         - name: connector
-          image: agentmesh/kafka-connector:v2
+          image: pheromoneai/kafka-connector:v2
           env:
             - name: GATEWAY_URL
               value: "http://gateway-service:8001"

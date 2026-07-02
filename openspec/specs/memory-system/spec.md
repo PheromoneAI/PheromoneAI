@@ -2,7 +2,7 @@
 
 ## Purpose
 
-agentmesh 的双层记忆系统：
+pheromoneai 的双层记忆系统：
 1. **eino Checkpoint**：单 thread 内的对话上下文持久化（已由 `worker-eino` spec 覆盖 CheckpointStore 实现）
 2. **跨会话记忆提取**：通过 Redis Sorted Set 分布式防抖队列，将多 Pod 收到的对话上下文合并后批量提取到 `agent_memories` 表
 

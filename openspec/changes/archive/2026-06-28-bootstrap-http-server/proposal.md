@@ -2,7 +2,7 @@
 
 ## Why
 
-agentmesh 后端按职责拆为四个独立 binary（详见 `bootstrap-go-monorepo`）：
+pheromoneai 后端按职责拆为四个独立 binary（详见 `bootstrap-go-monorepo`）：
 
 - **admin**：B 端后台 API（`/api/*` JWT 域）
 - **gateway**：外部 API（`/api/v1/*` Bearer/HMAC 域）+ A2A（`/a2a/*`）+ 公开分享（`/share/*`）

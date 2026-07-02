@@ -53,7 +53,7 @@ func LoadModel(ctx, store, teamModelID) (LLMProvider, error)
 ```
 - [x] 4.2 实现：
   1. SELECT FROM team_models WHERE id=? AND enabled=TRUE
-  2. 找不到 → return ErrModelNotFound（含 `agentmesh.ErrModelDisabled`）
+  2. 找不到 → return ErrModelNotFound（含 `pheromoneai.ErrModelDisabled`）
   3. 解密 `api_key_encrypted`
   4. 找 `GetProvider(provider)` 工厂，找不到 → ErrProviderNotRegistered
   5. 调 factory 实例化 Provider

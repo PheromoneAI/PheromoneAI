@@ -1,9 +1,9 @@
-// Package config loads agentmesh's layered configuration and validates it at
+// Package config loads pheromoneai's layered configuration and validates it at
 // startup.
 //
 // Configuration is layered (low → high precedence):
 //
-//	configs/default.yaml → configs/{env}.yaml → AGENTMESH_* env vars → --config
+//	configs/default.yaml → configs/{env}.yaml → PHEROMONEAI_* env vars → --config
 //
 // Secrets (DB password, encryption keys, JWT secret, API keys) MUST come from
 // env vars or a Secret Manager, never from YAML. Load warns when it detects a
@@ -141,15 +141,15 @@ type StreamBridgeStreamCfg struct {
 // admin uploads SKILL.md here (Skill CRUD) and worker reads it (LoadCapabilities),
 // so both components require a configured store (see validateComponent).
 //
-// Bucket holds Skill content (agentmesh-skills). UploadsBucket is an isolated
-// bucket (agentmesh-uploads) for user avatar uploads; it is verified/created
+// Bucket holds Skill content (pheromoneai-skills). UploadsBucket is an isolated
+// bucket (pheromoneai-uploads) for user avatar uploads; it is verified/created
 // with the same AutoCreate logic as Bucket at startup.
 type ObjectStoreConfig struct {
 	Endpoint      string `mapstructure:"endpoint"`       // "minio:9000" or "s3.amazonaws.com" (host[:port])
 	AccessKey     string `mapstructure:"access_key"`     // secret: env-only
 	SecretKey     string `mapstructure:"secret_key"`     // secret: env-only
-	Bucket        string `mapstructure:"bucket"`         // "agentmesh-skills" (Skill content)
-	UploadsBucket string `mapstructure:"uploads_bucket"` // "agentmesh-uploads" (avatar uploads)
+	Bucket        string `mapstructure:"bucket"`         // "pheromoneai-skills" (Skill content)
+	UploadsBucket string `mapstructure:"uploads_bucket"` // "pheromoneai-uploads" (avatar uploads)
 	Region        string `mapstructure:"region"`         // "us-east-1"
 	UseSSL        bool   `mapstructure:"use_ssl"`        // true for TLS
 	AutoCreate    bool   `mapstructure:"auto_create"`    // dev: create bucket if missing; prod: fail
@@ -192,8 +192,8 @@ type CryptoConfig struct {
 // against another.
 type JWTConfig struct {
 	Secret    string        `mapstructure:"secret"`     // secret: env-only, >= 32 chars
-	Issuer    string        `mapstructure:"issuer"`     // "agentmesh"
-	Audience  string        `mapstructure:"audience"`   // "agentmesh-web"
+	Issuer    string        `mapstructure:"issuer"`     // "pheromoneai"
+	Audience  string        `mapstructure:"audience"`   // "pheromoneai-web"
 	AccessTTL time.Duration `mapstructure:"access_ttl"` // 24h
 }
 

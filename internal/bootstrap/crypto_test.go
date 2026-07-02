@@ -7,21 +7,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentmesh/agentmesh/internal/config"
-	"github.com/agentmesh/agentmesh/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
 )
 
 // validCryptoCfg returns a config with well-formed encryption key + JWT secret.
 func validCryptoCfg() *config.Config {
 	return &config.Config{
-		App: config.AppConfig{Name: "agentmesh", Env: "dev"},
+		App: config.AppConfig{Name: "pheromoneai", Env: "dev"},
 		Crypto: config.CryptoConfig{
 			EncryptionKey: base64.StdEncoding.EncodeToString(make([]byte, 32)),
 		},
 		JWT: config.JWTConfig{
 			Secret:    "0123456789abcdef0123456789abcdef",
-			Issuer:    "agentmesh",
-			Audience:  "agentmesh-web",
+			Issuer:    "pheromoneai",
+			Audience:  "pheromoneai-web",
 			AccessTTL: 24 * time.Hour,
 		},
 	}

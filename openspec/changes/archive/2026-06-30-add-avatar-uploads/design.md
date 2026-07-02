@@ -29,9 +29,9 @@ Team/Agent 表已有 `avatar VARCHAR(512)` 字段（校验 http(s) URL），前�
 - **替代 A（presigned URL）**：拒绝。临时 URL 过期后头像 404，存 DB 不可靠。
 - **替代 C（public bucket）**：拒绝。skill 内容同 bucket 不该公开；分离 bucket 又多一层。代理读最简。
 
-### 决策 2：独立 bucket `agentmesh-uploads`
+### 决策 2：独立 bucket `pheromoneai-uploads`
 
-- 与 `agentmesh-skills` 隔离。skill 内容私有代理读、上传图公开代理读，职责分离，避免误配置导致 skill 内容暴露。
+- 与 `pheromoneai-skills` 隔离。skill 内容私有代理读、上传图公开代理读，职责分离，避免误配置导致 skill 内容暴露。
 - 复用 `NewMinIOStore` 的 AutoCreate 逻辑，配置加 `uploads_bucket`。
 
 ### 决策 3：`GET /api/uploads/{key}` 公开不挂 JWT

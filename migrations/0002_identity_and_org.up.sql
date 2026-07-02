@@ -22,7 +22,7 @@ CREATE TABLE users (
 );
 
 COMMENT ON TABLE users IS 'B-side platform user main identity; keyed by internal stable user_id';
-COMMENT ON COLUMN users.user_id           IS 'agentmesh internal stable user PK, e.g. u_xxx; all business tables FK to it';
+COMMENT ON COLUMN users.user_id           IS 'pheromoneai internal stable user PK, e.g. u_xxx; all business tables FK to it';
 COMMENT ON COLUMN users.is_platform_admin IS 'platform admin flag; seeded u_admin carries TRUE pending first OIDC bind';
 COMMENT ON COLUMN users.last_login_at     IS 'last successful login timestamp; null until first login';
 

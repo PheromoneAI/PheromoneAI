@@ -5,30 +5,30 @@ TBD - created by archiving change bootstrap-config-and-logging. Update Purpose a
 ## Requirements
 ### Requirement: 配置加载流程
 
-系统 SHALL 通过 `internal/config.Load(component, path)` 加载分层配置，按优先级依次合并：CLI `--config` > env vars (`AGENTMESH_*` 前缀) > `configs/{env}.yaml` > `configs/default.yaml`。
+系统 SHALL 通过 `internal/config.Load(component, path)` 加载分层配置，按优先级依次合并：CLI `--config` > env vars (`PHEROMONEAI_*` 前缀) > `configs/{env}.yaml` > `configs/default.yaml`。
 
 #### Scenario: 默认加载
 
-- **WHEN** binary 启动未指定 `--config`，`AGENTMESH_ENV` 未设置
+- **WHEN** binary 启动未指定 `--config`，`PHEROMONEAI_ENV` 未设置
 - **THEN** SHALL 加载 `./configs/default.yaml` 作为基底
 - **AND** 校验通过后返回 `*Config` 结构体
 
 #### Scenario: 按环境覆盖
 
-- **WHEN** `AGENTMESH_ENV=production`
+- **WHEN** `PHEROMONEAI_ENV=production`
 - **THEN** SHALL 先加载 `default.yaml`，再合并 `production.yaml`，后者覆盖前者
 - **AND** YAML 文件不存在时返回错误，错误消息含期望路径
 
 #### Scenario: env vars 覆盖
 
-- **WHEN** 环境变量 `AGENTMESH_DATABASE_HOST=db.example.com` 已设
+- **WHEN** 环境变量 `PHEROMONEAI_DATABASE_HOST=db.example.com` 已设
 - **THEN** 合并 YAML 后 SHALL 将 `cfg.Database.Host = "db.example.com"`
 - **AND** env var 名映射规则：每段下划线分隔，对应嵌套 YAML 字段
 
 #### Scenario: CLI flag 最高优先级
 
-- **WHEN** 启动命令 `gateway --config /etc/agentmesh/gw.yaml`
-- **THEN** SHALL 仅加载 `/etc/agentmesh/gw.yaml`，忽略 env 路径推导
+- **WHEN** 启动命令 `gateway --config /etc/pheromoneai/gw.yaml`
+- **THEN** SHALL 仅加载 `/etc/pheromoneai/gw.yaml`，忽略 env 路径推导
 - **AND** env vars 仍可叠加覆盖
 
 ### Requirement: 配置校验
@@ -55,7 +55,7 @@ TBD - created by archiving change bootstrap-config-and-logging. Update Purpose a
 
 #### Scenario: 敏感字段未配置
 
-- **WHEN** `AGENTMESH_DATABASE_PASSWORD` env var 未设置
+- **WHEN** `PHEROMONEAI_DATABASE_PASSWORD` env var 未设置
 - **AND** YAML 中也没写 password
 - **THEN** Validate 失败，错误码 `secret_missing`，提示从 env 注入
 
@@ -74,7 +74,7 @@ TBD - created by archiving change bootstrap-config-and-logging. Update Purpose a
 - **WHEN** 应用调用 `slog.Info("run started", "run_id", "abc", "agent_id", "xyz")`
 - **THEN** stdout 输出一行 JSON：
 ```json
-{"time":"2026-06-28T10:30:00.123Z","level":"INFO","msg":"run started","run_id":"abc","agent_id":"xyz","service":"agentmesh-gateway","version":"v0.1.0"}
+{"time":"2026-06-28T10:30:00.123Z","level":"INFO","msg":"run started","run_id":"abc","agent_id":"xyz","service":"pheromoneai-gateway","version":"v0.1.0"}
 ```
 - **AND** 不输出多余空格 / 注释
 
@@ -136,7 +136,7 @@ TBD - created by archiving change bootstrap-config-and-logging. Update Purpose a
 - **WHEN** `cmd/gateway` 完成配置加载与 logger 初始化
 - **THEN** 输出 INFO 日志：
 ```json
-{"level":"INFO","msg":"starting","service":"agentmesh-gateway","version":"v0.1.0","commit":"abc1234","env":"production","pid":12345}
+{"level":"INFO","msg":"starting","service":"pheromoneai-gateway","version":"v0.1.0","commit":"abc1234","env":"production","pid":12345}
 ```
 
 ### Requirement: 配置文件模板

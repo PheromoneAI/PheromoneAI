@@ -6,7 +6,7 @@
 
 ## 8.1 文件→数据库迁移全景
 
-| 原存储位置 | 存储内容 | agentmesh 表 | 迁移原因 |
+| 原存储位置 | 存储内容 | pheromoneai 表 | 迁移原因 |
 |------------|---------|-------|---------|
 | `.eino/agents/{name}/SOUL.md` | Agent 人格定义 | `agents.soul` | 多 Agent 管理、版本控制、在线编辑 |
 | `.eino/agents/{name}/config.yaml` | Agent 配置 | `agents` 表各字段 | 动态配置、API 管理、渠道绑定 |
@@ -95,7 +95,7 @@ CREATE INDEX ix_user_identities_user ON user_identities (user_id);
 ```
 
 **说明**：
-- `users.user_id` 是 agentmesh 内部稳定的用户主键，所有业务表（teams、agents、agent_members、...）外键指向它
+- `users.user_id` 是 pheromoneai 内部稳定的用户主键，所有业务表（teams、agents、agent_members、...）外键指向它
 - `user_identities` 表实现多登录方式绑定：同一 `user_id` 可以同时绑定 `(github, "zhangsan")` 和 `(phone, "13800138000")`
 - OIDC 登录流程：查 `user_identities` 按 `(provider, subject)` 找 → 命中则取出 `user_id`；未命中则创建新 `users` 行 + 插入 `user_identities` 行
 - 平台管理员初始化：DB 迁移脚本预置一条 `users` 记录，`is_platform_admin=TRUE`，再绑定到管理员的 GitHub 账号
@@ -363,7 +363,7 @@ CREATE INDEX ix_routes_agent ON channel_routes (agent_id);
 
 ### 8.3.8 `user_mappings` — C端用户跨来源身份统一
 
-> 与 `user_identities` 的区别：本表服务 **C 端终端用户**（IM 渠道里和 Agent 对话的人，如飞书群里的同事）；`user_identities` 服务 **B 端平台用户**（登录 agentmesh 后台管理 Agent 的运营/开发人员）。两者不互通，下游业务（记忆、threads、审批）认 `uid`，认证 JWT 认 `user_id`。
+> 与 `user_identities` 的区别：本表服务 **C 端终端用户**（IM 渠道里和 Agent 对话的人，如飞书群里的同事）；`user_identities` 服务 **B 端平台用户**（登录 pheromoneai 后台管理 Agent 的运营/开发人员）。两者不互通，下游业务（记忆、threads、审批）认 `uid`，认证 JWT 认 `user_id`。
 
 ```sql
 CREATE TABLE user_mappings (
@@ -474,7 +474,7 @@ CREATE TABLE mcp_servers (
     headers         JSONB DEFAULT '{}',
     oauth_config    JSONB DEFAULT NULL,
 
-    -- 异步回调 (agentmesh 特有)
+    -- 异步回调 (pheromoneai 特有)
     callback_enabled BOOLEAN DEFAULT FALSE,
     callback_param_name VARCHAR(64),
 
@@ -532,7 +532,7 @@ INSERT INTO company_config VALUES
 
 ## 8.4 运行时表完整 DDL（runs / threads_meta / run_events / feedback）
 
-> 这些表在 hermes-agent 中已存在；本节给出 agentmesh v0.1 的**完整目标态 DDL**（含 hermes-agent 已有字段 + agentmesh 新增字段）。新部署直接用 §8.4.x 的 CREATE TABLE 即可；从 hermes-agent 迁移时使用 §8.4.5 的 ALTER 脚本增量补字段。
+> 这些表在 hermes-agent 中已存在；本节给出 pheromoneai v0.1 的**完整目标态 DDL**（含 hermes-agent 已有字段 + pheromoneai 新增字段）。新部署直接用 §8.4.x 的 CREATE TABLE 即可；从 hermes-agent 迁移时使用 §8.4.5 的 ALTER 脚本增量补字段。
 
 ### 8.4.1 `runs` 表
 
@@ -690,12 +690,12 @@ CREATE INDEX ix_feedback_run ON feedback (run_id);
 CREATE INDEX ix_feedback_assistant ON feedback (assistant_id, created_at DESC);
 ```
 
-### 8.4.5 hermes-agent → agentmesh 迁移 ALTER 脚本
+### 8.4.5 hermes-agent → pheromoneai 迁移 ALTER 脚本
 
 如果是从 hermes-agent 升级而非全新部署，按 §8.4.1-8.4.4 完整 DDL 增量补字段：
 
 ```sql
--- runs 表：agentmesh 新增字段（hermes-agent 原表已有主键/状态/输入输出/时间戳）
+-- runs 表：pheromoneai 新增字段（hermes-agent 原表已有主键/状态/输入输出/时间戳）
 ALTER TABLE runs ADD COLUMN IF NOT EXISTS worker_id VARCHAR(128);
 ALTER TABLE runs ADD COLUMN IF NOT EXISTS last_heartbeat_time TIMESTAMPTZ;
 ALTER TABLE runs ADD COLUMN IF NOT EXISTS priority INTEGER DEFAULT 0;
@@ -731,7 +731,7 @@ CREATE INDEX IF NOT EXISTS ix_runs_caller ON runs (caller_run_id) WHERE caller_r
 CREATE INDEX IF NOT EXISTS ix_runs_a2a_session ON runs (a2a_session_id) WHERE a2a_session_id IS NOT NULL;
 ```
 
-> eino 管理的表（`checkpoints` / `checkpoint_writes` / `store`）由 eino 自动迁移，agentmesh 不维护其 DDL。详见 eino 文档。
+> eino 管理的表（`checkpoints` / `checkpoint_writes` / `store`）由 eino 自动迁移，pheromoneai 不维护其 DDL。详见 eino 文档。
 
 ---
 

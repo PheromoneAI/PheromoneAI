@@ -14,7 +14,7 @@
 -- The blob is eino-serialized checkpoint state (gob over RunCtx), NOT JSON, so
 -- the column is bytea (not jsonb as the design.md text suggests — jsonb would
 -- reject the non-JSON binary). The id is the checkpoint id the runner passes
--- via adk.WithCheckPointID (agentmesh uses thread_id so a resumed thread lands
+-- via adk.WithCheckPointID (pheromoneai uses thread_id so a resumed thread lands
 -- on its prior checkpoint). No FK to runs/threads_meta: a checkpoint may outlive
 -- its thread row, and eino manages the lifecycle.
 
@@ -24,6 +24,6 @@ CREATE TABLE checkpoints (
     updated_at TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
-COMMENT ON TABLE  checkpoints            IS 'eino adk.CheckPointStore backing store; id = checkpoint id (agentmesh uses thread_id), data = gob-serialized checkpoint blob (NOT JSON)';
-COMMENT ON COLUMN checkpoints.id          IS 'checkpoint id; agentmesh passes thread_id via adk.WithCheckPointID so Resume(thread_id) rehydrates the prior turn state';
+COMMENT ON TABLE  checkpoints            IS 'eino adk.CheckPointStore backing store; id = checkpoint id (pheromoneai uses thread_id), data = gob-serialized checkpoint blob (NOT JSON)';
+COMMENT ON COLUMN checkpoints.id          IS 'checkpoint id; pheromoneai passes thread_id via adk.WithCheckPointID so Resume(thread_id) rehydrates the prior turn state';
 COMMENT ON COLUMN checkpoints.data        IS 'eino-serialized checkpoint blob (gob); bytea not jsonb because the payload is binary, not JSON';

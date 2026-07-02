@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentmesh/agentmesh/internal/health"
+	"github.com/PheromoneAI/pheromoneai/internal/health"
 )
 
 type fakePinger struct{ err error }

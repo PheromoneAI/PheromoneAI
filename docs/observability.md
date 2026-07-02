@@ -1,6 +1,6 @@
 # Observability
 
-agentmesh 的可观测性三支柱：**指标（Prometheus + Grafana）**、**日志（Loki + Promtail）**、**告警（AlertManager）**。本文件是速查；部署细节见 [deployment.md](deployment.md)，故障处置见 [runbook/](runbook/)。
+pheromoneai 的可观测性三支柱：**指标（Prometheus + Grafana）**、**日志（Loki + Promtail）**、**告警（AlertManager）**。本文件是速查；部署细节见 [deployment.md](deployment.md)，故障处置见 [runbook/](runbook/)。
 
 ## 指标
 
@@ -50,7 +50,7 @@ Helm chart 渲染 3 个 ServiceMonitor（admin/gateway/worker 各一），间隔
 
 ### Pushgateway（cronjobs）
 
-cronjob 是短任务，Prometheus 抓取窗口可能错过。cronjobs 在退出前调 `metrics.PushToGateway(ctx, url, jobName, instance, reg)` 把指标 push 到 Pushgateway。`metrics.pushgateway_url` 在 ConfigMap 设 `http://agentmesh-pushgateway:9091`（K8s）；开发态空值跳过 push。push 失败仅 WARN，不影响任务退出码。
+cronjob 是短任务，Prometheus 抓取窗口可能错过。cronjobs 在退出前调 `metrics.PushToGateway(ctx, url, jobName, instance, reg)` 把指标 push 到 Pushgateway。`metrics.pushgateway_url` 在 ConfigMap 设 `http://pheromoneai-pushgateway:9091`（K8s）；开发态空值跳过 push。push 失败仅 WARN，不影响任务退出码。
 
 ## 日志（Loki + Promtail）
 
@@ -69,20 +69,20 @@ Promtail DaemonSet（用户 K8s 集群自带，本 chart 不部署）自动采�
 | `namespace` | K8s 自动 |
 | `pod` | K8s 自动 |
 | `container` | K8s 自动 |
-| `app` | `agentmesh`（Pod labels，`_helpers.tpl` 统一） |
+| `app` | `pheromoneai`（Pod labels，`_helpers.tpl` 统一） |
 | `component` | `admin` / `gateway` / `worker` / `cronjob`（Pod labels） |
 
 LogQL 示例：
 
 ```logql
 # admin 5xx 错误
-{app="agentmesh", component="admin"} |= `"level":"error"`
+{app="pheromoneai", component="admin"} |= `"level":"error"`
 
 # worker 心跳失败
-{app="agentmesh", component="worker"} |= "heartbeat"
+{app="pheromoneai", component="worker"} |= "heartbeat"
 
 # 某次 run 的全链路（按 request_id 串联）
-{app="agentmesh"} |= "01HBXC..."
+{app="pheromoneai"} |= "01HBXC..."
 ```
 
 ## Grafana Dashboard
@@ -91,27 +91,27 @@ LogQL 示例：
 
 | Dashboard | 文件 | 受众 |
 |-----------|------|------|
-| overview | `agentmesh-overview.json` | SRE / 运维（admin vs gateway 流量对比） |
-| agent-detail | `agentmesh-agent-detail.json` | Agent Admin（按 agent_id 切片） |
-| eval | `agentmesh-eval.json` | Team Owner（每日 pass_rate / Token） |
-| quota | `agentmesh-quota.json` | Team Admin（按 Agent / dimension） |
+| overview | `pheromoneai-overview.json` | SRE / 运维（admin vs gateway 流量对比） |
+| agent-detail | `pheromoneai-agent-detail.json` | Agent Admin（按 agent_id 切片） |
+| eval | `pheromoneai-eval.json` | Team Owner（每日 pass_rate / Token） |
+| quota | `pheromoneai-quota.json` | Team Admin（按 Agent / dimension） |
 
 ### 挂载方式
 
 **方式 A（ConfigMap + Grafana sidecar）**：把 dashboard JSON 打成 ConfigMap，Grafana dashboard sidecar 自动发现导入（kube-prometheus-stack 内置）：
 
 ```bash
-kubectl create configmap agentmesh-dashboards \
+kubectl create configmap pheromoneai-dashboards \
   --from-file=deploy/grafana/dashboards/ \
   -n monitoring
-kubectl label configmap agentmesh-dashboards grafana_dashboard=1 -n monitoring
+kubectl label configmap pheromoneai-dashboards grafana_dashboard=1 -n monitoring
 ```
 
 **方式 B（手工导入）**：Grafana UI → Dashboards → Import → 上传 JSON 文件。
 
 ## 告警（AlertManager）
 
-告警规则在 `deploy/prometheus/rules/agentmesh-alerts.yaml`（Helm chart 的 `templates/prometheusrule.yaml` 渲染为 PrometheusRule CRD，kube-prometheus-stack 自动加载）。
+告警规则在 `deploy/prometheus/rules/pheromoneai-alerts.yaml`（Helm chart 的 `templates/prometheusrule.yaml` 渲染为 PrometheusRule CRD，kube-prometheus-stack 自动加载）。
 
 ### 严重级别
 
@@ -147,6 +147,6 @@ kubectl label configmap agentmesh-dashboards grafana_dashboard=1 -n monitoring
 | 某 Agent 的 run / token / cancel | Grafana agent-detail dashboard（`$agent_id` 变量） |
 | 评估 pass_rate | Grafana eval dashboard |
 | 配额触发 | Grafana quota dashboard |
-| 某次 run 的日志 | Loki `{app="agentmesh"} |= "<request_id>"` |
+| 某次 run 的日志 | Loki `{app="pheromoneai"} |= "<request_id>"` |
 | 当前告警 | Alertmanager UI |
 | Prometheus 原始指标 | Prometheus UI `/targets` + `/alerts` |

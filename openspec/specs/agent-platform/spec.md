@@ -2,7 +2,7 @@
 
 ## Purpose
 
-agentmesh 的核心能力：Agent CRUD、生命周期管理（draft → published → disabled → archived）、外部 API 凭证（Bearer Token / AK/SK HMAC）、沙盒测试、复制/导入导出/软删除。Agent 必须挂在 Team 下，由 Team 持有所有权。
+pheromoneai 的核心能力：Agent CRUD、生命周期管理（draft → published → disabled → archived）、外部 API 凭证（Bearer Token / AK/SK HMAC）、沙盒测试、复制/导入导出/软删除。Agent 必须挂在 Team 下，由 Team 持有所有权。
 
 详细背景见 `docs/design/11-agent-platform.md` 和需求规格书 §4 "Agent 生命周期与配置"。**渠道对接（飞书/钉钉/企微）延后到 v0.2，本 spec 不覆盖**（见 D15）。
 ## Requirements

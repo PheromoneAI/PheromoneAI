@@ -1,0 +1,66 @@
+{{- if .Values.cronjobs.enabled -}}
+{{/*
+7 CronJobs, one per scheduled task in values.cronjobs.schedules. Each runs the
+cronjobs binary with -task=<name>, pushes metrics to Pushgateway on exit, then
+terminates. Short-lived → no /metrics endpoint (Prometheus would miss the
+scrape window). concurrencyPolicy=Forbid prevents overlapping runs of the same
+task; the pheromoneai advisory-lock leader election (add-cronjobs-and-cleanup)
+guards cross-Pod concurrency at the app layer too.
+*/}}
+{{- $root := . -}}
+{{- $fullname := include "pheromoneai.fullname" . -}}
+{{- range $name, $schedule := .Values.cronjobs.schedules }}
+{{- $resourceName := $name | replace "_" "-" -}}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $fullname }}-{{ $resourceName }}
+  labels:
+    {{- include "pheromoneai.labels" $root | nindent 4 }}
+    component: cronjob
+    cronjob-task: {{ $name }}
+spec:
+  schedule: {{ $schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: {{ $root.Values.cronjobs.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ $root.Values.cronjobs.failedJobsHistoryLimit }}
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            {{- include "pheromoneai.labels" $root | nindent 12 }}
+            component: cronjob
+            app: pheromoneai
+            cronjob-task: {{ $name }}
+        spec:
+          serviceAccountName: {{ include "pheromoneai.serviceAccountName" (dict "root" $root "binary" $root.Values.cronjobs "component" "cronjob") }}
+          restartPolicy: OnFailure
+          securityContext:
+            {{- include "pheromoneai.podSecurityContext" $root | nindent 12 }}
+          containers:
+            - name: cronjob
+              image: {{ include "pheromoneai.image" (dict "root" $root "binary" $root.Values.cronjobs) }}
+              imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+              args: ["cronjobs", "-task={{ $name }}"]
+              env:
+                {{- include "pheromoneai.commonEnv" (dict "root" $root "component" "cronjob") | nindent 16 }}
+              volumeMounts:
+                - name: config
+                  mountPath: /etc/pheromoneai
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+              securityContext:
+                {{- include "pheromoneai.containerSecurityContext" $root | nindent 16 }}
+              resources:
+                {{- toYaml $root.Values.cronjobs.resources | nindent 16 }}
+          volumes:
+            - name: config
+              configMap:
+                name: {{ $fullname }}-config
+            - name: tmp
+              emptyDir: {}
+{{ end }}
+{{- end -}}

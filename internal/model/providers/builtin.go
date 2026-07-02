@@ -1,6 +1,6 @@
 package providers
 
-import "github.com/agentmesh/agentmesh/internal/model"
+import "github.com/PheromoneAI/pheromoneai/internal/model"
 
 // RegisterAllBuiltinProviders registers the v0.1 built-in LLM providers
 // (anthropic / openai / qwen) with the model registry. It is called explicitly

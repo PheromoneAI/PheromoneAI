@@ -1,6 +1,6 @@
 package providers
 
-import "github.com/agentmesh/agentmesh/internal/model"
+import "github.com/PheromoneAI/pheromoneai/internal/model"
 
 // qwenDefaultBaseURL is the Alibaba DashScope OpenAI-compatible endpoint.
 // Qwen reuses the OpenAI Chat Completions protocol, so QwenProvider delegates

@@ -8,8 +8,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/agentmesh/agentmesh/internal/store/pg/gen"
-	"github.com/agentmesh/agentmesh/internal/worker"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg/gen"
+	"github.com/PheromoneAI/pheromoneai/internal/worker"
 )
 
 // Compile-time check: WorkerStoreImpl satisfies worker.WorkerStore.

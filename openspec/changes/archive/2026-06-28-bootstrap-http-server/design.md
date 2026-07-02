@@ -14,7 +14,7 @@
 
 **选 Gin v1.10**：
 - 社区使用率最高（招聘市场友好）
-- SSE 实现没坑（agentmesh 大量用 SSE，Fiber 因 fasthttp 在 SSE 长连接上有兼容性问题）
+- SSE 实现没坑（pheromoneai 大量用 SSE，Fiber 因 fasthttp 在 SSE 长连接上有兼容性问题）
 - 与 net/http 完全兼容，方便接入 OTel `otelgin`
 - API 简洁，团队上手成本低
 
@@ -24,7 +24,7 @@ Fiber 用 fasthttp 不兼容标准 `net/http`，意味着：
 - `httptest` 不能直接用
 - 大量基于 `net/http.Handler` 的中间件无法复用
 - HTTP/2、SSE 等高级特性的支持落后
-- agentmesh 性能瓶颈在 LLM 调用（秒级），HTTP 框架性能差异（微秒级）可忽略
+- pheromoneai 性能瓶颈在 LLM 调用（秒级），HTTP 框架性能差异（微秒级）可忽略
 
 ## 中间件链顺序
 
@@ -81,8 +81,8 @@ Fiber 用 fasthttp 不兼容标准 `net/http`，意味着：
 | 环境 | AllowedOrigins |
 |------|---------------|
 | development | `["http://localhost:5173", "http://localhost:3000"]` |
-| staging | `["https://staging.agentmesh.example.com"]` |
-| production | `["https://agentmesh.example.com"]` |
+| staging | `["https://staging.pheromoneai.example.com"]` |
+| production | `["https://pheromoneai.example.com"]` |
 
 **生产 SHALL NOT 含 `*`**，由 Validate 强制（避免凭证泄露风险）。
 
@@ -90,7 +90,7 @@ Fiber 用 fasthttp 不兼容标准 `net/http`，意味着：
 
 `gin-contrib/cors` 是常用 CORS 中间件，但：
 - 自行实现 50 行内可完成，依赖减少
-- 自行实现可直接读 agentmesh 配置结构，无需 adapter
+- 自行实现可直接读 pheromoneai 配置结构，无需 adapter
 - 减少传递依赖
 
 ## TrustedProxies 配置

@@ -11,7 +11,7 @@ package providers
 import (
 	"context"
 
-	"github.com/agentmesh/agentmesh/internal/model"
+	"github.com/PheromoneAI/pheromoneai/internal/model"
 )
 
 // stubProvider is the shared v0.1 implementation: it holds the resolved config

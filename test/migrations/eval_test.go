@@ -11,8 +11,8 @@ import (
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/agentmesh/agentmesh/migrations"
-	"github.com/agentmesh/agentmesh/test/dbtest"
+	"github.com/PheromoneAI/pheromoneai/migrations"
+	"github.com/PheromoneAI/pheromoneai/test/dbtest"
 )
 
 // evalTables are the tables created by 0006_eval_and_channels.

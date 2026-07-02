@@ -6,9 +6,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/agent/run"
-	"github.com/agentmesh/agentmesh/internal/gateway/sse"
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/run"
+	"github.com/PheromoneAI/pheromoneai/internal/gateway/sse"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // RunStream handles POST /api/v1/agents/:id/runs/stream. It writes the pending

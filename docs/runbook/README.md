@@ -1,6 +1,6 @@
 # Runbook — 常见故障处置
 
-agentmesh 运维故障处置手册。每条含：症状、定位、处置、验证。告警级别见 [observability.md](../observability.md)。
+pheromoneai 运维故障处置手册。每条含：症状、定位、处置、验证。告警级别见 [observability.md](../observability.md)。
 
 ## WorkerHeartbeatLag（P1）
 
@@ -9,18 +9,18 @@ agentmesh 运维故障处置手册。每条含：症状、定位、处置、验�
 **定位**：
 ```bash
 # 确认心跳滞后
-kubectl exec deploy/agentmesh-worker -- wget -qO- localhost:8090/metrics | grep worker_heartbeat_timestamp
+kubectl exec deploy/pheromoneai-worker -- wget -qO- localhost:8090/metrics | grep worker_heartbeat_timestamp
 # 查 worker 日志（OOM / 死锁 / LLM 卡）
-kubectl logs -l component=worker --tail=200 -n agentmesh | grep -E "error|panic|heartbeat"
+kubectl logs -l component=worker --tail=200 -n pheromoneai | grep -E "error|panic|heartbeat"
 
 # 看在飞任务数
-kubectl exec deploy/agentmesh-worker -- wget -qO- localhost:8090/metrics | grep worker_concurrency_in_use
+kubectl exec deploy/pheromoneai-worker -- wget -qO- localhost:8090/metrics | grep worker_concurrency_in_use
 ```
 
 **处置**：
-1. 若 OOM（`OOMKilled` 事件）：扩 worker 内存 `kubectl set resources deploy/agentmesh-worker --limits=memory=4Gi -n agentmesh`，或扩副本 `kubectl scale deploy/agentmesh-worker --replicas=6`。
+1. 若 OOM（`OOMKilled` 事件）：扩 worker 内存 `kubectl set resources deploy/pheromoneai-worker --limits=memory=4Gi -n pheromoneai`，或扩副本 `kubectl scale deploy/pheromoneai-worker --replicas=6`。
 2. 若 LLM provider 卡（`llm_request_duration_seconds` 高）：检查 provider 状态 / 限流，临时调小 `worker.concurrency`。
-3. 若死锁（concurrency 满但无完成）：滚动重启 worker `kubectl rollout restart deploy/agentmesh-worker -n agentmesh`（任务可重抢，SKIP LOCKED 让其他 worker 接管）。
+3. 若死锁（concurrency 满但无完成）：滚动重启 worker `kubectl rollout restart deploy/pheromoneai-worker -n pheromoneai`（任务可重抢，SKIP LOCKED 让其他 worker 接管）。
 
 **验证**：`worker_heartbeat_timestamp` 恢复新鲜（`time() - worker_heartbeat_timestamp < 60`），告警清除。
 
@@ -30,10 +30,10 @@ kubectl exec deploy/agentmesh-worker -- wget -qO- localhost:8090/metrics | grep 
 
 **定位**：
 ```bash
-kubectl get pod -l app.kubernetes.io/name=redis -n agentmesh
-kubectl exec deploy/agentmesh-gateway -- wget -qO- localhost:8081/ready
+kubectl get pod -l app.kubernetes.io/name=redis -n pheromoneai
+kubectl exec deploy/pheromoneai-gateway -- wget -qO- localhost:8081/ready
 # Redis 连接错误
-kubectl logs -l component=gateway --tail=200 -n agentmesh | grep -i redis
+kubectl logs -l component=gateway --tail=200 -n pheromoneai | grep -i redis
 ```
 
 **处置**：
@@ -49,10 +49,10 @@ kubectl logs -l component=gateway --tail=200 -n agentmesh | grep -i redis
 
 **定位**：
 ```bash
-kubectl describe pod -l component=admin -n agentmesh | grep -A5 "Readiness\|Liveness\|Events"
-kubectl logs -l component=admin --tail=200 -n agentmesh | grep -E "error|panic"
+kubectl describe pod -l component=admin -n pheromoneai | grep -A5 "Readiness\|Liveness\|Events"
+kubectl logs -l component=admin --tail=200 -n pheromoneai | grep -E "error|panic"
 # /ready 返回什么
-kubectl exec deploy/agentmesh-admin -- wget -qO- localhost:8080/ready
+kubectl exec deploy/pheromoneai-admin -- wget -qO- localhost:8080/ready
 ```
 
 **处置**：
@@ -68,16 +68,16 @@ kubectl exec deploy/agentmesh-admin -- wget -qO- localhost:8080/ready
 
 **定位**：
 ```bash
-kubectl get cronjobs -n agentmesh
+kubectl get cronjobs -n pheromoneai
 # 看最近的 Job
-kubectl get jobs -n agentmesh | grep agent-purge
-kubectl logs job/agentmesh-agent-purge-<ts> -n agentmesh
+kubectl get jobs -n pheromoneai | grep agent-purge
+kubectl logs job/pheromoneai-agent-purge-<ts> -n pheromoneai
 ```
 
 **处置**：
 1. 任务报错（PG 锁冲突 / 数据问题）：看日志修。
 2. CronJob 没触发（schedule 写错）：`kubectl get cronjob -o yaml` 看 schedule。
-3. 手动触发验证：`kubectl create job --from=cronjob/agentmesh-agent-purge agentmesh-agent-purge-manual -n agentmesh`。
+3. 手动触发验证：`kubectl create job --from=cronjob/pheromoneai-agent-purge pheromoneai-agent-purge-manual -n pheromoneai`。
 
 **验证**：`kube_cronjob_status_last_successful_time` 更新；距 `last_schedule_time` < 7200s。
 
@@ -88,7 +88,7 @@ kubectl logs job/agentmesh-agent-purge-<ts> -n agentmesh
 **定位**：
 ```bash
 # 哪个 Agent 触发最多
-kubectl exec deploy/agentmesh-gateway -- wget -qO- localhost:8081/metrics | grep agent_quota_breach_total
+kubectl exec deploy/pheromoneai-gateway -- wget -qO- localhost:8081/metrics | grep agent_quota_breach_total
 # 看 top callers（Redis）
 # 调 admin API: GET /api/agents/:name/quota/usage
 ```
@@ -107,8 +107,8 @@ kubectl exec deploy/agentmesh-gateway -- wget -qO- localhost:8081/metrics | grep
 **定位**：
 ```bash
 # 哪个 provider 错
-kubectl exec deploy/agentmesh-worker -- wget -qO- localhost:8090/metrics | grep llm_errors_total
-kubectl logs -l component=worker --tail=200 -n agentmesh | grep -i "llm\|model\|provider"
+kubectl exec deploy/pheromoneai-worker -- wget -qO- localhost:8090/metrics | grep llm_errors_total
+kubectl logs -l component=worker --tail=200 -n pheromoneai | grep -i "llm\|model\|provider"
 ```
 
 **处置**：
@@ -124,9 +124,9 @@ kubectl logs -l component=worker --tail=200 -n agentmesh | grep -i "llm\|model\|
 
 **定位**：
 ```bash
-kubectl exec deploy/agentmesh-worker -- wget -qO- localhost:8090/metrics | grep a2a_tasks_total
+kubectl exec deploy/pheromoneai-worker -- wget -qO- localhost:8090/metrics | grep a2a_tasks_total
 # 哪个 target Agent 慢
-kubectl logs -l component=worker --tail=200 -n agentmesh | grep a2a
+kubectl logs -l component=worker --tail=200 -n pheromoneai | grep a2a
 ```
 
 **处置**：
@@ -143,7 +143,7 @@ kubectl logs -l component=worker --tail=200 -n agentmesh | grep a2a
 **定位**：
 ```bash
 # 看失败 eval run
-kubectl exec deploy/agentmesh-admin -- wget -qO- localhost:8080/metrics | grep eval_runs_total
+kubectl exec deploy/pheromoneai-admin -- wget -qO- localhost:8080/metrics | grep eval_runs_total
 # eval run 详情（admin API: GET /api/eval/runs/:id）
 ```
 
@@ -159,16 +159,16 @@ kubectl exec deploy/agentmesh-admin -- wget -qO- localhost:8080/metrics | grep e
 ### 看 Pod 状态
 
 ```bash
-kubectl get pods -n agentmesh -o wide
-kubectl describe pod <pod> -n agentmesh   # Events 段看调度 / 镜像 / 探针
-kubectl top pods -n agentmesh             # CPU / 内存
+kubectl get pods -n pheromoneai -o wide
+kubectl describe pod <pod> -n pheromoneai   # Events 段看调度 / 镜像 / 探针
+kubectl top pods -n pheromoneai             # CPU / 内存
 ```
 
 ### 看日志
 
 ```bash
-kubectl logs -l component=admin -n agentmesh --tail=100 -f
-kubectl logs -l component=worker -n agentmesh --since=10m | jq .
+kubectl logs -l component=admin -n pheromoneai --tail=100 -f
+kubectl logs -l component=worker -n pheromoneai --since=10m | jq .
 ```
 
 ### 进入 Pod
@@ -178,12 +178,12 @@ distroless 镜像无 shell，用 `kubectl exec -- wget` 调本地端点，或 `k
 ### 滚动重启
 
 ```bash
-kubectl rollout restart deploy/agentmesh-admin -n agentmesh    # 仅 admin
-kubectl rollout status deploy/agentmesh-admin -n agentmesh
+kubectl rollout restart deploy/pheromoneai-admin -n pheromoneai    # 仅 admin
+kubectl rollout status deploy/pheromoneai-admin -n pheromoneai
 ```
 
 ### 回滚
 
 ```bash
-helm rollback agentmesh <REVISION> -n agentmesh
+helm rollback pheromoneai <REVISION> -n pheromoneai
 ```

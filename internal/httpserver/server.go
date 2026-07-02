@@ -18,13 +18,13 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/agentmesh/agentmesh/internal/config"
-	"github.com/agentmesh/agentmesh/internal/health"
-	"github.com/agentmesh/agentmesh/internal/httpserver/handler"
-	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
-	agentmetrics "github.com/agentmesh/agentmesh/internal/metrics"
-	"github.com/agentmesh/agentmesh/internal/store/pg"
-	redisstore "github.com/agentmesh/agentmesh/internal/store/redis"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/health"
+	"github.com/PheromoneAI/pheromoneai/internal/httpserver/handler"
+	"github.com/PheromoneAI/pheromoneai/internal/httpserver/middleware"
+	agentmetrics "github.com/PheromoneAI/pheromoneai/internal/metrics"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg"
+	redisstore "github.com/PheromoneAI/pheromoneai/internal/store/redis"
 )
 
 // Instance labels which binary a Server belongs to. It is baked into metrics

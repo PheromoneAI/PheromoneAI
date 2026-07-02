@@ -1,21 +1,21 @@
-# agentmesh release pipeline.
+# PheromoneAI release pipeline.
 #
 # Triggered by a version tag (v*). Builds four distroless images
 # (admin / gateway / worker / cronjobs) via a matrix, pushes them to the
 # configured registry, and scans each with Trivy.
 #
 # Image tags (per docker/metadata-action semver rules), for v0.1.0:
-#   <registry>/agentmesh-<service>:v0.1.0
-#   <registry>/agentmesh-<service>:0.1
-#   <registry>/agentmesh-<service>:0
-#   <registry>/agentmesh-<service>:sha-abc1234
+#   <registry>/pheromoneai-<service>:v0.1.0
+#   <registry>/pheromoneai-<service>:0.1
+#   <registry>/pheromoneai-<service>:0
+#   <registry>/pheromoneai-<service>:sha-abc1234
 #
 # :latest is intentionally NOT produced — explicit tags are required so K8s
 # rollouts target a precise version (see openspec ARCHITECTURE.md §4 and the
 # bootstrap-ci-pipeline design doc).
 #
 # Secrets required (configure in repo settings):
-#   REGISTRY            e.g. ghcr.io/agentmesh  (or the internal registry host)
+#   REGISTRY            e.g. ghcr.io/pheromoneai  (or the internal registry host)
 #   REGISTRY_USERNAME   registry login
 #   REGISTRY_PASSWORD   registry token/password
 #
@@ -84,7 +84,7 @@ jobs:
       - id: docker_meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ vars.REGISTRY }}/agentmesh-${{ matrix.service }}
+          images: ${{ vars.REGISTRY }}/pheromoneai-${{ matrix.service }}
           tags: |
             type=ref,event=tag              # :v0.1.0
             type=semver,pattern={{version}} # :0.1.0

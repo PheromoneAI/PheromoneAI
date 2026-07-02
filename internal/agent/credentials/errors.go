@@ -1,6 +1,6 @@
 package credentials
 
-import "github.com/agentmesh/agentmesh/pkg/httperr"
+import "github.com/PheromoneAI/pheromoneai/pkg/httperr"
 
 // Credential error codes (spec: 错误码集合). 401/403 responses carry error +
 // message + trace_id and do not reveal the specific failure reason (to avoid

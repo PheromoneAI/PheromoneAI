@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/agentmesh/agentmesh/internal/streambridge"
+	"github.com/PheromoneAI/pheromoneai/internal/streambridge"
 )
 
 // drainAll reads every event from ch until it closes or the deadline passes,

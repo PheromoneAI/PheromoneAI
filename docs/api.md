@@ -1,4 +1,4 @@
-# agentmesh API 参考
+# pheromoneai API 参考
 
 > 本文件随各 OpenSpec change 落地逐步补充。所有 admin 端点挂在 JWT（OIDC）鉴权域，端口 8080；gateway 外部端点挂在 Bearer/HMAC 域，端口 8081。路由归属总表见 [`openspec/ARCHITECTURE.md`](../openspec/ARCHITECTURE.md#2-路由归属总表)。
 
@@ -220,7 +220,7 @@ Team 下 Agent 列表。Phase 5（`add-agent-crud-lifecycle`）接管真实查�
 Bearer：
 
 ```bash
-curl -N -X POST https://api.agentmesh.example.com/api/v1/agents/agent-abc/runs/stream \
+curl -N -X POST https://api.pheromoneai.example.com/api/v1/agents/agent-abc/runs/stream \
   -H "Authorization: Bearer agt-xxxxxxxx" \
   -H "Content-Type: application/json" \
   -d '{"input":[{"role":"user","content":"你好"}]}'
@@ -232,7 +232,7 @@ HMAC（AK/SK）：
 BODY='{"input":[{"role":"user","content":"你好"}]}'
 TS=$(date +%s); NONCE=$(uuidgen)
 SIG=$(printf '%s%s%s' "$BODY" "$TS" "$NONCE" | openssl dgst -sha256 -hmac "<SK>" -binary | base64)
-curl -N -X POST https://api.agentmesh.example.com/api/v1/agents/agent-abc/runs/wait \
+curl -N -X POST https://api.pheromoneai.example.com/api/v1/agents/agent-abc/runs/wait \
   -H "X-Agent-Id: AK-xxxxxxxxxxxxxxxx" \
   -H "X-Timestamp: $TS" -H "X-Nonce: $NONCE" -H "X-Signature: $SIG" \
   -H "Content-Type: application/json" \

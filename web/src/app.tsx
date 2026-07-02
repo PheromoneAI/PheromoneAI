@@ -78,7 +78,7 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => {
 
   return {
     ...defaultSettings,
-    title: 'agentmesh',
+    title: 'PheromoneAI',
     logo: '/logo.svg',
     menu: { locale: false },
     avatarProps: {

@@ -32,7 +32,7 @@ type OnRunEndParams struct {
 	InputMessages []Message // decoded task.Input (user + assistant pairs)
 }
 
-// Middleware is the agentmesh-owned hook the runner calls on run success. It is
+// Middleware is the pheromoneai-owned hook the runner calls on run success. It is
 // NOT an eino callback.Handler (eino v0.9.1's adk.Runner.Run returns an
 // AsyncIterator with no callback injection point); the runner invokes OnRunEnd
 // directly from finishRun. Errors are best-effort: a middleware failure never

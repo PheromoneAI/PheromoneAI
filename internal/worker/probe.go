@@ -16,7 +16,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/agentmesh/agentmesh/internal/health"
+	"github.com/PheromoneAI/pheromoneai/internal/health"
 )
 
 // ProbeServer is the worker's lightweight HTTP probe server. It binds to its

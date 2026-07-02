@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Multi-stage Dockerfile for the agentmesh worker binary.
+# Multi-stage Dockerfile for the pheromoneai worker binary.
 #
 # Same structure as Dockerfile.gateway: static build on golang:1.26-alpine,
 # distroless static-debian12:nonroot runtime. The worker runs the eino engine
@@ -12,7 +12,7 @@
 # Build:
 #   docker build -f Dockerfile.worker \
 #     --build-arg VERSION=v0.1.0 --build-arg COMMIT=abc1234 \
-#     -t agentmesh-worker .
+#     -t pheromoneai-worker .
 
 ARG GO_IMAGE=golang:1.26-alpine
 ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot
@@ -31,13 +31,13 @@ ARG BUILD_TIME=unknown
 ENV CGO_ENABLED=0
 
 RUN go build -trimpath \
-      -ldflags "-X github.com/agentmesh/agentmesh/pkg/version.Version=${VERSION} \
-                -X github.com/agentmesh/agentmesh/pkg/version.Commit=${COMMIT} \
-                -X github.com/agentmesh/agentmesh/pkg/version.BuildTime=${BUILD_TIME}" \
+      -ldflags "-X github.com/PheromoneAI/pheromoneai/pkg/version.Version=${VERSION} \
+                -X github.com/PheromoneAI/pheromoneai/pkg/version.Commit=${COMMIT} \
+                -X github.com/PheromoneAI/pheromoneai/pkg/version.BuildTime=${BUILD_TIME}" \
       -o /out/worker ./cmd/worker
 
 FROM ${RUNTIME_IMAGE}
-COPY --from=builder /src/configs /etc/agentmesh/configs
+COPY --from=builder /src/configs /etc/pheromoneai/configs
 COPY --from=builder /out/worker /worker
 
 USER nonroot:nonroot

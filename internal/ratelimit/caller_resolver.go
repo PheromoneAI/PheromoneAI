@@ -19,9 +19,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	a2ahandler "github.com/agentmesh/agentmesh/internal/a2a/handler"
-	"github.com/agentmesh/agentmesh/internal/agent/credentials"
-	httpservermw "github.com/agentmesh/agentmesh/internal/httpserver/middleware"
+	a2ahandler "github.com/PheromoneAI/pheromoneai/internal/a2a/handler"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/credentials"
+	httpservermw "github.com/PheromoneAI/pheromoneai/internal/httpserver/middleware"
 )
 
 // ErrCallerUnknown is returned by ResolveCaller when no caller identity is

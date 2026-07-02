@@ -1,6 +1,6 @@
 # Skill 编写指南
 
-Skill 是 agentmesh 中可复用的能力描述文件（`SKILL.md`），Agent 通过 `agent_skills` 关联表挂载。本文档说明 SKILL.md 的格式、校验规则与最佳实践。
+Skill 是 pheromoneai 中可复用的能力描述文件（`SKILL.md`），Agent 通过 `agent_skills` 关联表挂载。本文档说明 SKILL.md 的格式、校验规则与最佳实践。
 
 ## 文件格式
 
@@ -68,5 +68,5 @@ version: 1.0.0
 
 ## 存储
 
-SKILL.md 内容存对象存储（`s3://agentmesh-skills/{skill_id}/SKILL.md`），`skills_registry.storage_url` 持有该 handle，`storage_sha256` + `storage_size` 由上传时计算。`GET /api/skills/{sid}` 返回元数据 + 全文（`content` 字段）。
+SKILL.md 内容存对象存储（`s3://pheromoneai-skills/{skill_id}/SKILL.md`），`skills_registry.storage_url` 持有该 handle，`storage_sha256` + `storage_size` 由上传时计算。`GET /api/skills/{sid}` 返回元数据 + 全文（`content` 字段）。
 EOF

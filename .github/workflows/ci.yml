@@ -1,4 +1,4 @@
-# agentmesh CI pipeline.
+# PheromoneAI CI pipeline.
 #
 # Runs on every PR and on push to main. Six jobs run in parallel:
 #   go-quality    lint (golangci-lint v2) + tests (-race + coverage)

@@ -19,12 +19,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/agent/credentials"
-	"github.com/agentmesh/agentmesh/internal/crypto"
-	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
-	"github.com/agentmesh/agentmesh/internal/rbac"
-	redisstore "github.com/agentmesh/agentmesh/internal/store/redis"
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/credentials"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/httpserver/middleware"
+	"github.com/PheromoneAI/pheromoneai/internal/rbac"
+	redisstore "github.com/PheromoneAI/pheromoneai/internal/store/redis"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // displayOnceWarning is the human-readable warning shown alongside a one-time
@@ -54,7 +54,7 @@ type HandlerConfig struct {
 // NewHandler builds a credentials Handler. store is the pg.CredentialStore;
 // rbac is the shared RBAC instance; rbacStore resolves agent name→id; rdb
 // stores verification_tokens; cipher decrypts the SK on reveal (shared
-// AGENTMESH_CRYPTO_ENCRYPTION_KEY).
+// PHEROMONEAI_CRYPTO_ENCRYPTION_KEY).
 func NewHandler(store credentials.Store, r *rbac.RBAC, rbacStore rbac.Store, rdb *redisstore.Client, cipher *crypto.Cipher, cfg HandlerConfig) *Handler {
 	h := &Handler{store: store, rbac: r, rbacStore: rbacStore, rdb: rdb, cipher: cipher, logger: cfg.Logger}
 	if h.logger == nil {

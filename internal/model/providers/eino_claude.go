@@ -5,7 +5,7 @@ import (
 
 	"github.com/cloudwego/eino-ext/components/model/claude"
 
-	"github.com/agentmesh/agentmesh/internal/model"
+	"github.com/PheromoneAI/pheromoneai/internal/model"
 )
 
 // NewEinoClaudeProvider builds an eino ChatModel backed by eino-ext's Claude

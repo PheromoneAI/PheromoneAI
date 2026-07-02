@@ -14,10 +14,10 @@ import (
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/agentmesh/agentmesh/internal/auth"
-	"github.com/agentmesh/agentmesh/internal/store/pg"
-	"github.com/agentmesh/agentmesh/migrations"
-	"github.com/agentmesh/agentmesh/test/dbtest"
+	"github.com/PheromoneAI/pheromoneai/internal/auth"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg"
+	"github.com/PheromoneAI/pheromoneai/migrations"
+	"github.com/PheromoneAI/pheromoneai/test/dbtest"
 )
 
 // newMigratedClient opens a migrated PG client for user-store tests.

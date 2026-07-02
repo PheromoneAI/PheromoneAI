@@ -5,7 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/agentmesh/agentmesh/internal/ratelimit"
+	"github.com/PheromoneAI/pheromoneai/internal/ratelimit"
 )
 
 // Compile-time check that QuotaStore also satisfies ratelimit.TeamUsageStore.

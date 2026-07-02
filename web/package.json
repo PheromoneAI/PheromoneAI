@@ -1,8 +1,8 @@
 {
-  "name": "agentmesh-web",
+  "name": "pheromoneai-web",
   "version": "0.1.0",
   "private": true,
-  "description": "agentmesh 管理后台前端（Ant Design Pro V6 + Umi 4 + React 19）",
+  "description": "PheromoneAI 管理后台前端（Ant Design Pro V6 + Umi 4 + React 19）",
   "scripts": {
     "dev": "max dev",
     "build": "max build",

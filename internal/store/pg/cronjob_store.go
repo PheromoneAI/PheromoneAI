@@ -7,8 +7,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/agentmesh/agentmesh/internal/cronjobs"
-	"github.com/agentmesh/agentmesh/internal/store/pg/gen"
+	"github.com/PheromoneAI/pheromoneai/internal/cronjobs"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg/gen"
 )
 
 // Compile-time check: CronjobStore satisfies cronjobs.Store.

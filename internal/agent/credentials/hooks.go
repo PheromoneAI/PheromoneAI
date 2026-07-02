@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/agentmesh/agentmesh/internal/crypto"
+	"github.com/PheromoneAI/pheromoneai/internal/crypto"
 )
 
 // NoopHook is the zero implementation of agent.CredentialsHook used until the
@@ -29,7 +29,7 @@ type Hook struct {
 }
 
 // NewHook builds a credentials Hook backed by the given store + shared cipher.
-// The cipher encrypts the secret key (single AGENTMESH_CRYPTO_ENCRYPTION_KEY).
+// The cipher encrypts the secret key (single PHEROMONEAI_CRYPTO_ENCRYPTION_KEY).
 func NewHook(store Store, cipher *crypto.Cipher) *Hook {
 	return &Hook{store: store, cipher: cipher}
 }

@@ -20,15 +20,15 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/config"
-	"github.com/agentmesh/agentmesh/internal/storage"
-	"github.com/agentmesh/agentmesh/internal/upload"
-	"github.com/agentmesh/agentmesh/test/dbtest"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/storage"
+	"github.com/PheromoneAI/pheromoneai/internal/upload"
+	"github.com/PheromoneAI/pheromoneai/test/dbtest"
 )
 
 func init() { gin.SetMode(gin.TestMode) }
 
-const testUploadsBucket = "agentmesh-uploads-test"
+const testUploadsBucket = "pheromoneai-uploads-test"
 
 // uploadsEnv wires a real MinIO ObjectStore behind the upload handler, with a
 // fake JWT middleware that admits requests only when Authorization is set (so

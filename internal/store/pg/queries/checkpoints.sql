@@ -4,7 +4,7 @@
 -- eino self-manages the schema; the design.md claim that 0005 provides it is a
 -- typo). data is bytea because eino's checkpoint blob is gob-serialized binary,
 -- not JSON. id is the checkpoint id the runner passes via
--- adk.WithCheckPointID (agentmesh uses thread_id).
+-- adk.WithCheckPointID (pheromoneai uses thread_id).
 
 -- name: UpsertCheckpoint :exec
 -- Insert or overwrite a checkpoint. eino calls Set repeatedly as a turn

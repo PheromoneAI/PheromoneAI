@@ -142,7 +142,7 @@
     - 401 → 弹密码框
     - 410 → 显示「报告已过期」
   - 成功 → 渲染只读 RunDetail 风格 Dashboard
-- [x] 14.2 顶部 Banner: 「这是只读评估报告，由 agentmesh 生成」
+- [x] 14.2 顶部 Banner: 「这是只读评估报告，由 pheromoneai 生成」
 
 ## 15. 分享 Modal
 

@@ -2,7 +2,7 @@
 
 ## Why
 
-agentmesh 强依赖 PostgreSQL（任务队列 + 业务表 + pgvector + Checkpoint）和 Redis（StreamBridge + 记忆队列 + 限流计数 + 取消信号）。所有数据访问 proposal 都依赖统一的客户端池、迁移工具、健康检查。需要在加业务表之前先确立数据库工具链。
+pheromoneai 强依赖 PostgreSQL（任务队列 + 业务表 + pgvector + Checkpoint）和 Redis（StreamBridge + 记忆队列 + 限流计数 + 取消信号）。所有数据访问 proposal 都依赖统一的客户端池、迁移工具、健康检查。需要在加业务表之前先确立数据库工具链。
 
 ## What Changes
 

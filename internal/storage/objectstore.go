@@ -1,4 +1,4 @@
-// Package storage provides the object-store abstraction agentmesh uses for
+// Package storage provides the object-store abstraction pheromoneai uses for
 // binary blobs that don't belong in Postgres — chiefly Skill ZIP / SKILL.md
 // content. The interface is consumer-defined (the plugin package depends on
 // it); the concrete implementation lives in s3_minio.go.

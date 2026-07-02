@@ -1,5 +1,5 @@
 // Package bootstrap wires the shared startup sequence common to every
-// agentmesh binary: parse flags, load config, validate, initialize logging,
+// pheromoneai binary: parse flags, load config, validate, initialize logging,
 // emit a startup banner. Each cmd main calls Bootstrap and then proceeds with
 // its own component-specific setup.
 package bootstrap
@@ -10,9 +10,9 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/agentmesh/agentmesh/internal/config"
-	"github.com/agentmesh/agentmesh/internal/logging"
-	"github.com/agentmesh/agentmesh/pkg/version"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
+	"github.com/PheromoneAI/pheromoneai/internal/logging"
+	"github.com/PheromoneAI/pheromoneai/pkg/version"
 )
 
 // Result holds the loaded configuration after a successful Bootstrap.
@@ -77,7 +77,7 @@ func Run(component config.Component, args []string, extraFlags func(*flag.FlagSe
 
 // serviceName returns the log/metrics service label for a component.
 func serviceName(c config.Component) string {
-	return "agentmesh-" + string(c)
+	return "pheromoneai-" + string(c)
 }
 
 // exit2 prints a message to stderr and exits with code 2 (config/startup

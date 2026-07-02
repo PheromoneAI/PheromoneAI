@@ -25,7 +25,7 @@
 
 - [x] 3.1 `web/src/pages/Login.tsx`：
   - 居中卡片
-  - 标题"agentmesh"
+  - 标题"pheromoneai"
   - 副标题"团队 AI Agent 孵化平台"
   - "使用 GitHub 登录"按钮（图标 + 文字）
   - 点击调用 `window.location.href = '/api/auth/github/start'`

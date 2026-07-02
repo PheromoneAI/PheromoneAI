@@ -656,7 +656,7 @@ WHERE worker_id = $1 AND status = 'interrupted'
 
 - **WHEN** Worker 启动
 - **THEN** 读 `config.worker.callback_base_url`
-- **AND** 形如 `https://api.example.com` 或 `http://gateway.agentmesh.svc.cluster.local:8080`
+- **AND** 形如 `https://api.example.com` 或 `http://gateway.pheromoneai.svc.cluster.local:8080`
 
 #### Scenario: 空值警告
 

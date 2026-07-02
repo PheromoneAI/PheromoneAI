@@ -8,9 +8,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/agent/run"
-	"github.com/agentmesh/agentmesh/internal/streambridge"
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/internal/agent/run"
+	"github.com/PheromoneAI/pheromoneai/internal/streambridge"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // RunWait handles POST /api/v1/agents/:id/runs/wait. It writes the pending run

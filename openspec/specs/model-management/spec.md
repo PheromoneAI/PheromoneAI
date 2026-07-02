@@ -254,18 +254,18 @@ type TokenUsage struct {
 
 ### Requirement: 加密密钥加载与启动校验
 
-系统 SHALL 复用 crypto capability 的单一 AES-256-GCM 主密钥（`AGENTMESH_CRYPTO_ENCRYPTION_KEY`，base64 编码的 32 字节）加解密模型 API Key，不另设 `MODEL_ENCRYPTION_KEY`。admin / gateway / worker 启动早期经 `bootstrap.OpenCrypto` 加载并校验该密钥，校验失败时进程退出码 2 且不开放任何端口。
+系统 SHALL 复用 crypto capability 的单一 AES-256-GCM 主密钥（`PHEROMONEAI_CRYPTO_ENCRYPTION_KEY`，base64 编码的 32 字节）加解密模型 API Key，不另设 `MODEL_ENCRYPTION_KEY`。admin / gateway / worker 启动早期经 `bootstrap.OpenCrypto` 加载并校验该密钥，校验失败时进程退出码 2 且不开放任何端口。
 
 #### Scenario: 密钥合法加载
 
-- **WHEN** 进程启动且 env `AGENTMESH_CRYPTO_ENCRYPTION_KEY` 为合法 base64 编码的 32 字节
+- **WHEN** 进程启动且 env `PHEROMONEAI_CRYPTO_ENCRYPTION_KEY` 为合法 base64 编码的 32 字节
 - **THEN** `bootstrap.OpenCrypto` 构造 `*crypto.Cipher` 成功
 - **AND** `model.NewKeyManager(cipher)` 持有该密钥
 - **AND** 后续 `EncryptAPIKey` / `DecryptAPIKey` 调用复用此密钥
 
 #### Scenario: 密钥缺失
 
-- **WHEN** 进程启动且 env `AGENTMESH_CRYPTO_ENCRYPTION_KEY` 为空字符串
+- **WHEN** 进程启动且 env `PHEROMONEAI_CRYPTO_ENCRYPTION_KEY` 为空字符串
 - **THEN** `bootstrap.OpenCrypto` 返回 `ErrSecretMissing`
 - **AND** 进程 `os.Exit(2)`
 - **AND** 不开放任何 HTTP 端口
@@ -301,7 +301,7 @@ type TokenUsage struct {
 
 ### Requirement: Provider 接口与 eino 集成路径
 
-系统 SHALL 让每个 Provider 实现 agentmesh 自有的 `LLMProvider` 接口（`Chat` / `ChatStream`）。v0.1 三个内置 Provider 为 stub（构造生效，`Chat`/`ChatStream` 返回 `ErrNotImplemented`），不引入 eino 依赖；Phase 6（`add-worker-with-eino`）将 stub 替换为 eino 适配，届时 Provider 同时满足 `eino/components/model.BaseChatModel`，可直接传入 `adk.ChatModelAgentConfig.Model`。
+系统 SHALL 让每个 Provider 实现 pheromoneai 自有的 `LLMProvider` 接口（`Chat` / `ChatStream`）。v0.1 三个内置 Provider 为 stub（构造生效，`Chat`/`ChatStream` 返回 `ErrNotImplemented`），不引入 eino 依赖；Phase 6（`add-worker-with-eino`）将 stub 替换为 eino 适配，届时 Provider 同时满足 `eino/components/model.BaseChatModel`，可直接传入 `adk.ChatModelAgentConfig.Model`。
 
 #### Scenario: v0.1 stub Provider 满足 LLMProvider
 

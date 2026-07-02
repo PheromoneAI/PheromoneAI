@@ -12,7 +12,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	"github.com/agentmesh/agentmesh/internal/memory/embeddings"
+	"github.com/PheromoneAI/pheromoneai/internal/memory/embeddings"
 )
 
 // Embedder vectorizes text into float32 slices matching the schema's

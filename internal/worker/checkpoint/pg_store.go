@@ -17,12 +17,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/agentmesh/agentmesh/internal/store/pg/gen"
+	"github.com/PheromoneAI/pheromoneai/internal/store/pg/gen"
 )
 
 // PGStore implements adk.CheckPointStore over the checkpoints table (migration
 // 0010). The id eino passes (the value the runner set via adk.WithCheckPointID)
-// is the primary key; agentmesh uses thread_id so a resumed thread rehydrates
+// is the primary key; pheromoneai uses thread_id so a resumed thread rehydrates
 // its prior turn state.
 type PGStore struct {
 	pool *pgxpool.Pool

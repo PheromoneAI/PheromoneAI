@@ -1,4 +1,4 @@
-# agentmesh Makefile
+# pheromoneai Makefile
 #
 # Standard build targets for the four Go binaries (admin / gateway / worker /
 # cronjobs). Version metadata is injected via ldflags from git + the VERSION env
@@ -11,7 +11,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 BUILD_TIME ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 
-VERSION_PKG := github.com/agentmesh/agentmesh/pkg/version
+VERSION_PKG := github.com/PheromoneAI/pheromoneai/pkg/version
 LDFLAGS := -X $(VERSION_PKG).Version=$(VERSION) \
            -X $(VERSION_PKG).Commit=$(COMMIT) \
            -X $(VERSION_PKG).BuildTime=$(BUILD_TIME)
@@ -107,7 +107,7 @@ $(SQLC):
 #
 # DATABASE_URL must be a pgx5:// URL (the migrate CLI is built with the pgx5
 # tag). Example:
-#   export DATABASE_URL="pgx5://agentmesh:secret@localhost:5432/agentmesh?sslmode=disable"
+#   export DATABASE_URL="pgx5://pheromoneai:secret@localhost:5432/pheromoneai?sslmode=disable"
 #   make migrate-up
 
 .PHONY: migrate-up
@@ -183,7 +183,7 @@ web-test: ## Run web frontend tests (vitest)
 # job (gosec/govulncheck) and image builds are not run here — golangci-lint
 # embeds gosec (run via `make lint`), and images build with `docker build -f
 # Dockerfile.<service>`.
-CI_LOCAL_DB_URL := pgx5://agentmesh:agentmesh@localhost:5432/agentmesh?sslmode=disable
+CI_LOCAL_DB_URL := pgx5://pheromoneai:pheromoneai@localhost:5432/pheromoneai?sslmode=disable
 
 .PHONY: ci-local
 ci-local: ## Reproduce the CI pipeline locally (lint + test + web + migration check)
@@ -200,7 +200,7 @@ ci-local: ## Reproduce the CI pipeline locally (lint + test + web + migration ch
 	docker compose up -d postgres
 	@trap 'docker compose stop postgres >/dev/null 2>&1 || true' EXIT; \
 	  for i in 1 2 3 4 5 6 7 8 9 10; do \
-	    docker compose exec -T postgres pg_isready -U agentmesh -d agentmesh >/dev/null 2>&1 && break; \
+	    docker compose exec -T postgres pg_isready -U pheromoneai -d pheromoneai >/dev/null 2>&1 && break; \
 	    echo "  waiting for postgres..."; sleep 2; \
 	  done; \
 	  DATABASE_URL="$(CI_LOCAL_DB_URL)" $(MAKE) migrate-up; \

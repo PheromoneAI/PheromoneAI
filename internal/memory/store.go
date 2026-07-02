@@ -1,4 +1,4 @@
-// Package memory implements agentmesh's cross-session memory layer: the second
+// Package memory implements pheromoneai's cross-session memory layer: the second
 // tier above eino's per-thread CheckpointStore. A MemoryMiddleware hook
 // enqueues a (uid, agent_id) on a Redis Sorted Set debounce queue when a run
 // succeeds; a background ExtractorLoop goroutine claims members, calls an LLM

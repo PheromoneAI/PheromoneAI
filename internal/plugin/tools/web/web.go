@@ -6,7 +6,7 @@
 // no search backend is configured (the SerpAPI/Bing CSE wiring is v0.2).
 package web
 
-import "github.com/agentmesh/agentmesh/internal/plugin"
+import "github.com/PheromoneAI/pheromoneai/internal/plugin"
 
 // Config carries the optional search-backend credentials. v0.1 leaves it empty;
 // an empty config makes web_search return [] + a WARN log.

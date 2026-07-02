@@ -11,8 +11,8 @@ import (
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/agentmesh/agentmesh/migrations"
-	"github.com/agentmesh/agentmesh/test/dbtest"
+	"github.com/PheromoneAI/pheromoneai/migrations"
+	"github.com/PheromoneAI/pheromoneai/test/dbtest"
 )
 
 // runtimeTables are the tables created by 0005_runs_and_runtime.

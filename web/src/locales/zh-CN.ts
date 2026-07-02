@@ -12,11 +12,11 @@
 
 export const t = {
   app: {
-    name: 'agentmesh',
+    name: 'PheromoneAI',
     subtitle: '团队 AI Agent 孵化平台',
   },
   login: {
-    title: '登录到 AgentMesh',
+    title: '登录到 PheromoneAI',
     subtitle: '团队 AI Agent 孵化平台',
     username: '用户名',
     usernamePlaceholder: '请输入用户名',
@@ -34,7 +34,7 @@ export const t = {
     failed: '登录失败，请重试',
   },
   onboarding: {
-    title: '欢迎使用 agentmesh',
+    title: '欢迎使用 PheromoneAI',
     subtitle: '开始前，先创建或加入一个 Team',
     createTitle: '创建你的第一个 Team',
     createDesc: 'Team 是组织 Agent、成员和模型的单元。',
@@ -318,13 +318,13 @@ export const t = {
     newScenarioName: '新场景名称',
     targetAgent: '目标 Agent',
     // 分享
-    shareBanner: '这是只读评估报告 · 由 agentmesh 生成',
+    shareBanner: '这是只读评估报告 · 由 PheromoneAI 生成',
     shareExpired: '评估报告已过期，请联系分享者重新生成',
     shareInvalid: '分享链接无效',
     passwordRequired: '该报告需要密码访问',
     password: '密码',
     submitPassword: '确认',
-    visitHome: '访问 agentmesh',
+    visitHome: '访问 PheromoneAI',
     needPassword: '需要密码',
     generateLink: '生成链接',
     shareUrl: '分享链接',

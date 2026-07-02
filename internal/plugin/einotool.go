@@ -8,14 +8,14 @@ import (
 	"github.com/cloudwego/eino/schema"
 )
 
-// einoTool adapts an agentmesh plugin.Tool to eino's tool.InvokableTool so the
+// einoTool adapts an pheromoneai plugin.Tool to eino's tool.InvokableTool so the
 // worker's adk agent can call built-in (web/file) tools. eino's ToolsNode calls
 // InvokableRun with the model's tool-call arguments as a JSON string; the
-// adapter decodes them into the map[string]any the agentmesh Tool.Invoke
+// adapter decodes them into the map[string]any the pheromoneai Tool.Invoke
 // expects, calls Invoke, and re-encodes the result as a JSON string for the
 // model.
 //
-// Parameter schema is intentionally nil: agentmesh Tools accept a free-form
+// Parameter schema is intentionally nil: pheromoneai Tools accept a free-form
 // args map and document their parameters in the description (the model infers
 // the shape from the description). A later proposal can add per-tool JSON
 // schema metadata and wire it via schema.NewParamsOneOfByParams.
@@ -26,14 +26,14 @@ type einoTool struct {
 // Compile-time check: einoTool is an eino InvokableTool.
 var _ tool.InvokableTool = (*einoTool)(nil)
 
-// NewEinoTool wraps an agentmesh Tool as an eino InvokableTool. The caller
+// NewEinoTool wraps an pheromoneai Tool as an eino InvokableTool. The caller
 // (the worker runner) builds one per ToolGroup tool and hands the slice to
 // adk.ToolsConfig.Tools.
 func NewEinoTool(t Tool) tool.InvokableTool {
 	return &einoTool{inner: t}
 }
 
-// NewEinoTools wraps a slice of agentmesh Tools as eino InvokableTools.
+// NewEinoTools wraps a slice of pheromoneai Tools as eino InvokableTools.
 func NewEinoTools(ts []Tool) []tool.BaseTool {
 	out := make([]tool.BaseTool, 0, len(ts))
 	for _, t := range ts {
@@ -51,7 +51,7 @@ func (e *einoTool) Info(_ context.Context) (*schema.ToolInfo, error) {
 	}, nil
 }
 
-// InvokableRun decodes the JSON arguments, calls the agentmesh Tool, and returns
+// InvokableRun decodes the JSON arguments, calls the pheromoneai Tool, and returns
 // the result as a JSON string. A Tool error is returned as the error — eino's
 // ReAct loop treats a tool error as a tool_result with is_error (the runner does
 // NOT fail the run on a tool error, per the design).

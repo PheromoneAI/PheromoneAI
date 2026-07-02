@@ -5,7 +5,7 @@
 
 ## 3.1 认证体系概览
 
-agentmesh 有两类身份：
+pheromoneai 有两类身份：
 
 | 类型 | 认证方式 | 用途 |
 |------|---------|------|
@@ -17,9 +17,9 @@ agentmesh 有两类身份：
 ### 3.2.1 流程
 
 ```
-1. 用户访问 agentmesh Web → 点击「GitHub 登录」
+1. 用户访问 pheromoneai Web → 点击「GitHub 登录」
 2. 重定向到 GitHub OAuth: https://github.com/login/oauth/authorize?client_id=...&redirect_uri=...
-3. 用户授权 → GitHub 回调 agentmesh: /api/auth/callback?code=...
+3. 用户授权 → GitHub 回调 pheromoneai: /api/auth/callback?code=...
 4. Gateway 用 code 换 access_token → 获取用户信息 (github_id, login, email)
 5. Gateway 签发 JWT (sub=user_id, exp=24h)
 6. 前端存储 JWT → 后续请求带 Authorization: Bearer <jwt>
@@ -27,7 +27,7 @@ agentmesh 有两类身份：
 
 ### 3.2.2 用户表
 
-agentmesh B 端用户采用**双表设计**：主表存业务身份，身份绑定表支持同一用户绑定多个登录来源（GitHub、手机号、LDAP 等）。
+pheromoneai B 端用户采用**双表设计**：主表存业务身份，身份绑定表支持同一用户绑定多个登录来源（GitHub、手机号、LDAP 等）。
 
 ```sql
 -- 用户主表（业务身份）

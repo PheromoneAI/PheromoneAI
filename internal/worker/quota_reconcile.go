@@ -3,7 +3,7 @@ package worker
 import (
 	"encoding/json"
 
-	"github.com/agentmesh/agentmesh/internal/ratelimit"
+	"github.com/PheromoneAI/pheromoneai/internal/ratelimit"
 )
 
 // appendQuotaWarnEvent appends a quota_warn run_event when the run's metadata

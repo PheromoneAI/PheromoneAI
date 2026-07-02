@@ -7,7 +7,7 @@
 // filesystem abstraction lands with the eino runner (add-worker-with-eino).
 package file
 
-import "github.com/agentmesh/agentmesh/internal/plugin"
+import "github.com/PheromoneAI/pheromoneai/internal/plugin"
 
 // Group builds the "file" ToolGroup rooted at sandboxRoot. Each run gets its
 // own subdirectory under sandboxRoot (the runner passes sandboxRoot/{run_id});

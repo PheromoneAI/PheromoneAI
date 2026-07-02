@@ -1,4 +1,4 @@
-# agentmesh 架构总览
+# pheromoneai 架构总览
 
 > 创建日期：2026-06-28
 > 用途：apply 阶段编码的总览参考，明确进程拆分、路由归属、部署拓扑
@@ -16,7 +16,7 @@
 │           │ JWT (OIDC)            │                              │
 │  ┌────────▼─────────┐    ┌────────▼─────────┐                   │
 │  │  Ingress (admin) │    │  Ingress (gateway)                   │
-│  │ agentmesh.x.com  │    │ api.agentmesh.x.com                  │
+│  │ pheromoneai.x.com  │    │ api.pheromoneai.x.com                  │
 │  └────────┬─────────┘    └────────┬─────────┘                   │
 │           │ :8080                  │ :8081                       │
 │  ┌────────▼─────────┐    ┌────────▼─────────┐                   │
@@ -56,7 +56,7 @@
 - **故障爆炸半径**：admin bug 不传染 gateway，反之亦然
 - **资源隔离**：admin / gateway 独立 HPA + Limits
 - **安全分级**：gateway 直接对外，admin 可仅内网；NetworkPolicy 不同
-- **域名隔离**：B 端 `agentmesh.example.com` vs 外部 `api.agentmesh.example.com`
+- **域名隔离**：B 端 `pheromoneai.example.com` vs 外部 `api.pheromoneai.example.com`
 
 代码层面 `internal/` 共享，**单仓库单 release**。
 
@@ -175,15 +175,15 @@
 ## 4. 部署拓扑（Helm Chart）
 
 ```
-deploy/helm/agentmesh/
+deploy/helm/pheromoneai/
 ├── templates/
 │   ├── admin-deployment.yaml
 │   ├── admin-service.yaml
-│   ├── admin-ingress.yaml         # agentmesh.example.com
+│   ├── admin-ingress.yaml         # pheromoneai.example.com
 │   ├── admin-pdb.yaml
 │   ├── gateway-deployment.yaml
 │   ├── gateway-service.yaml
-│   ├── gateway-ingress.yaml       # api.agentmesh.example.com
+│   ├── gateway-ingress.yaml       # api.pheromoneai.example.com
 │   ├── gateway-pdb.yaml
 │   ├── worker-deployment.yaml
 │   ├── worker-service.yaml         # 仅 metrics
@@ -200,8 +200,8 @@ deploy/helm/agentmesh/
 
 | Ingress | 域名 | 路径 → 后端 |
 |---------|------|-----------|
-| admin-ingress | `agentmesh.example.com` | `/api/*` → admin:8080 / `/share/*` → admin:8080 / `/*` → Web 静态 |
-| gateway-ingress | `api.agentmesh.example.com` | `/api/v1/*` → gateway:8081 / `/a2a/*` → gateway:8081 / `/agents/*/.well-known/*` → gateway:8081 |
+| admin-ingress | `pheromoneai.example.com` | `/api/*` → admin:8080 / `/share/*` → admin:8080 / `/*` → Web 静态 |
+| gateway-ingress | `api.pheromoneai.example.com` | `/api/v1/*` → gateway:8081 / `/a2a/*` → gateway:8081 / `/agents/*/.well-known/*` → gateway:8081 |
 
 两个 Ingress 完全独立，外部 DDoS / 异常流量不影响 admin。
 
@@ -292,4 +292,4 @@ http_requests_total{instance="gateway", method="POST", path="/api/v1/agents/:id/
 
 ## 9. 总览图（一句话）
 
-> agentmesh = **4 个 Go binary**（admin / gateway / worker / cronjobs）+ **PG**（任务队列 + 配置 + 记忆向量）+ **Redis**（事件总线 + 缓存）+ **MinIO**（Skill 存储）+ **eino**（执行引擎库）+ **AntD Pro V6 Web**（React 19 + Umi 4）。
+> pheromoneai = **4 个 Go binary**（admin / gateway / worker / cronjobs）+ **PG**（任务队列 + 配置 + 记忆向量）+ **Redis**（事件总线 + 缓存）+ **MinIO**（Skill 存储）+ **eino**（执行引擎库）+ **AntD Pro V6 Web**（React 19 + Umi 4）。

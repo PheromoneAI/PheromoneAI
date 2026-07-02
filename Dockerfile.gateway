@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Multi-stage Dockerfile for the agentmesh gateway binary.
+# Multi-stage Dockerfile for the pheromoneai gateway binary.
 #
 # builder: golang:1.26-alpine compiles a static binary (CGO_ENABLED=0) with
 #          version metadata injected via -ldflags into pkg/version.
@@ -13,7 +13,7 @@
 # Build:
 #   docker build -f Dockerfile.gateway \
 #     --build-arg VERSION=v0.1.0 --build-arg COMMIT=abc1234 \
-#     -t agentmesh-gateway .
+#     -t pheromoneai-gateway .
 #
 # See openspec ARCHITECTURE.md §4 for the deployment topology and
 # bootstrap-ci-pipeline/design.md for the distroless rationale.
@@ -38,14 +38,14 @@ ENV CGO_ENABLED=0
 # -trimpath strips local paths; ldflags inject pkg/version vars (same scheme as
 # the Makefile so `--version` is consistent across local and image builds).
 RUN go build -trimpath \
-      -ldflags "-X github.com/agentmesh/agentmesh/pkg/version.Version=${VERSION} \
-                -X github.com/agentmesh/agentmesh/pkg/version.Commit=${COMMIT} \
-                -X github.com/agentmesh/agentmesh/pkg/version.BuildTime=${BUILD_TIME}" \
+      -ldflags "-X github.com/PheromoneAI/pheromoneai/pkg/version.Version=${VERSION} \
+                -X github.com/PheromoneAI/pheromoneai/pkg/version.Commit=${COMMIT} \
+                -X github.com/PheromoneAI/pheromoneai/pkg/version.BuildTime=${BUILD_TIME}" \
       -o /out/gateway ./cmd/gateway
 
 FROM ${RUNTIME_IMAGE}
 # Default config baseline (no secrets — env vars / K8s Secret overlay at runtime).
-COPY --from=builder /src/configs /etc/agentmesh/configs
+COPY --from=builder /src/configs /etc/pheromoneai/configs
 COPY --from=builder /out/gateway /gateway
 
 USER nonroot:nonroot

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agentmesh/agentmesh/internal/config"
-	redisstore "github.com/agentmesh/agentmesh/internal/store/redis"
-	"github.com/agentmesh/agentmesh/test/dbtest"
+	"github.com/PheromoneAI/pheromoneai/internal/config"
+	redisstore "github.com/PheromoneAI/pheromoneai/internal/store/redis"
+	"github.com/PheromoneAI/pheromoneai/test/dbtest"
 )
 
 func redisCfg(url string) config.RedisConfig {

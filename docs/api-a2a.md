@@ -1,6 +1,6 @@
 # A2A HTTP API
 
-Gateway 暴露的 A2A 协议端点。基址为 Gateway 外部 URL（如 `https://api.agentmesh.example.com`）。所有端点挂在 Gateway 进程（端口 8081），鉴权由 `A2AAuth` 中间件统一处理。
+Gateway 暴露的 A2A 协议端点。基址为 Gateway 外部 URL（如 `https://api.pheromoneai.example.com`）。所有端点挂在 Gateway 进程（端口 8081），鉴权由 `A2AAuth` 中间件统一处理。
 
 ## 鉴权
 
@@ -30,7 +30,7 @@ Service Token 失败返回 401 `service_token_invalid`（或 `service_token_expi
 
 ```bash
 curl -H "X-Service-Token: $SVC_TOKEN" \
-  https://api.agentmesh.example.com/agents/agent-xyz/.well-known/agent-card.json
+  https://api.pheromoneai.example.com/agents/agent-xyz/.well-known/agent-card.json
 ```
 
 ## GET /a2a/agents

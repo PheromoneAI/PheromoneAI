@@ -237,10 +237,10 @@ concurrency:
 
 - **GIVEN** `.github/CODEOWNERS`
 - **THEN** 至少包含：
-  - `* @agentmesh/maintainers`（默认）
-  - `migrations/ @agentmesh/db-reviewers`
-  - `configs/ @agentmesh/ops`
-  - `openspec/ @agentmesh/architects`
+  - `* /maintainers`（默认）
+  - `migrations/ /db-reviewers`
+  - `configs/ /ops`
+  - `openspec/ /architects`
 
 ### Requirement: Action 与工具版本锁定
 

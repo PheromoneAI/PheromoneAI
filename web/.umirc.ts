@@ -7,7 +7,7 @@ import { antdTheme } from './config/theme';
 export default defineConfig({
   /**
    * @doc https://umijs.org/docs/api/config
-   * agentmesh 管理后台总配置。所有插件开关、路由、代理、主题集中在此。
+   * PheromoneAI 管理后台总配置。所有插件开关、路由、代理、主题集中在此。
    */
   hash: true,
   antd: {

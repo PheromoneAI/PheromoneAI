@@ -13,8 +13,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	"github.com/agentmesh/agentmesh/internal/logging"
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/internal/logging"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // requestIDHeader is the header echoed back so a caller can correlate a response

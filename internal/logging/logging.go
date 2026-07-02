@@ -20,7 +20,7 @@ import (
 
 // Options configures the process logger.
 type Options struct {
-	Service string // written as the `service` field (e.g. "agentmesh-gateway")
+	Service string // written as the `service` field (e.g. "pheromoneai-gateway")
 	Version string // written as the `version` field
 	Level   string // debug / info / warn / error
 	Format  string // json / text

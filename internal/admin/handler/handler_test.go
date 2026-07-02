@@ -11,10 +11,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/admin/handler"
-	"github.com/agentmesh/agentmesh/internal/auth"
-	"github.com/agentmesh/agentmesh/internal/httpserver/middleware"
-	"github.com/agentmesh/agentmesh/internal/rbac"
+	"github.com/PheromoneAI/pheromoneai/internal/admin/handler"
+	"github.com/PheromoneAI/pheromoneai/internal/auth"
+	"github.com/PheromoneAI/pheromoneai/internal/httpserver/middleware"
+	"github.com/PheromoneAI/pheromoneai/internal/rbac"
 )
 
 // fakeAdminUserStore is an in-memory admin.UserStore for the self-harm tests.

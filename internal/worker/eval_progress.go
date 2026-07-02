@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/agentmesh/agentmesh/internal/eval"
-	redisstore "github.com/agentmesh/agentmesh/internal/store/redis"
+	"github.com/PheromoneAI/pheromoneai/internal/eval"
+	redisstore "github.com/PheromoneAI/pheromoneai/internal/store/redis"
 )
 
 // progressEnvelope is the JSON shape published to the

@@ -5,7 +5,7 @@
 
 ## 7.1 设计目标
 
-agentmesh 需要支持多种业务的 Agent。不同 Agent 需要的能力集合不同：
+pheromoneai 需要支持多种业务的 Agent。不同 Agent 需要的能力集合不同：
 
 | Agent | 需要的 Tool | 需要的 Skill | 需要的 MCP |
 |-------|:--:|:--:|:--:|
@@ -79,7 +79,7 @@ var GlobalToolGroups = map[string]ToolGroup{
 
 Skill 是**声明式的能力扩展**，以 Markdown 文件（`SKILL.md`）形式存储，文件头包含 YAML frontmatter（name、description、context 模式等），文件体为 Skill 的系统指令。
 
-agentmesh 使用 eino `adk/middlewares/skill` 加载 Skill，通过实现 `skill.Backend` 接口（`List/Get` 两个方法）从存储中读取 Skill 文件内容。
+pheromoneai 使用 eino `adk/middlewares/skill` 加载 Skill，通过实现 `skill.Backend` 接口（`List/Get` 两个方法）从存储中读取 Skill 文件内容。
 
 `skills_registry` 表存储 Skill 元数据，`storage_url` 字段存储 SKILL.md 文件内容的读取路径（可以是 S3/MinIO 上的对象路径，也可以是数据库 BLOB 路径；具体取决于 Backend 实现，但 Skill 内容本身是纯 Markdown 文本）。
 

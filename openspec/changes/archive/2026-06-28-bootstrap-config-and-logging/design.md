@@ -17,8 +17,8 @@
 ```
 优先级（高 → 低）:
   --config <path> 指定的文件
-  AGENTMESH_* 环境变量
-  configs/{AGENTMESH_ENV}.yaml
+  PHEROMONEAI_* 环境变量
+  configs/{PHEROMONEAI_ENV}.yaml
   configs/default.yaml
 ```
 
@@ -39,7 +39,7 @@
 **选 `log/slog`（Go 1.21+ 标准库）**：
 - Go 官方推荐，无依赖
 - 自带 Handler 抽象，方便自定义脱敏 / 注入 trace_id
-- 性能足够（agentmesh 主要 IO 是 LLM 调用，日志吞吐不是瓶颈）
+- 性能足够（pheromoneai 主要 IO 是 LLM 调用，日志吞吐不是瓶颈）
 - 与 OTel 官方 bridge `go.opentelemetry.io/contrib/bridges/otelslog` 互通
 
 ## JSON 输出格式
@@ -53,7 +53,7 @@
   "agent_id": "agent-xyz",
   "trace_id": "abc...",
   "span_id": "def...",
-  "service": "agentmesh-worker",
+  "service": "pheromoneai-worker",
   "version": "v0.1.0"
 }
 ```
@@ -83,7 +83,7 @@ func (h *redactHandler) Handle(ctx context.Context, r slog.Record) error {
 
 ## 全局 logger vs 依赖注入
 
-agentmesh 中：
+pheromoneai 中：
 - **slog 全局 logger** 通过 `logging.L()` 提供（背景日志、init 期）
 - **context-scoped logger** 通过 `logging.FromContext(ctx)` 取（请求/run 级别，自动带 trace_id）
 

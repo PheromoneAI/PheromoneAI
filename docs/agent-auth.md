@@ -1,8 +1,8 @@
 # Agent 外部认证（Bearer Token / AK/SK HMAC）
 
-> 适用于通过 gateway（`api.agentmesh.example.com`，端口 8081）调用 `/api/v1/agents/{id}/runs/*` 的外部客户端。B 端管理（签发/重置/吊销凭证）走 admin 的 JWT 域，见 [agent-lifecycle.md](./agent-lifecycle.md)。
+> 适用于通过 gateway（`api.pheromoneai.example.com`，端口 8081）调用 `/api/v1/agents/{id}/runs/*` 的外部客户端。B 端管理（签发/重置/吊销凭证）走 admin 的 JWT 域，见 [agent-lifecycle.md](./agent-lifecycle.md)。
 
-agentmesh 支持两种外部认证方式，按场景选用：
+pheromoneai 支持两种外部认证方式，按场景选用：
 
 | 场景 | 推荐 |
 |------|------|
@@ -20,7 +20,7 @@ agentmesh 支持两种外部认证方式，按场景选用：
 在 admin B 端为已发布的 Agent 创建 Token（需 Agent Admin 角色）：
 
 ```bash
-curl -X POST https://agentmesh.example.com/api/agents/{agent_name}/tokens \
+curl -X POST https://pheromoneai.example.com/api/agents/{agent_name}/tokens \
   -H "Authorization: Bearer <你的 JWT>" \
   -H "Content-Type: application/json" \
   -d '{"name":"ci-pipeline","scopes":["runs:create","runs:read"]}'
@@ -44,7 +44,7 @@ curl -X POST https://agentmesh.example.com/api/agents/{agent_name}/tokens \
 ### 调用
 
 ```bash
-curl -X POST https://api.agentmesh.example.com/api/v1/agents/{agent_id}/runs/wait \
+curl -X POST https://api.pheromoneai.example.com/api/v1/agents/{agent_id}/runs/wait \
   -H "Authorization: Bearer agt-3xK9mQ2pN8vR1wYb..." \
   -H "Content-Type: application/json" \
   -d '{"input":"你好"}'
@@ -55,7 +55,7 @@ curl -X POST https://api.agentmesh.example.com/api/v1/agents/{agent_id}/runs/wai
 Bearer Token 吊销是软删除（保留审计），吊销后该 token 立即失效：
 
 ```bash
-curl -X DELETE https://agentmesh.example.com/api/agents/{agent_name}/tokens/{token_id} \
+curl -X DELETE https://pheromoneai.example.com/api/agents/{agent_name}/tokens/{token_id} \
   -H "Authorization: Bearer <你的 JWT>"
 ```
 
@@ -96,7 +96,7 @@ TS=$(date +%s)
 NONCE=$(uuidgen | tr -d '-')
 SIG=$(printf '%s' "$BODY$TS$NONCE" | openssl dgst -sha256 -hmac "$SK" -binary | base64)
 
-curl -X POST https://api.agentmesh.example.com/api/v1/agents/{agent_id}/runs/wait \
+curl -X POST https://api.pheromoneai.example.com/api/v1/agents/{agent_id}/runs/wait \
   -H "Content-Type: application/json" \
   -H "X-Agent-Id: $AK" \
   -H "X-Timestamp: $TS" \
@@ -124,7 +124,7 @@ signature = base64.b64encode(
 ).decode()
 
 resp = requests.post(
-    f"https://api.agentmesh.example.com/api/v1/agents/{AGENT_ID}/runs/wait",
+    f"https://api.pheromoneai.example.com/api/v1/agents/{AGENT_ID}/runs/wait",
     data=body,
     headers={
         "Content-Type": "application/json",
@@ -172,7 +172,7 @@ func main() {
 	sig := base64.StdEncoding.EncodeToString(mac.Sum(nil))
 
 	req, _ := http.NewRequest("POST",
-		"https://api.agentmesh.example.com/api/v1/agents/"+agentID+"/runs/wait",
+		"https://api.pheromoneai.example.com/api/v1/agents/"+agentID+"/runs/wait",
 		bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Agent-Id", ak)
@@ -191,7 +191,7 @@ func main() {
 SK 遗失或怀疑泄露时，Agent Admin 可重置（生成全新 AK/SK，旧 SK 立即失效）：
 
 ```bash
-curl -X POST https://agentmesh.example.com/api/agents/{agent_name}/access-key/reset \
+curl -X POST https://pheromoneai.example.com/api/agents/{agent_name}/access-key/reset \
   -H "Authorization: Bearer <你的 JWT>"
 ```
 
@@ -205,7 +205,7 @@ SK 平时不返回明文。需要查看时需二次验证（AWS "recently authen
 2. 用该 JWT 换取短期 `verification_token`：
 
 ```bash
-curl -X POST https://agentmesh.example.com/api/auth/verification-token \
+curl -X POST https://pheromoneai.example.com/api/auth/verification-token \
   -H "Authorization: Bearer <最近重签的 JWT>" \
   -d '{}'
 # → {"verification_token":"...","expires_in":300}
@@ -214,7 +214,7 @@ curl -X POST https://agentmesh.example.com/api/auth/verification-token \
 3. 用 `verification_token` reveal SK（一次性，用后即焚）：
 
 ```bash
-curl -X POST https://agentmesh.example.com/api/agents/{agent_name}/access-key/reveal \
+curl -X POST https://pheromoneai.example.com/api/agents/{agent_name}/access-key/reveal \
   -H "Authorization: Bearer <你的 JWT>" \
   -H "Content-Type: application/json" \
   -d '{"verification_token":"..."}'

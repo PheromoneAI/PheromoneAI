@@ -44,7 +44,7 @@ CronJobs 用 Pushgateway：
 | 资源配额 | admin / gateway 各自 HPA + Limits，避免相互挤压 |
 | 故障爆炸半径 | admin 内 bug 不传染到外部 API |
 | 安全分级 | gateway 直接对外，admin 可仅内网；NetworkPolicy 不同 |
-| Ingress | 独立域名（agentmesh.example.com vs api.agentmesh.example.com） |
+| Ingress | 独立域名（pheromoneai.example.com vs api.pheromoneai.example.com） |
 
 部署成本（vs 不拆）：
 - 多一个 Deployment / Service / Ingress / PDB
@@ -77,10 +77,10 @@ CronJobs 用 Pushgateway：
 
 | Dashboard | 受众 |
 |-----------|------|
-| agentmesh-overview | SRE / 运维（含 admin / gateway 流量对比）|
-| agentmesh-agent-detail | Agent Admin |
-| agentmesh-eval | Team Owner |
-| agentmesh-quota | Team Admin |
+| pheromoneai-overview | SRE / 运维（含 admin / gateway 流量对比）|
+| pheromoneai-agent-detail | Agent Admin |
+| pheromoneai-eval | Team Owner |
+| pheromoneai-quota | Team Admin |
 
 ## 告警严重级别
 
@@ -127,8 +127,8 @@ externalPostgres:
 替代方案：单 binary multi-call（一个镜像，按 args 切分）：
 
 ```
-agentmesh:0.1.0
-  - entrypoint: /agentmesh
+pheromoneai:0.1.0
+  - entrypoint: /pheromoneai
   - args: ["admin"] | ["gateway"] | ["worker"] | ["cronjobs", "-task=..."]
 ```
 

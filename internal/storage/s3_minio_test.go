@@ -12,7 +12,7 @@ func TestParseStorageURL(t *testing.T) {
 		key       string
 		wantError bool
 	}{
-		{"s3://agentmesh-skills/skl-abc/SKILL.md", "agentmesh-skills", "skl-abc/SKILL.md", false},
+		{"s3://pheromoneai-skills/skl-abc/SKILL.md", "pheromoneai-skills", "skl-abc/SKILL.md", false},
 		{"s3://mybucket/file.txt", "mybucket", "file.txt", false},
 		{"s3://b/k", "b", "k", false},
 		{"http://b/k", "", "", true}, // wrong scheme

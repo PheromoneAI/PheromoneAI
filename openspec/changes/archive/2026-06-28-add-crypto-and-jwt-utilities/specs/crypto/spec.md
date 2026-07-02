@@ -29,7 +29,7 @@
 
 - **WHEN** 调用 `signer.Sign(Claims{UserID: "u_xxx", Type: "access"}, 24*time.Hour)`
 - **THEN** 返回 JWT 字符串
-- **AND** payload 含 `sub` / `user_id` / `iat` / `exp` / `iss=agentmesh` / `aud=agentmesh-web` / `type=access`
+- **AND** payload 含 `sub` / `user_id` / `iat` / `exp` / `iss=pheromoneai` / `aud=pheromoneai-web` / `type=access`
 
 #### Scenario: 解析合法 token
 
@@ -125,8 +125,8 @@
 - **THEN** 至少含字段：
   - `EncryptionKey`：base64 编码的 32 字节
   - `JWTSecret`：>= 32 字符
-  - `JWTIssuer`：默认 `"agentmesh"`
-  - `JWTAudience`：默认 `"agentmesh-web"`
+  - `JWTIssuer`：默认 `"pheromoneai"`
+  - `JWTAudience`：默认 `"pheromoneai-web"`
   - `JWTAccessTTL`：默认 24h
 
 #### Scenario: 密钥校验失败

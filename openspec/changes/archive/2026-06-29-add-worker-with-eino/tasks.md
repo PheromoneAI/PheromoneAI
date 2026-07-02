@@ -12,7 +12,7 @@
 >    drain→token/thinking/tool_call、`Action.Interrupted`→interrupt、`Err`→error）。
 > 2. **runner API**：spec 3.2 写 `runner.Run(ctx, input.Messages)` / `Resume(ctx, thread_id)`
 >    是笔误。真实签名 `Run(ctx, []*schema.Message, opts...) *AsyncIterator[*AgentEvent]`（无
->    error）+ `Resume(ctx, checkPointID)`。agentmesh 用 `WithCheckPointID(thread_id)`，checkpoint
+>    error）+ `Resume(ctx, checkPointID)`。pheromoneai 用 `WithCheckPointID(thread_id)`，checkpoint
 >    id = thread_id。
 > 3. **AsyncIterator.Next()** 返回 `(T, bool)` 不是 `(T, error)`；用 `NewAsyncIteratorPair` 构造。
 > 4. **模型重试/fallback**（spec 9.x 让手写 wrapper）：改用 eino 内置 `ModelRetryConfig`
@@ -21,11 +21,11 @@
 > 5. **checkpoints 表**：0005 migration 注释明确"不建表（eino 自管理）"，design 说"0005 已提供"
 >    是笔误。本 change 加 migration 0010 建表（id varchar PK / data **bytea** 非 jsonb——eino
 >    checkpoint 是 gob 二进制 / updated_at）。
-> 6. **model 包改造**（spec"替换 stub 为 eino 适配器"）：model.LLMProvider 是 agentmesh 自有
+> 6. **model 包改造**（spec"替换 stub 为 eino 适配器"）：model.LLMProvider 是 pheromoneai 自有
 >    抽象（handler 只用 GetProvider 校验 provider 名，不调 Chat），保留不动；新增
 >    `EinoChatModel` 别名 + `EinoProviderFactory` 注册表 + `LoadEinoModel`（复用解密+读行路径，
 >    独立 LRU 缓存）。providers 包新增 eino factory（openai/claude/qwen → eino-ext NewChatModel）。
-> 7. **plugin.Tool 适配**：agentmesh Tool（Name/Description/Invoke(map)）→ eino InvokableTool
+> 7. **plugin.Tool 适配**：pheromoneai Tool（Name/Description/Invoke(map)）→ eino InvokableTool
 >    （Info/InvokableRun(jsonStr)）adapter。Skill/MCP 暂不作为 eino tool（Skill 是 prompt 注入，
 >    MCP client 集成留给后续）。
 > 8. **run_events 批量**：用 pgx `CopyFrom`（非 sqlc 多 VALUES），单事务。

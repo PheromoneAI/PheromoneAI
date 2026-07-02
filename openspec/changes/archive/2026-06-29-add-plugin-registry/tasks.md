@@ -36,7 +36,7 @@ func ListGroups() []ToolGroup
 
 - [x] 3.1 `internal/plugin/tools/file/read.go`：
   - `read_file(path)` → 文件内容（最大 1MB）
-  - 沙盒目录：仅允许 Worker 配置的 `sandbox_root`（默认 `/var/lib/agentmesh/sandbox/{run_id}`）
+  - 沙盒目录：仅允许 Worker 配置的 `sandbox_root`（默认 `/var/lib/pheromoneai/sandbox/{run_id}`）
   - 路径校验：`filepath.Clean` + 拒绝绝对路径 / `../`
 - [x] 3.2 `internal/plugin/tools/file/write.go`：
   - `write_file(path, content)` → ok

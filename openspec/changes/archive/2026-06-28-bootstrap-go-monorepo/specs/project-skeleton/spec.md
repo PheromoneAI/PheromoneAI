@@ -2,13 +2,13 @@
 
 ### Requirement: Go module 与版本
 
-系统 SHALL 使用 Go 1.26 单 module 结构作为项目基底，module path 为 `github.com/agentmesh/agentmesh`。
+系统 SHALL 使用 Go 1.26 单 module 结构作为项目基底，module path 为 `github.com/PheromoneAI/pheromoneai`。
 
 #### Scenario: go.mod 配置
 
 - **WHEN** 仓库初始化
 - **THEN** 根目录存在 `go.mod` 文件
-- **AND** 首行 `module github.com/agentmesh/agentmesh`
+- **AND** 首行 `module github.com/PheromoneAI/pheromoneai`
 - **AND** `go 1.26` directive 存在
 - **AND** `go mod verify` 通过
 
@@ -32,7 +32,7 @@
 
 #### Scenario: 编译器约束
 
-- **WHEN** 任何外部 module 尝试 `import "github.com/agentmesh/agentmesh/internal/..."`
+- **WHEN** 任何外部 module 尝试 `import "github.com/PheromoneAI/pheromoneai/internal/..."`
 - **THEN** Go 编译器 SHALL 拒绝（internal 包语义）
 - **AND** 强制外部消费者只能用 `pkg/` 下的代码
 

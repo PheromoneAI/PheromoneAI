@@ -5,8 +5,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/agentmesh/agentmesh/internal/logging"
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/internal/logging"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // Recover catches panics from any downstream handler, logs the panic value and

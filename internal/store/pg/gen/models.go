@@ -150,9 +150,9 @@ type ChannelRoute struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
-// eino adk.CheckPointStore backing store; id = checkpoint id (agentmesh uses thread_id), data = gob-serialized checkpoint blob (NOT JSON)
+// eino adk.CheckPointStore backing store; id = checkpoint id (pheromoneai uses thread_id), data = gob-serialized checkpoint blob (NOT JSON)
 type Checkpoint struct {
-	// checkpoint id; agentmesh passes thread_id via adk.WithCheckPointID so Resume(thread_id) rehydrates the prior turn state
+	// checkpoint id; pheromoneai passes thread_id via adk.WithCheckPointID so Resume(thread_id) rehydrates the prior turn state
 	ID string `json:"id"`
 	// eino-serialized checkpoint blob (gob); bytea not jsonb because the payload is binary, not JSON
 	Data      []byte             `json:"data"`
@@ -521,7 +521,7 @@ type ThreadsMetum struct {
 
 // B-side platform user main identity; keyed by internal stable user_id
 type User struct {
-	// agentmesh internal stable user PK, e.g. u_xxx; all business tables FK to it
+	// pheromoneai internal stable user PK, e.g. u_xxx; all business tables FK to it
 	UserID      string  `json:"user_id"`
 	DisplayName *string `json:"display_name"`
 	AvatarUrl   *string `json:"avatar_url"`

@@ -46,7 +46,7 @@ CREATE INDEX ix_team_models_team ON team_models (team_id);
 
 ## 4.3 Provider 接口
 
-以下 `LLMProvider` 是 agentmesh 自定义的 Provider 包装接口，各实现（Anthropic、OpenAI 等）同时也实现 eino 的 `model.BaseChatModel` 接口，以便直接传入 `adk.ChatModelAgentConfig.Model`。
+以下 `LLMProvider` 是 pheromoneai 自定义的 Provider 包装接口，各实现（Anthropic、OpenAI 等）同时也实现 eino 的 `model.BaseChatModel` 接口，以便直接传入 `adk.ChatModelAgentConfig.Model`。
 
 ```go
 // internal/model/provider.go

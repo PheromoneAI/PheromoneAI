@@ -13,8 +13,8 @@ func testSigner(t *testing.T) *Signer {
 	t.Helper()
 	s, err := NewSigner(SignerConfig{
 		Secret:   []byte("0123456789abcdef0123456789abcdef"),
-		Issuer:   "agentmesh",
-		Audience: "agentmesh-web",
+		Issuer:   "pheromoneai",
+		Audience: "pheromoneai-web",
 	})
 	if err != nil {
 		t.Fatalf("NewSigner: %v", err)
@@ -47,11 +47,11 @@ func TestSigner_SignParseRoundTrip(t *testing.T) {
 	if out.Type != "access" {
 		t.Errorf("type = %q, want access", out.Type)
 	}
-	if out.Issuer != "agentmesh" {
-		t.Errorf("iss = %q, want agentmesh", out.Issuer)
+	if out.Issuer != "pheromoneai" {
+		t.Errorf("iss = %q, want pheromoneai", out.Issuer)
 	}
-	if len(out.Audience) != 1 || out.Audience[0] != "agentmesh-web" {
-		t.Errorf("aud = %v, want [agentmesh-web]", out.Audience)
+	if len(out.Audience) != 1 || out.Audience[0] != "pheromoneai-web" {
+		t.Errorf("aud = %v, want [pheromoneai-web]", out.Audience)
 	}
 }
 
@@ -76,8 +76,8 @@ func TestSigner_RejectsAlgNone(t *testing.T) {
 	// Forge a token with alg=none and empty signature.
 	claims := Claims{
 		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:   "agentmesh",
-			Audience: []string{"agentmesh-web"},
+			Issuer:   "pheromoneai",
+			Audience: []string{"pheromoneai-web"},
 		},
 		UserID: "u",
 	}
@@ -101,8 +101,8 @@ func TestSigner_WrongSecretFails(t *testing.T) {
 
 	s2, err := NewSigner(SignerConfig{
 		Secret:   []byte("99999999999999999999999999999999"),
-		Issuer:   "agentmesh",
-		Audience: "agentmesh-web",
+		Issuer:   "pheromoneai",
+		Audience: "pheromoneai-web",
 	})
 	if err != nil {
 		t.Fatalf("NewSigner s2: %v", err)
@@ -120,7 +120,7 @@ func TestSigner_WrongIssuerFails(t *testing.T) {
 	other, _ := NewSigner(SignerConfig{
 		Secret:   []byte("0123456789abcdef0123456789abcdef"),
 		Issuer:   "someone-else",
-		Audience: "agentmesh-web",
+		Audience: "pheromoneai-web",
 	})
 	if _, err := other.Parse(tok); err == nil {
 		t.Fatal("token with mismatched issuer must fail")
@@ -134,7 +134,7 @@ func TestSigner_WrongAudienceFails(t *testing.T) {
 
 	other, _ := NewSigner(SignerConfig{
 		Secret:   []byte("0123456789abcdef0123456789abcdef"),
-		Issuer:   "agentmesh",
+		Issuer:   "pheromoneai",
 		Audience: "someone-else",
 	})
 	if _, err := other.Parse(tok); err == nil {

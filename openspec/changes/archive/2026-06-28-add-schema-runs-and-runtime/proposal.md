@@ -9,7 +9,7 @@
 - 新建 6 张运行时表
 - 迁移 `0005_runs_and_runtime.up.sql` + `.down.sql`
 - 严格按 D8 §8.4.1 - §8.4.4 完整字段（含 A2A 扩展、Token 计量字段）
-- 不依赖 hermes-agent 的"增量 ALTER"路径（agentmesh 是新建项目）
+- 不依赖 hermes-agent 的"增量 ALTER"路径（pheromoneai 是新建项目）
 
 ## Impact
 

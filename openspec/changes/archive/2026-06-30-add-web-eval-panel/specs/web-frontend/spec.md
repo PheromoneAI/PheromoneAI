@@ -235,12 +235,12 @@
 
 - **WHEN** 后端返回 410 share_token_expired
 - **THEN** 渲染过期页：「评估报告已过期，请联系分享者重新生成」
-- **AND** 提供「访问 agentmesh」按钮跳主页
+- **AND** 提供「访问 pheromoneai」按钮跳主页
 
 #### Scenario: 顶部 Banner
 
 - **WHEN** 报告加载成功
-- **THEN** 顶部 Banner：「这是只读评估报告 · 由 agentmesh 生成 · {expires_at} 过期」
+- **THEN** 顶部 Banner：「这是只读评估报告 · 由 pheromoneai 生成 · {expires_at} 过期」
 
 ### Requirement: 分享 Modal
 

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/agentmesh/agentmesh/pkg/httperr"
+	"github.com/PheromoneAI/pheromoneai/pkg/httperr"
 )
 
 // Skill / MCP source constants (CHECK-constrained in 0004).

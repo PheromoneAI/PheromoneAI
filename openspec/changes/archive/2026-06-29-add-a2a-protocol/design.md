@@ -123,7 +123,7 @@ return getOutput(taskID)
 | MCP callback | Gateway HTTP 端点 | callback handler |
 | A2A 异步 | Worker 完成 run | runner epilogue |
 
-agentmesh 内部 INSERT 不需要 HTTP（同一进程），直接调 store 即可。
+pheromoneai 内部 INSERT 不需要 HTTP（同一进程），直接调 store 即可。
 
 `metadata.source` 区分：
 

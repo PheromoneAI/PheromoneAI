@@ -18,17 +18,17 @@ import (
 )
 
 // EnvVarPrefix is the env-var namespace Load binds over the merged YAML.
-const EnvVarPrefix = "AGENTMESH"
+const EnvVarPrefix = "PHEROMONEAI"
 
 // EnvEnvVar selects the environment overlay (configs/{value}.yaml).
-const EnvEnvVar = "AGENTMESH_ENV"
+const EnvEnvVar = "PHEROMONEAI_ENV"
 
 // defaultConfigDir is the base directory searched for configs/default.yaml and
 // configs/{env}.yaml when --config is not given.
 const defaultConfigDir = "configs"
 
-// envBoundKeys are the config keys eligible for AGENTMESH_* env-var override.
-// Each maps to an env var named AGENTMESH_<UPPER_WITH_UNDERSCORES> via the
+// envBoundKeys are the config keys eligible for PHEROMONEAI_* env-var override.
+// Each maps to an env var named PHEROMONEAI_<UPPER_WITH_UNDERSCORES> via the
 // prefix + replacer configured on the viper instance. Listing them explicitly
 // lets env vars override keys even when the YAML base omits the section.
 var envBoundKeys = []string{
@@ -138,8 +138,8 @@ var ErrSecretMissing = errors.New("secret_missing")
 
 // Load reads layered configuration for the given component.
 //
-// Precedence (low → high): configs/default.yaml → configs/{AGENTMESH_ENV}.yaml
-// → AGENTMESH_* env vars → the file at configPath (when set).
+// Precedence (low → high): configs/default.yaml → configs/{PHEROMONEAI_ENV}.yaml
+// → PHEROMONEAI_* env vars → the file at configPath (when set).
 //
 // When configPath is empty, the on-disk configs/ directory is used. When set,
 // configPath replaces the YAML base entirely (env vars still overlay on top).
@@ -158,7 +158,7 @@ func Load(component Component, configPath string, fsys afero.Fs) (*Config, error
 	// Sensible in-memory defaults so a bare default.yaml can stay minimal.
 	setDefaults(v)
 
-	// The env overlay is driven ONLY by the AGENTMESH_ENV env var. We must not
+	// The env overlay is driven ONLY by the PHEROMONEAI_ENV env var. We must not
 	// fall back to app.env's default ("dev") here, or every bare startup would
 	// look for a configs/dev.yaml that need not exist.
 	env := os.Getenv(EnvEnvVar)
@@ -190,7 +190,7 @@ func Load(component Component, configPath string, fsys afero.Fs) (*Config, error
 
 	warnSecretsInYAML(yamlFiles, fsys)
 
-	// Bind a fixed set of config keys to env vars so AGENTMESH_DATABASE_HOST
+	// Bind a fixed set of config keys to env vars so PHEROMONEAI_DATABASE_HOST
 	// overrides database.host even when the YAML base omits the database
 	// section. Viper's AutomaticEnv alone only resolves keys that already exist
 	// in the merged config, so we enumerate the overridable keys explicitly.
@@ -383,8 +383,8 @@ func setDefaults(v *viper.Viper) {
 	// encryption key are NOT defaulted: they must be injected via env vars and
 	// Validate rejects an empty/weak value. Issuer/Audience/AccessTTL have safe
 	// defaults so a deployment only needs to set the two secrets.
-	v.SetDefault("jwt.issuer", "agentmesh")
-	v.SetDefault("jwt.audience", "agentmesh-web")
+	v.SetDefault("jwt.issuer", "pheromoneai")
+	v.SetDefault("jwt.audience", "pheromoneai-web")
 	v.SetDefault("jwt.access_ttl", 24*time.Hour)
 
 	// Auth (GitHub OIDC) defaults. ClientID/ClientSecret/RedirectURL are NOT
@@ -402,10 +402,10 @@ func setDefaults(v *viper.Viper) {
 	// admin/worker (the two components that touch Skill content). Bucket/
 	// UploadsBucket/Region/UseSSL/AutoCreate have safe defaults so a deployment
 	// only sets the three connection secrets. UploadsBucket defaults to an
-	// isolated bucket (agentmesh-uploads) for avatar uploads. AutoCreate defaults
+	// isolated bucket (pheromoneai-uploads) for avatar uploads. AutoCreate defaults
 	// false (production-safe); dev overlays set it true.
-	v.SetDefault("object_store.bucket", "agentmesh-skills")
-	v.SetDefault("object_store.uploads_bucket", "agentmesh-uploads")
+	v.SetDefault("object_store.bucket", "pheromoneai-skills")
+	v.SetDefault("object_store.uploads_bucket", "pheromoneai-uploads")
 	v.SetDefault("object_store.region", "us-east-1")
 	v.SetDefault("object_store.use_ssl", false)
 	v.SetDefault("object_store.auto_create", false)

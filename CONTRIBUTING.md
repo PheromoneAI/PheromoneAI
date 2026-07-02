@@ -1,6 +1,6 @@
-# Contributing to agentmesh
+# Contributing to PheromoneAI
 
-感谢参与 agentmesh 开发！本指南约定分支命名、commit message 与 PR 流程。
+感谢参与 PheromoneAI 开发！本指南约定分支命名、commit message 与 PR 流程。
 
 ## 开发环境
 
@@ -65,7 +65,7 @@ openspec archive <id>                  # 实现完成后归档
 
 ## 代码风格
 
-- Go：`gofmt -s` + `goimports`，本地前缀 `github.com/agentmesh/agentmesh`
+- Go：`gofmt -s` + `goimports`，本地前缀 `github.com/PheromoneAI/pheromoneai`
 - 默认不写注释，仅在 WHY 非显然时加（隐藏约束、workaround）
 - 公开 API（HTTP handler、跨包接口）写 godoc
 - 日志用 `slog` 结构化字段，禁止 `fmt.Printf` 进主分支

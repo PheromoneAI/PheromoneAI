@@ -2,7 +2,7 @@
 
 ## 10.1 问题定义
 
-原单体架构的异步 MCP Callback 和 Run 取消都依赖**同进程内存**——`RunManager`、`bridge`、`run_agent()`、`abort_event` 全在同一个 Gateway Pod 里。agentmesh 将 Gateway 和 Worker 拆分为独立 Pod，这两个机制都需要跨进程改造。
+原单体架构的异步 MCP Callback 和 Run 取消都依赖**同进程内存**——`RunManager`、`bridge`、`run_agent()`、`abort_event` 全在同一个 Gateway Pod 里。pheromoneai 将 Gateway 和 Worker 拆分为独立 Pod，这两个机制都需要跨进程改造。
 
 ### 异步 MCP Callback
 
@@ -12,7 +12,7 @@
     → handle_external_event() → dispatch_external_event_run()
     → context.create_task(run_agent(...))  ← 同进程内，直接调用
 
-agentmesh 的问题:
+pheromoneai 的问题:
   MCP Server → POST callback_url → Gateway Pod A
     但 run_agent() 在 Worker Pod B 里运行
     Gateway Pod A 没有 RunManager、没有 StreamBridge
@@ -27,7 +27,7 @@ agentmesh 的问题:
     → record.abort_event.set()    ← 同进程内存
     → record.task.cancel()        ← 同进程内
 
-agentmesh 的问题:
+pheromoneai 的问题:
   POST /cancel → Gateway Pod A
     但 RunRecord（含 abort_event）在 Worker Pod B 的内存里
     Gateway 无法跨 Pod 设置 context.Event
@@ -40,7 +40,7 @@ agentmesh 的问题:
 **把 inject run 当作一个普通 run，写入 `runs` 表，让 Worker 抢走执行。**
 
 ```
-agentmesh 流程:
+pheromoneai 流程:
 ════════
 
 MCP Server
@@ -90,7 +90,7 @@ Worker Pod (任意一个)
 
 ### 10.2.2 与原架构的关键差异
 
-| 维度 | 原架构（单体） | agentmesh |
+| 维度 | 原架构（单体） | pheromoneai |
 |------|----|----|
 | inject run 创建 | `run_manager.create_or_reject()` 内存 | `INSERT INTO runs` |
 | run_agent 调用 | Gateway 内 `context.create_task()` | Worker 通过 Advisory Lock 抢走 |
@@ -181,7 +181,7 @@ POST /cancel
 
 Worker 通过 Go `context` 机制向 eino Runner 传递取消信号：调用 `runner.Run(ctx, ...)` 或 `runner.Resume(ctx, ...)` 时传入可取消的 ctx，当 ctx 被 cancel 后，eino 的 adk 内部会通过 `WithCancel` 机制停止 Agent 的下一步执行。
 
-> **注意**：eino adk 也有自己的 `adk.WithCancel()` 取消机制（返回 `AgentRunOption` 和 `AgentCancelFunc`）。agentmesh 可优先使用 eino 原生取消：在 run 执行时注入 `cancelOpt, cancelFn = adk.WithCancel()`，收到 Redis 取消信号后调用 `cancelFn()`。
+> **注意**：eino adk 也有自己的 `adk.WithCancel()` 取消机制（返回 `AgentRunOption` 和 `AgentCancelFunc`）。pheromoneai 可优先使用 eino 原生取消：在 run 执行时注入 `cancelOpt, cancelFn = adk.WithCancel()`，收到 Redis 取消信号后调用 `cancelFn()`。
 
 ### 10.3.5 取消状态机
 
@@ -210,7 +210,7 @@ success/error/timeout --[cancel]----> (返回 False，已是终态)
 
 ## 10.5 降级策略
 
-| 组件 | 原架构（单体） | agentmesh |
+| 组件 | 原架构（单体） | pheromoneai |
 |---|---|---|
 | ref_token 生成/验证 | HS256 JWT，无状态 | 不变 |
 | MCP interceptor (callback URL 注入) | 进程内拦截器 | 不变 |

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Multi-stage Dockerfile for the agentmesh admin binary.
+# Multi-stage Dockerfile for the pheromoneai admin binary.
 #
 # admin is the high-frequency B-end API (JWT/OIDC domain) and also serves the
 # built web SPA. Three stages:
@@ -14,7 +14,7 @@
 # Build:
 #   docker build -f Dockerfile.admin \
 #     --build-arg VERSION=v0.1.0 --build-arg COMMIT=abc1234 \
-#     -t agentmesh-admin .
+#     -t pheromoneai-admin .
 #
 # See openspec ARCHITECTURE.md §4 (admin serves /api/* + /share/* + /* static).
 
@@ -52,16 +52,16 @@ ARG BUILD_TIME=unknown
 ENV CGO_ENABLED=0
 
 RUN go build -trimpath \
-      -ldflags "-X github.com/agentmesh/agentmesh/pkg/version.Version=${VERSION} \
-                -X github.com/agentmesh/agentmesh/pkg/version.Commit=${COMMIT} \
-                -X github.com/agentmesh/agentmesh/pkg/version.BuildTime=${BUILD_TIME}" \
+      -ldflags "-X github.com/PheromoneAI/pheromoneai/pkg/version.Version=${VERSION} \
+                -X github.com/PheromoneAI/pheromoneai/pkg/version.Commit=${COMMIT} \
+                -X github.com/PheromoneAI/pheromoneai/pkg/version.BuildTime=${BUILD_TIME}" \
       -o /out/admin ./cmd/admin
 
 # ---- 3. runtime -------------------------------------------------------------
 FROM ${RUNTIME_IMAGE}
-COPY --from=builder /src/configs /etc/agentmesh/configs
+COPY --from=builder /src/configs /etc/pheromoneai/configs
 # Built SPA served by admin's static route (mounted by add-web-* proposals).
-COPY --from=web-builder /web/dist /var/www/agentmesh
+COPY --from=web-builder /web/dist /var/www/pheromoneai
 COPY --from=builder /out/admin /admin
 
 USER nonroot:nonroot

@@ -65,7 +65,7 @@ func (t *fetchTool) Invoke(ctx context.Context, args map[string]any) (any, error
 	if err != nil {
 		return nil, ErrFetchURLInvalid
 	}
-	req.Header.Set("User-Agent", "agentmesh-fetch/1.0")
+	req.Header.Set("User-Agent", "pheromoneai-fetch/1.0")
 	resp, err := client.Do(req)
 	if err != nil {
 		if errors.Is(err, ErrFetchURLBlocked) {

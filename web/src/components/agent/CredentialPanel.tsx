@@ -43,7 +43,7 @@ interface CredentialPanelProps {
  */
 export default function CredentialPanel({
   agentName,
-  gatewayBaseURL = 'https://api.agentmesh.example.com',
+  gatewayBaseURL = 'https://api.pheromoneai.example.com',
 }: CredentialPanelProps) {
   const { message } = App.useApp();
   const { data: tokenData, isLoading } = useTokenList(agentName);
@@ -107,7 +107,7 @@ export default function CredentialPanel({
   -d '{"input":[{"role":"user","content":"你好"}]}'`;
 
   const hmacCurl = `curl -X POST ${gatewayBaseURL}/api/v1/agents/${agentName}/runs/wait \\
-  -H "X-Access-Key: ${ak || '<YOUR_ACCESS_KEY>'}" \\
+  -H "X-Agent-Id: ${ak || '<YOUR_ACCESS_KEY>'}" \\
   -H "X-Timestamp: <UTC_SECONDS>" \\
   -H "X-Nonce: <RANDOM_NONCE>" \\
   -H "X-Signature: <HMAC_SHA256(body||ts||nonce, SECRET_KEY)>" \\

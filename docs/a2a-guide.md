@@ -1,6 +1,6 @@
 # A2A 协议指南（Agent 间发现与调用）
 
-agentmesh 的 A2A（Agent-to-Agent）协议让一个 Agent 在运行时发现并调用其他 Agent，实现"翻译 Agent 调审核 Agent"等多 Agent 协作场景。本指南面向 Agent 作者与平台运维，说明调用模式、同步/异步选择、session 复用与鉴权。
+pheromoneai 的 A2A（Agent-to-Agent）协议让一个 Agent 在运行时发现并调用其他 Agent，实现"翻译 Agent 调审核 Agent"等多 Agent 协作场景。本指南面向 Agent 作者与平台运维，说明调用模式、同步/异步选择、session 复用与鉴权。
 
 ## 概览
 
@@ -30,7 +30,7 @@ Card 字段（A2A 协议 v0.3.0）：
   "name": "翻译助手",
   "description": "中英互译",
   "url": "https://gw.example.com/agents/agent-xxx/.well-known/agent-card.json",
-  "provider": "agentmesh",
+  "provider": "pheromoneai",
   "visibility": "public",
   "team_id": "team-1",
   "capabilities": {"streaming": true, "pushNotifications": false},

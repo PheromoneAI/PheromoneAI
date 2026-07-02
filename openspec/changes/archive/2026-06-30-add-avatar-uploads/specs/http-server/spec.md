@@ -7,7 +7,7 @@
 #### Scenario: 上传成功
 
 - **WHEN** POST /api/uploads 带合法 JWT，multipart 含 `file` 字段为 image/* 且 ≤2MB
-- **THEN** 系统 SHALL 将文件写入 `agentmesh-uploads` bucket，key 为 `RandomBase62 + 原扩展名`
+- **THEN** 系统 SHALL 将文件写入 `pheromoneai-uploads` bucket，key 为 `RandomBase62 + 原扩展名`
 - **AND** 返回 200，body 形如 `{ "url": "/api/uploads/{key}" }`
 
 #### Scenario: 非图片类型

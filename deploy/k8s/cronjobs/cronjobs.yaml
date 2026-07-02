@@ -1,4 +1,4 @@
-# CronJob YAML templates for the agentmesh cronjobs binary.
+# CronJob YAML templates for the pheromoneai cronjobs binary.
 #
 # Each CronJob runs `cronjobs -task=<name>` as a short-lived Job. The cronjobs
 # binary acquires a PG advisory lock (per-task lockID) so even if
@@ -14,9 +14,9 @@
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: agentmesh-worker-heartbeat
+  name: pheromoneai-worker-heartbeat
   labels:
-    app.kubernetes.io/name: agentmesh
+    app.kubernetes.io/name: pheromoneai
     app.kubernetes.io/component: cronjobs
 spec:
   schedule: "* * * * *"
@@ -31,21 +31,21 @@ spec:
           restartPolicy: OnFailure
           containers:
             - name: cronjobs
-              image: agentmesh/cronjobs:latest
+              image: pheromoneai/cronjobs:latest
               args: ["-task", "worker_heartbeat_timeout"]
               envFrom:
                 - secretRef:
-                    name: agentmesh-secrets
+                    name: pheromoneai-secrets
               env:
-                - name: AGENTMESH_APP_COMPONENT
+                - name: PHEROMONEAI_APP_COMPONENT
                   value: cronjobs
 ---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: agentmesh-eval-share-cleanup
+  name: pheromoneai-eval-share-cleanup
   labels:
-    app.kubernetes.io/name: agentmesh
+    app.kubernetes.io/name: pheromoneai
     app.kubernetes.io/component: cronjobs
 spec:
   schedule: "0 2 * * *"
@@ -60,21 +60,21 @@ spec:
           restartPolicy: OnFailure
           containers:
             - name: cronjobs
-              image: agentmesh/cronjobs:latest
+              image: pheromoneai/cronjobs:latest
               args: ["-task", "eval_share_cleanup"]
               envFrom:
                 - secretRef:
-                    name: agentmesh-secrets
+                    name: pheromoneai-secrets
               env:
-                - name: AGENTMESH_APP_COMPONENT
+                - name: PHEROMONEAI_APP_COMPONENT
                   value: cronjobs
 ---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: agentmesh-a2a-session-gc
+  name: pheromoneai-a2a-session-gc
   labels:
-    app.kubernetes.io/name: agentmesh
+    app.kubernetes.io/name: pheromoneai
     app.kubernetes.io/component: cronjobs
 spec:
   schedule: "30 2 * * *"
@@ -89,21 +89,21 @@ spec:
           restartPolicy: OnFailure
           containers:
             - name: cronjobs
-              image: agentmesh/cronjobs:latest
+              image: pheromoneai/cronjobs:latest
               args: ["-task", "a2a_session_gc"]
               envFrom:
                 - secretRef:
-                    name: agentmesh-secrets
+                    name: pheromoneai-secrets
               env:
-                - name: AGENTMESH_APP_COMPONENT
+                - name: PHEROMONEAI_APP_COMPONENT
                   value: cronjobs
 ---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: agentmesh-memory-retention
+  name: pheromoneai-memory-retention
   labels:
-    app.kubernetes.io/name: agentmesh
+    app.kubernetes.io/name: pheromoneai
     app.kubernetes.io/component: cronjobs
 spec:
   schedule: "0 3 * * *"
@@ -118,21 +118,21 @@ spec:
           restartPolicy: OnFailure
           containers:
             - name: cronjobs
-              image: agentmesh/cronjobs:latest
+              image: pheromoneai/cronjobs:latest
               args: ["-task", "memory_retention"]
               envFrom:
                 - secretRef:
-                    name: agentmesh-secrets
+                    name: pheromoneai-secrets
               env:
-                - name: AGENTMESH_APP_COMPONENT
+                - name: PHEROMONEAI_APP_COMPONENT
                   value: cronjobs
 ---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: agentmesh-memory-vector-dedup
+  name: pheromoneai-memory-vector-dedup
   labels:
-    app.kubernetes.io/name: agentmesh
+    app.kubernetes.io/name: pheromoneai
     app.kubernetes.io/component: cronjobs
 spec:
   schedule: "30 3 * * *"
@@ -147,21 +147,21 @@ spec:
           restartPolicy: OnFailure
           containers:
             - name: cronjobs
-              image: agentmesh/cronjobs:latest
+              image: pheromoneai/cronjobs:latest
               args: ["-task", "memory_vector_dedup"]
               envFrom:
                 - secretRef:
-                    name: agentmesh-secrets
+                    name: pheromoneai-secrets
               env:
-                - name: AGENTMESH_APP_COMPONENT
+                - name: PHEROMONEAI_APP_COMPONENT
                   value: cronjobs
 ---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: agentmesh-agent-purge
+  name: pheromoneai-agent-purge
   labels:
-    app.kubernetes.io/name: agentmesh
+    app.kubernetes.io/name: pheromoneai
     app.kubernetes.io/component: cronjobs
 spec:
   schedule: "0 4 * * *"
@@ -176,21 +176,21 @@ spec:
           restartPolicy: OnFailure
           containers:
             - name: cronjobs
-              image: agentmesh/cronjobs:latest
+              image: pheromoneai/cronjobs:latest
               args: ["-task", "agent_purge"]
               envFrom:
                 - secretRef:
-                    name: agentmesh-secrets
+                    name: pheromoneai-secrets
               env:
-                - name: AGENTMESH_APP_COMPONENT
+                - name: PHEROMONEAI_APP_COMPONENT
                   value: cronjobs
 ---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: agentmesh-team-purge
+  name: pheromoneai-team-purge
   labels:
-    app.kubernetes.io/name: agentmesh
+    app.kubernetes.io/name: pheromoneai
     app.kubernetes.io/component: cronjobs
 spec:
   schedule: "15 4 * * *"
@@ -205,11 +205,11 @@ spec:
           restartPolicy: OnFailure
           containers:
             - name: cronjobs
-              image: agentmesh/cronjobs:latest
+              image: pheromoneai/cronjobs:latest
               args: ["-task", "team_purge"]
               envFrom:
                 - secretRef:
-                    name: agentmesh-secrets
+                    name: pheromoneai-secrets
               env:
-                - name: AGENTMESH_APP_COMPONENT
+                - name: PHEROMONEAI_APP_COMPONENT
                   value: cronjobs

@@ -17,7 +17,7 @@ const testJWTSecret = "0123456789abcdef0123456789abcdef"
 
 func validBase() *Config {
 	return &Config{
-		App:     AppConfig{Name: "agentmesh", Env: "dev"},
+		App:     AppConfig{Name: "pheromoneai", Env: "dev"},
 		Logging: LoggingConfig{Level: "info", Format: "json"},
 		HTTP: HTTPConfig{
 			Admin:   HTTPInstanceConfig{Addr: ":8080"},
@@ -27,13 +27,13 @@ func validBase() *Config {
 		Database: DatabaseConfig{
 			Host:    "localhost",
 			Port:    5432,
-			Name:    "agentmesh",
-			User:    "agentmesh",
+			Name:    "pheromoneai",
+			User:    "pheromoneai",
 			SSLMode: "prefer",
 		},
 		Redis:  RedisConfig{URL: "redis://localhost:6379/0"},
 		Crypto: CryptoConfig{EncryptionKey: testEncryptionKey},
-		JWT:    JWTConfig{Secret: testJWTSecret, Issuer: "agentmesh", Audience: "agentmesh-web"},
+		JWT:    JWTConfig{Secret: testJWTSecret, Issuer: "pheromoneai", Audience: "pheromoneai-web"},
 		Auth: AuthConfig{
 			OIDC: OIDCConfig{
 				Provider:     "github",
@@ -49,8 +49,8 @@ func validBase() *Config {
 			Endpoint:      "minio:9000",
 			AccessKey:     "test-access-key",
 			SecretKey:     "test-secret-key",
-			Bucket:        "agentmesh-skills",
-			UploadsBucket: "agentmesh-uploads",
+			Bucket:        "pheromoneai-skills",
+			UploadsBucket: "pheromoneai-uploads",
 			Region:        "us-east-1",
 		},
 		StreamBridge: StreamBridgeConfig{
@@ -397,8 +397,8 @@ func TestValidate_DevAllowsCORSWildcard(t *testing.T) {
 func TestValidate_ProductionAllowsSpecificOrigins(t *testing.T) {
 	cfg := validBase()
 	cfg.App.Env = "production"
-	cfg.HTTP.Admin.CORS.AllowedOrigins = []string{"https://agentmesh.example.com"}
-	cfg.HTTP.Gateway.CORS.AllowedOrigins = []string{"https://api.agentmesh.example.com"}
+	cfg.HTTP.Admin.CORS.AllowedOrigins = []string{"https://pheromoneai.example.com"}
+	cfg.HTTP.Gateway.CORS.AllowedOrigins = []string{"https://api.pheromoneai.example.com"}
 
 	if err := Validate(cfg, ComponentGateway); err != nil {
 		t.Fatalf("production should allow specific origins, got: %v", err)

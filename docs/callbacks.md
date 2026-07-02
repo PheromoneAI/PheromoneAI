@@ -56,8 +56,8 @@ ref_token 是无状态 HS256 JWT，含完整回调绑定字段，Gateway 验签�
   "tool_call_id": "tc-...",
   "mcp_server": "audit-svc",
   "tool_name": "audit_publish",
-  "iss": "agentmesh",
-  "aud": ["agentmesh-web"],
+  "iss": "pheromoneai",
+  "aud": ["pheromoneai-web"],
   "iat": ..., "exp": ...
 }
 ```
@@ -113,13 +113,13 @@ SystemMessage（`role=system`）——是平台主动注入的环境信息，非
 
 ```bash
 # MCP server 完成异步任务后回调（wait=false 默认）
-curl -X POST "https://api.agentmesh.example.com/api/v1/callbacks/mcp/th-xxx/run-yyy?ref_token=eyJhbGciOiJIUzI1NiIs..." \
+curl -X POST "https://api.pheromoneai.example.com/api/v1/callbacks/mcp/th-xxx/run-yyy?ref_token=eyJhbGciOiJIUzI1NiIs..." \
   -H "Content-Type: application/json" \
   -d '{"approved": true, "reviewer": "alice"}'
 # → 202 {"inject_run_id":"run-zzz"}
 
 # 同步等待（调试场景）
-curl -X POST "https://api.agentmesh.example.com/api/v1/callbacks/mcp/th-xxx/run-yyy?ref_token=...&wait=true" \
+curl -X POST "https://api.pheromoneai.example.com/api/v1/callbacks/mcp/th-xxx/run-yyy?ref_token=...&wait=true" \
   -d '{"approved": true}'
 # → 200 {"inject_run_id":"run-zzz","status":"success","output":{"content":"..."}}
 ```

@@ -6,7 +6,7 @@
 
 ## 17.1 目标
 
-agentmesh 上发布的 Agent 通过 API/渠道对外服务时，需要可控的配额管理，避免：
+pheromoneai 上发布的 Agent 通过 API/渠道对外服务时，需要可控的配额管理，避免：
 
 - 单个 Agent 被恶意/异常流量打爆
 - 单个调用方（IM 用户 / API token）耗尽 Agent 的 LLM Token 预算

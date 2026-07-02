@@ -10,7 +10,7 @@
 ## JWT 算法：HS256
 
 - HS256（HMAC-SHA256）：对称密钥，部署简单
-- 不用 RS256/ES256：需要公私钥对，CA 管理复杂；agentmesh 单组织部署不需要分布式信任
+- 不用 RS256/ES256：需要公私钥对，CA 管理复杂；pheromoneai 单组织部署不需要分布式信任
 - **代码强制只接受 HS256**：拒绝 `alg=none` 攻击和 `alg` 切换攻击
 - 主版本升级时若需要切到 ECDSA，扩展 `Signer` 接口即可
 
@@ -26,8 +26,8 @@
 ## 密钥管理：v0.1 用 env vars
 
 ```
-AGENTMESH_CRYPTO_ENCRYPTION_KEY=base64(32 bytes)
-AGENTMESH_CRYPTO_JWT_SECRET=>=32 chars
+PHEROMONEAI_CRYPTO_ENCRYPTION_KEY=base64(32 bytes)
+PHEROMONEAI_CRYPTO_JWT_SECRET=>=32 chars
 ```
 
 - K8s Secret 注入（通过 `valueFrom.secretKeyRef`）
@@ -86,4 +86,4 @@ dev 环境允许默认占位（方便开发），prod 强制非占位。
 
 ## 不引入 OAuth2 库
 
-`golang-jwt` 已够。第三方 OAuth2 库（如 `golang.org/x/oauth2`）专为 client 端设计，agentmesh 是 OIDC consumer，由 oidc-github-login proposal 在需要时引入对应库（如 `coreos/go-oidc`）。
+`golang-jwt` 已够。第三方 OAuth2 库（如 `golang.org/x/oauth2`）专为 client 端设计，pheromoneai 是 OIDC consumer，由 oidc-github-login proposal 在需要时引入对应库（如 `coreos/go-oidc`）。

@@ -39,7 +39,7 @@ type Provider interface {
 ## redirect_url 白名单
 
 OIDC `redirect_url` 必须与 GitHub 后台配置完全一致：
-- 生产：`https://agentmesh.example.com/api/auth/callback`
+- 生产：`https://pheromoneai.example.com/api/auth/callback`
 - 开发：`http://localhost:8001/api/auth/callback`
 
 前端登录成功跳转用独立 `post_login_redirect_url`（如 `/auth/success`），通过 URL 拼 token。**不推荐** 把 token 拼在浏览器历史里（可能被记录），但 v0.1 简化处理；v0.2 可改用 cookie 派发。
@@ -70,7 +70,7 @@ GitHub user ID 是 int64（如 `12345`），但 `user_identities.subject` 是 VA
 
 ## display_name / avatar_url 同步策略
 
-每次登录都更新（GitHub 上改了名字应该反映到 agentmesh）。但用户可能在 agentmesh 手工改了 display_name → 这种情况怎么办？
+每次登录都更新（GitHub 上改了名字应该反映到 pheromoneai）。但用户可能在 pheromoneai 手工改了 display_name → 这种情况怎么办？
 
 v0.1 不允许用户手工改 display_name（只读 GitHub），简化逻辑。v0.2 引入用户档案编辑后，把 display_name 拆成 `oidc_display_name` 和 `display_name`，登录只更新前者。
 

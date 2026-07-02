@@ -6,7 +6,7 @@
 // （getInitialState / layout / request / rootContainer）。
 
 // JWT 在 localStorage 的 key
-const JWT_STORAGE_KEY = 'agentmesh_jwt';
+const JWT_STORAGE_KEY = 'pheromoneai_jwt';
 
 /** 读取本地 JWT（request 拦截器 + useSSE 共用） */
 export function getJWT(): string | null {

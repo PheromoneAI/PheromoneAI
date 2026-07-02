@@ -27,7 +27,7 @@ PR 期间最快得到反馈，main 期间做更深入校验。
 - 比 alpine 安全（musl libc vs glibc 兼容问题）
 - nonroot 用户默认（避免 K8s securityContext 报警）
 
-agentmesh Go binary 静态编译（CGO_ENABLED=0），不需要 libc。如果将来需要 cgo（如调用 pgvector C 库），可换 `distroless/cc-debian12`。
+pheromoneai Go binary 静态编译（CGO_ENABLED=0），不需要 libc。如果将来需要 cgo（如调用 pgvector C 库），可换 `distroless/cc-debian12`。
 
 ## Trivy 扫描镜像
 
@@ -67,14 +67,14 @@ agentmesh Go binary 静态编译（CGO_ENABLED=0），不需要 libc。如果将
 
 ```
 v0.1.0 → release.yml 触发：
-  registry/agentmesh-gateway:v0.1.0
-  registry/agentmesh-gateway:0.1
-  registry/agentmesh-gateway:0
-  registry/agentmesh-gateway:sha-abc1234
+  registry/pheromoneai-gateway:v0.1.0
+  registry/pheromoneai-gateway:0.1
+  registry/pheromoneai-gateway:0
+  registry/pheromoneai-gateway:sha-abc1234
 
 main 分支 push：
-  registry/agentmesh-gateway:main
-  registry/agentmesh-gateway:sha-abc1234
+  registry/pheromoneai-gateway:main
+  registry/pheromoneai-gateway:sha-abc1234
   （不打 latest，避免 K8s 滚动更新混乱）
 ```
 

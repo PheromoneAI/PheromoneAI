@@ -21,7 +21,7 @@ func writeYAML(t *testing.T, fsys afero.Fs, path, content string) {
 
 const defaultYAML = `
 app:
-  name: agentmesh
+  name: PheromoneAI
   env: dev
 http:
   admin:
@@ -54,7 +54,7 @@ func newMemFS(t *testing.T) afero.Fs {
 	return fsys
 }
 
-// Scenario: 默认加载 — 未指定 --config 且 AGENTMESH_ENV 未设，加载 default.yaml。
+// Scenario: 默认加载 — 未指定 --config 且 PHEROMONEAI_ENV 未设，加载 default.yaml。
 func TestLoad_DefaultOnly(t *testing.T) {
 	t.Setenv(EnvEnvVar, "")
 	fsys := newMemFS(t)
@@ -63,8 +63,8 @@ func TestLoad_DefaultOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.App.Name != "agentmesh" {
-		t.Errorf("app.name = %q, want agentmesh", cfg.App.Name)
+	if cfg.App.Name != "PheromoneAI" {
+		t.Errorf("app.name = %q, want PheromoneAI", cfg.App.Name)
 	}
 	if cfg.Logging.Level != "info" {
 		t.Errorf("logging.level = %q, want info", cfg.Logging.Level)
@@ -74,7 +74,7 @@ func TestLoad_DefaultOnly(t *testing.T) {
 	}
 }
 
-// Scenario: 按环境覆盖 — AGENTMESH_ENV=production 先 default 再 production 合并。
+// Scenario: 按环境覆盖 — PHEROMONEAI_ENV=production 先 default 再 production 合并。
 func TestLoad_EnvOverlay(t *testing.T) {
 	t.Setenv(EnvEnvVar, "production")
 	fsys := newMemFS(t)
@@ -137,10 +137,10 @@ func TestLoad_StreamBridgeDefaults(t *testing.T) {
 	}
 }
 
-// Scenario: env vars 覆盖 — AGENTMESH_DATABASE_HOST 覆盖 YAML。
+// Scenario: env vars 覆盖 — PHEROMONEAI_DATABASE_HOST 覆盖 YAML。
 func TestLoad_EnvVarOverride(t *testing.T) {
 	t.Setenv(EnvEnvVar, "")
-	t.Setenv("AGENTMESH_DATABASE_HOST", "db.example.com")
+	t.Setenv("PHEROMONEAI_DATABASE_HOST", "db.example.com")
 	fsys := newMemFS(t)
 
 	cfg, err := Load(ComponentGateway, "", fsys)
@@ -153,25 +153,25 @@ func TestLoad_EnvVarOverride(t *testing.T) {
 }
 
 // Scenario: uploads_bucket 默认值由 viper setDefaults 填充（default.yaml 不含
-// object_store 段时也生效），且可被 env AGENTMESH_OBJECT_STORE_UPLOADS_BUCKET 覆盖。
+// object_store 段时也生效），且可被 env PHEROMONEAI_OBJECT_STORE_UPLOADS_BUCKET 覆盖。
 func TestLoad_UploadsBucketDefaultAndEnv(t *testing.T) {
 	t.Setenv(EnvEnvVar, "")
 	fsys := newMemFS(t)
 
-	// 默认值：agentmesh-uploads。
+	// 默认值：pheromoneai-uploads。
 	cfg, err := Load(ComponentGateway, "", fsys)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.ObjectStore.Bucket != "agentmesh-skills" {
-		t.Errorf("object_store.bucket = %q, want agentmesh-skills", cfg.ObjectStore.Bucket)
+	if cfg.ObjectStore.Bucket != "pheromoneai-skills" {
+		t.Errorf("object_store.bucket = %q, want pheromoneai-skills", cfg.ObjectStore.Bucket)
 	}
-	if cfg.ObjectStore.UploadsBucket != "agentmesh-uploads" {
-		t.Errorf("object_store.uploads_bucket = %q, want agentmesh-uploads", cfg.ObjectStore.UploadsBucket)
+	if cfg.ObjectStore.UploadsBucket != "pheromoneai-uploads" {
+		t.Errorf("object_store.uploads_bucket = %q, want pheromoneai-uploads", cfg.ObjectStore.UploadsBucket)
 	}
 
 	// Env 覆盖。
-	t.Setenv("AGENTMESH_OBJECT_STORE_UPLOADS_BUCKET", "custom-uploads")
+	t.Setenv("PHEROMONEAI_OBJECT_STORE_UPLOADS_BUCKET", "custom-uploads")
 	cfg2, err := Load(ComponentGateway, "", fsys)
 	if err != nil {
 		t.Fatalf("Load with env: %v", err)
@@ -184,9 +184,9 @@ func TestLoad_UploadsBucketDefaultAndEnv(t *testing.T) {
 // Scenario: CLI flag 最高优先级 — --config 替换 YAML base，env 仍可叠加。
 func TestLoad_CLIConfigPath(t *testing.T) {
 	t.Setenv(EnvEnvVar, "")
-	t.Setenv("AGENTMESH_DATABASE_HOST", "from-env")
+	t.Setenv("PHEROMONEAI_DATABASE_HOST", "from-env")
 	fsys := newMemFS(t)
-	writeYAML(t, fsys, "/etc/agentmesh/gw.yaml", `
+	writeYAML(t, fsys, "/etc/pheromoneai/gw.yaml", `
 app:
   name: from-cli
 http:
@@ -197,7 +197,7 @@ logging:
   format: text
 `)
 
-	cfg, err := Load(ComponentGateway, "/etc/agentmesh/gw.yaml", fsys)
+	cfg, err := Load(ComponentGateway, "/etc/pheromoneai/gw.yaml", fsys)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -234,7 +234,7 @@ func TestLoad_YAMLSecretDoesNotBlock(t *testing.T) {
 	fsys := afero.NewMemMapFs()
 	writeYAML(t, fsys, "configs/default.yaml", `
 app:
-  name: agentmesh
+  name: PheromoneAI
 http:
   admin:
     addr: ":8080"

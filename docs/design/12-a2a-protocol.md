@@ -6,7 +6,7 @@
 
 ## 12.1 定位
 
-agentmesh 作为 **Agent 孵化平台**，平台上的 Agent 不是孤立运行的。它们需要：
+pheromoneai 作为 **Agent 孵化平台**，平台上的 Agent 不是孤立运行的。它们需要：
 
 1. **发现彼此** — Agent "内容工坊" 怎么知道 Agent "翻译官" 存在？
 2. **互相调用** — Agent "内容工坊" 怎么把翻译任务发给 Agent "翻译官"？
@@ -15,7 +15,7 @@ agentmesh 作为 **Agent 孵化平台**，平台上的 Agent 不是孤立运行�
 
 ### 12.1.1 参考设计
 
-| 来源 | 模式 | agentmesh 借鉴 |
+| 来源 | 模式 | pheromoneai 借鉴 |
 |------|------|---------|
 | **eino task tool** | Lead Agent → task(subagent_type=...) → ToolMessage | Agent 间调用的工具化接口 |
 | **DeepAgents SubAgentMiddleware** | Agent → task(subagent_type=...) → 同步 invoke / 异步 start+check | 同步阻塞 & 异步非阻塞双模式 |
@@ -47,7 +47,7 @@ Agent (身份)
   ...
 ```
 
-| 概念 | agentmesh 设计 | A2A 扩展 | 说明 |
+| 概念 | pheromoneai 设计 | A2A 扩展 | 说明 |
 |------|---------------|----------|------|
 | **Agent** | `assistant_id` | `assistant_id` | 平台上的独立 Agent 实体 |
 | **Thread** | `thread_id` (用户会话) | `session_id` (A2A 会话) | 记忆边界，同 thread 内共享 checkpoint |
@@ -94,7 +94,7 @@ thread-001  (用户C ↔ 内容工坊)              a2a-session-trans-001  (内�
   "description": "多语种翻译Agent，支持中英日韩法德，适合产品文档、营销文案等场景",
   "url": "https://platform.example.com/agents/agent-translator",
   "provider": {
-    "name": "agentmesh",
+    "name": "pheromoneai",
     "url": "https://platform.example.com"
   },
   "visibility": "public",
@@ -693,9 +693,9 @@ GET  /a2a/agents            # 列出所有 published Agent 的摘要
 
 ---
 
-## 12.12 对比：agentmesh A2A vs 业界方案
+## 12.12 对比：pheromoneai A2A vs 业界方案
 
-| 维度 | eino task tool | DeepAgents SubAgent | crewAI Delegation | agentmesh A2A |
+| 维度 | eino task tool | DeepAgents SubAgent | crewAI Delegation | pheromoneai A2A |
 |------|-------------------|--------------------|--------------------|--------|
 | **Agent 发现** | 预配置 subagents_config | 预配置 subagents 参数 | Crew 初始化时知悉 | Runtime discovery (Agent Card + SQL) |
 | **Agent 身份** | 类型 (general-purpose/bash) | 类型 (name+description) | role+goal+backstory | 独立 Agent (SOUL+schema) |

@@ -39,7 +39,7 @@ type Message struct {
 	ToolCallID string `json:"tool_call_id,omitempty"`
 }
 
-// ChatRequest is the agentmesh-internal chat call. MaxTokens/Temperature/TopP
+// ChatRequest is the pheromoneai-internal chat call. MaxTokens/Temperature/TopP
 // override the model's defaults; zero means "use the model default".
 type ChatRequest struct {
 	Messages    []Message
@@ -70,7 +70,7 @@ type TokenEvent struct {
 	Usage *Usage
 }
 
-// LLMProvider is the agentmesh-internal LLM abstraction. v0.1 stub providers
+// LLMProvider is the pheromoneai-internal LLM abstraction. v0.1 stub providers
 // satisfy it with ErrNotImplemented; Phase 6 (add-worker-with-eino) replaces
 // the stubs with eino-backed adapters that also satisfy eino's
 // model.BaseChatModel so they can be passed to adk.ChatModelAgentConfig.Model.

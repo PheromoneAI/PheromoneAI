@@ -5,7 +5,7 @@
 
 ## 4.1 Agent 间协作场景
 
-agentmesh 上的 Agent 不是孤立运行的。核心场景：
+pheromoneai 上的 Agent 不是孤立运行的。核心场景：
 
 ### 场景一：发现专业能力
 

@@ -165,14 +165,14 @@ func (s *Server) mount(fn MountFunc) {
   - `server := httpserver.New(httpserver.Admin, cfg.HTTP.Admin, deps, nil /* admin mount fn 由 add-team-management 等后续 proposal 注入 */)`
   - 用 `errgroup` 同时跑：HTTP server / 信号监听
   - 收到 SIGTERM → cancel 主 ctx → server.Shutdown
-- [x] 8.2 启动后输出 INFO 日志 `agentmesh-admin listening on :8080`（实际由 httpserver.Run 输出 `http server listening` 含 instance=admin + addr）
+- [x] 8.2 启动后输出 INFO 日志 `pheromoneai-admin listening on :8080`（实际由 httpserver.Run 输出 `http server listening` 含 instance=admin + addr）
 
 ## 9. cmd/gateway/main.go 集成
 
 - [x] 9.1 改造：
   - 同上，但 instance = httpserver.Gateway，端口 8081
   - mount 函数留空（后续 add-agent-external-api / add-a2a-protocol 等注入）
-- [x] 9.2 启动后输出 `agentmesh-gateway listening on :8081`（同上，instance=gateway + addr=:8081）
+- [x] 9.2 启动后输出 `pheromoneai-gateway listening on :8081`（同上，instance=gateway + addr=:8081）
 
 ## 10. Worker 端轻量探针
 

@@ -2,7 +2,7 @@
 
 ## Why
 
-agentmesh 是 Gateway + Worker 双进程架构，需要统一的配置加载入口和结构化日志基础设施。配置和日志是所有后续 proposal 的依赖——数据库连接、Redis、JWT 密钥、Agent 配置都通过配置中心管理；日志要支持 Loki 采集（结构化 JSON 输出）。
+pheromoneai 是 Gateway + Worker 双进程架构，需要统一的配置加载入口和结构化日志基础设施。配置和日志是所有后续 proposal 的依赖——数据库连接、Redis、JWT 密钥、Agent 配置都通过配置中心管理；日志要支持 Loki 采集（结构化 JSON 输出）。
 
 需在所有业务代码前确立：**单一配置入口、结构化日志、敏感字段不落地。**
 

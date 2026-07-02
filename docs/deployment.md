@@ -1,6 +1,6 @@
 # Deployment
 
-agentmesh 部署为 4 个独立 Go binary（admin / gateway / worker / cronjobs），单仓库单 release，每个 binary 一个 distroless 镜像。生产部署用 Helm chart；本地开发用 docker-compose 或 `make dev`。
+pheromoneai 部署为 4 个独立 Go binary（admin / gateway / worker / cronjobs），单仓库单 release，每个 binary 一个 distroless 镜像。生产部署用 Helm chart；本地开发用 docker-compose 或 `make dev`。
 
 ## 快速部署（Helm）
 
@@ -10,13 +10,13 @@ agentmesh 部署为 4 个独立 Go binary（admin / gateway / worker / cronjobs�
 - Helm 3.14+（已验证 helm v4）
 - kube-prometheus-stack（提供 ServiceMonitor + PrometheusRule CRD）— 可选，仅监控
 - cert-manager（Ingress TLS，Let's Encrypt）— 可选
-- 已构建并推送的 4 个镜像：`agentmesh/admin:0.1.0`、`agentmesh/gateway:0.1.0`、`agentmesh/worker:0.1.0`、`agentmesh/cronjobs:0.1.0`
+- 已构建并推送的 4 个镜像：`pheromoneai/admin:0.1.0`、`pheromoneai/gateway:0.1.0`、`pheromoneai/worker:0.1.0`、`pheromoneai/cronjobs:0.1.0`
 
 ### 步骤
 
 ```bash
 # 1. 拉取 chart 依赖（Postgres / Redis / MinIO / Pushgateway）
-cd deploy/helm/agentmesh
+cd deploy/helm/pheromoneai
 helm dependency build
 
 # 2. 生成所需 secrets（一次性）
@@ -26,18 +26,18 @@ DB_PASSWORD=$(openssl rand -hex 16)
 REDIS_PASSWORD=$(openssl rand -hex 16)
 
 # 3. 安装
-helm install agentmesh . \
-  --namespace agentmesh --create-namespace \
+helm install pheromoneai . \
+  --namespace pheromoneai --create-namespace \
   --set secrets.jwt_secret="$JWT_SECRET" \
   --set secrets.model_encryption_key="$ENC_KEY" \
   --set secrets.database_password="$DB_PASSWORD" \
   --set secrets.redis_password="$REDIS_PASSWORD" \
-  --set admin.ingress.host=agentmesh.example.com \
-  --set gateway.ingress.host=api.agentmesh.example.com
+  --set admin.ingress.host=pheromoneai.example.com \
+  --set gateway.ingress.host=api.pheromoneai.example.com
 
 # 4. 验证
-kubectl get pods -n agentmesh
-kubectl get cronjobs -n agentmesh
+kubectl get pods -n pheromoneai
+kubectl get cronjobs -n pheromoneai
 ```
 
 > Secrets 也可用 sealed-secrets / Vault 注入，不通过 `--set` 传明文。见下方 [Secrets 管理](#secrets-管理)。
@@ -46,8 +46,8 @@ kubectl get cronjobs -n agentmesh
 
 | Ingress | 域名 | 路径 | 后端 |
 |---------|------|------|------|
-| admin | `agentmesh.example.com` | `/api`、`/share`、`/*` | admin:8080 |
-| gateway | `api.agentmesh.example.com` | `/api/v1`、`/a2a`、`/agents` | gateway:8081 |
+| admin | `pheromoneai.example.com` | `/api`、`/share`、`/*` | admin:8080 |
+| gateway | `api.pheromoneai.example.com` | `/api/v1`、`/a2a`、`/agents` | gateway:8081 |
 
 两个 Ingress **物理隔离**（独立 Ingress 资源 + 独立域名），外部 API 的 DDoS / 异常流量不会影响 B 端 Web 用户。TLS 默认开（cert-manager 注解在 `admin.ingress.annotations` / `gateway.ingress.annotations` 配置 cluster-issuer）。
 
@@ -75,19 +75,19 @@ gateway:
 
 ```bash
 # 构建并推送 admin 新 tag
-docker build -t agentmesh/admin:0.1.0-rc.5 --target admin .
-docker push agentmesh/admin:0.1.0-rc.5
+docker build -t pheromoneai/admin:0.1.0-rc.5 --target admin .
+docker push pheromoneai/admin:0.1.0-rc.5
 
 # 仅滚动重启 admin，gateway / worker 完全不动
-helm upgrade agentmesh deploy/helm/agentmesh \
+helm upgrade pheromoneai deploy/helm/pheromoneai \
   --reuse-values \
   --set admin.image.tag=0.1.0-rc.5
 ```
 
 ### 扩缩
 
-- admin / gateway：`kubectl scale deploy/agentmesh-admin --replicas=4`（或 HPA，v0.2）
-- worker：`kubectl scale deploy/agentmesh-worker --replicas=6`（任务可重抢，SKIP LOCKED）
+- admin / gateway：`kubectl scale deploy/pheromoneai-admin --replicas=4`（或 HPA，v0.2）
+- worker：`kubectl scale deploy/pheromoneai-worker --replicas=6`（任务可重抢，SKIP LOCKED）
 - PDB：admin + gateway 各 `minAvailable=1` 保证滚动更新不中断；worker 无 PDB（任务可重抢）
 
 ## Secrets 管理
@@ -115,7 +115,7 @@ postgresql:
 externalPostgres:
   host: pg.prod.internal
   port: 5432
-  database: agentmesh
+  database: pheromoneai
 
 redis:
   enabled: false
@@ -126,7 +126,7 @@ minio:
   enabled: false
 externalObjectStore:
   endpoint: s3.us-east-1.amazonaws.com
-  bucket: agentmesh-skills-prod
+  bucket: pheromoneai-skills-prod
 ```
 
 `_helpers.tpl` 的 `postgresHost` / `redisURL` / `objectStoreEndpoint` 自动切换 bundled vs external。
@@ -139,15 +139,15 @@ externalObjectStore:
 
 ```bash
 # 健康探针
-kubectl exec deploy/agentmesh-admin -- wget -qO- localhost:8080/ready
-kubectl exec deploy/agentmesh-gateway -- wget -qO- localhost:8081/ready
-kubectl exec deploy/agentmesh-worker -- wget -qO- localhost:8090/ready
+kubectl exec deploy/pheromoneai-admin -- wget -qO- localhost:8080/ready
+kubectl exec deploy/pheromoneai-gateway -- wget -qO- localhost:8081/ready
+kubectl exec deploy/pheromoneai-worker -- wget -qO- localhost:8090/ready
 
 # /metrics
-kubectl exec deploy/agentmesh-admin -- wget -qO- localhost:8080/metrics | head
-kubectl exec deploy/agentmesh-worker -- wget -qO- localhost:8090/metrics | grep worker_
+kubectl exec deploy/pheromoneai-admin -- wget -qO- localhost:8080/metrics | head
+kubectl exec deploy/pheromoneai-worker -- wget -qO- localhost:8090/metrics | grep worker_
 
 # CronJob 手动触发
-kubectl create job --from=cronjob/agentmesh-agent-purge agentmesh-agent-purge-manual -n agentmesh
-kubectl logs job/agentmesh-agent-purge-manual -n agentmesh
+kubectl create job --from=cronjob/pheromoneai-agent-purge pheromoneai-agent-purge-manual -n pheromoneai
+kubectl logs job/pheromoneai-agent-purge-manual -n pheromoneai
 ```

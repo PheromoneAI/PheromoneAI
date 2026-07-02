@@ -6,8 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/agentmesh/agentmesh/internal/a2a"
-	"github.com/agentmesh/agentmesh/internal/plugin"
+	"github.com/PheromoneAI/pheromoneai/internal/a2a"
+	"github.com/PheromoneAI/pheromoneai/internal/plugin"
 )
 
 type fakeDiscoverStore struct {

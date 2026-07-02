@@ -46,7 +46,7 @@ func PushToGateway(ctx, baseURL, jobName, instance string, reg *prometheus.Regis
 - [x] 3.2 cronjobs main 在退出前调用 push
   - **落地偏差**：`cmd/cronjobs/main.go` 由并行 change `add-cronjobs-and-cleanup` 实现 task 执行体 + 调用 `metrics.PushToGateway`。本 change 落地 helper（已测），不实际改 cronjobs main（并行 worktree 持有）。软依赖：10.1 想用此 helper，并行时可内联 `push.New(...)`，10.2 落地后 10.1 可选重构。
 - [x] 3.3 配置 `metrics.pushgateway_url`（默认 `http://pushgateway:9091`）
-  - **落地偏差**：config 默认空（开发友好），Helm ConfigMap 显式设 `http://pushgateway:9091`（生产）。envBoundKeys 加 `metrics.pushgateway_url` 支持 `AGENTMESH_METRICS_PUSHGATEWAY_URL` 覆盖。
+  - **落地偏差**：config 默认空（开发友好），Helm ConfigMap 显式设 `http://pushgateway:9091`（生产）。envBoundKeys 加 `metrics.pushgateway_url` 支持 `PHEROMONEAI_METRICS_PUSHGATEWAY_URL` 覆盖。
 - [x] 3.4 push 失败 → WARN 日志，不影响任务退出码
   - **落地**：`PushToGateway` 内 `slog.Warn("pushgateway_push_failed", ...)` 返 error，调用方决定（cronjob 忽略 → exit 0）。
 
@@ -56,16 +56,16 @@ func PushToGateway(ctx, baseURL, jobName, instance string, reg *prometheus.Regis
   - **已就绪**：bootstrap-config-and-logging 落地 slog JSON handler 写 stdout。
 - [x] 4.2 K8s 部署 Promtail DaemonSet 自动采集容器 stdout
   - **落地**：Promtail 由用户 K8s 集群自带（non-goal：不部署 Loki/Promtail 自身）。本 change 在 `docs/observability.md` 文档说明 Promtail 采集约定 + Loki labels。Helm chart 不含 Promtail（避免与集群已有实例冲突）。
-- [x] 4.3 Loki labels：`namespace`, `pod`, `container`, `app=agentmesh`, `component=admin|gateway|worker|cronjob`
-  - **落地**：K8s 自动给 stdout 打 `namespace`/`pod`/`container` 标签；`app=agentmesh` + `component=<binary>` 通过 Deployment `labels`/Pod `labels` 落地（Helm chart `_helpers.tpl` 统一 label），Promtail 抓取时保留。`docs/observability.md` 记录 label 约定。
+- [x] 4.3 Loki labels：`namespace`, `pod`, `container`, `app=pheromoneai`, `component=admin|gateway|worker|cronjob`
+  - **落地**：K8s 自动给 stdout 打 `namespace`/`pod`/`container` 标签；`app=pheromoneai` + `component=<binary>` 通过 Deployment `labels`/Pod `labels` 落地（Helm chart `_helpers.tpl` 统一 label），Promtail 抓取时保留。`docs/observability.md` 记录 label 约定。
 
 ## 5. Grafana Dashboard
 
 - [x] 5.1 `deploy/grafana/dashboards/`：
-  - `agentmesh-overview.json` — 总览（admin / gateway 请求量分桶 / 错误率 / Worker 状态 / Redis 健康）
-  - `agentmesh-agent-detail.json` — 单 Agent 详情（按 agent_id 切片）
-  - `agentmesh-eval.json` — 评估面板（每日 pass_rate / Token 用量）
-  - `agentmesh-quota.json` — 配额（按 Team / Agent / caller）
+  - `pheromoneai-overview.json` — 总览（admin / gateway 请求量分桶 / 错误率 / Worker 状态 / Redis 健康）
+  - `pheromoneai-agent-detail.json` — 单 Agent 详情（按 agent_id 切片）
+  - `pheromoneai-eval.json` — 评估面板（每日 pass_rate / Token 用量）
+  - `pheromoneai-quota.json` — 配额（按 Team / Agent / caller）
   - **落地**：4 个 dashboard JSON 全部落地，PromQL 对齐真实指标名/label（见偏差标注：worker/cancel/http 无 agent_id 标签，agent-detail 仅 eval/quota/a2a 可切片）。
 - [x] 5.2 每个 JSON 含 5-10 个 panel
   - **落地**：overview 8 / agent-detail 8 / eval 7 / quota 6，均在 5-10 范围。
@@ -76,14 +76,14 @@ func PushToGateway(ctx, baseURL, jobName, instance string, reg *prometheus.Regis
 
 ## 6. AlertManager 规则
 
-- [x] 6.1 `deploy/prometheus/rules/agentmesh-alerts.yaml`：
+- [x] 6.1 `deploy/prometheus/rules/pheromoneai-alerts.yaml`：
   - **落地**：9 条告警全落地（WorkerHeartbeatLag P1 / RedisDisconnected P1 / AdminUnhealthy P1 / GatewayUnhealthy P1 / CronjobFailure P2 / QuotaBreachStorm P2 / LLMErrorRateHigh P2 / A2ATimeoutSpike P2 / EvalRunFailureRate P3），PromQL 对齐真实指标名，severity/component label + summary/description annotation。
 - [x] 6.2 通知路由：飞书 / 邮件 / Slack（AlertManager 配置由部署侧管）
   - **落地**：`docs/observability.md` 记录 severity 路由表（P1<5min 电话/飞书@all、P2<1h 飞书/邮件、P3<1工作日 邮件）+ 说明 AlertManager 配置由部署侧管（non-goal）。
 
 ## 7. Helm Chart 结构
 
-- [x] 7.1 `deploy/helm/agentmesh/`：
+- [x] 7.1 `deploy/helm/pheromoneai/`：
 ```
 Chart.yaml
 values.yaml
@@ -111,7 +111,7 @@ templates/
   - minio v2
   - prometheus-pushgateway
 - [x] 7.3 admin / gateway 模板高度相似，可共享 helpers（`_helpers.tpl`）减少重复
-  - **落地**：`_helpers.tpl` 提供 `agentmesh.labels`/`podLabels`/`image`（per-binary tag override）/`podSecurityContext`/`containerSecurityContext`/`commonEnv`（共享 env + secrets）/`postgresHost`/`redisURL`/`objectStoreEndpoint`（bundled vs external 自动切换）/`serviceAccountName`。admin/gateway deployment 共享这些 helper，差异仅在 component/端口/ingress 路径。`helm lint` 通过 + `helm template` 渲染验证（admin/gateway/worker Deployment+Service+Ingress+PDB、7 CronJob、ConfigMap、Secret、3 ServiceMonitor、PrometheusRule、6 NetworkPolicy、4 ServiceAccount 全部正确）。
+  - **落地**：`_helpers.tpl` 提供 `pheromoneai.labels`/`podLabels`/`image`（per-binary tag override）/`podSecurityContext`/`containerSecurityContext`/`commonEnv`（共享 env + secrets）/`postgresHost`/`redisURL`/`objectStoreEndpoint`（bundled vs external 自动切换）/`serviceAccountName`。admin/gateway deployment 共享这些 helper，差异仅在 component/端口/ingress 路径。`helm lint` 通过 + `helm template` 渲染验证（admin/gateway/worker Deployment+Service+Ingress+PDB、7 CronJob、ConfigMap、Secret、3 ServiceMonitor、PrometheusRule、6 NetworkPolicy、4 ServiceAccount 全部正确）。
   - **落地偏差**：tasks §7.1 列 `pushgateway.yaml` —— Pushgateway 由 `prometheus-pushgateway` dependency chart 提供（不自写模板）；cronjobs 通过 `metrics.pushgatewayUrl` 指向它。`Chart.lock` + `charts/*.tgz` 依赖已 `helm dependency build` 拉取（bitnami pg v15.5.38 / redis v20.13.4 / minio v14.10.5 + prometheus-community pushgateway v2.17.0）。
 
 ## 8. values.yaml
@@ -119,7 +119,7 @@ templates/
 - [x] 8.1 关键配置项：
 ```yaml
 image:
-  repository: agentmesh
+  repository: pheromoneai
   tag: "0.1.0"
 
 admin:
@@ -131,7 +131,7 @@ admin:
   ingress:
     enabled: true
     className: nginx
-    host: agentmesh.example.com    # B 端 Web 入口
+    host: pheromoneai.example.com    # B 端 Web 入口
     tls: true
     paths:
       - /api/*
@@ -149,7 +149,7 @@ gateway:
   ingress:
     enabled: true
     className: nginx
-    host: api.agentmesh.example.com   # 外部 API 入口
+    host: api.pheromoneai.example.com   # 外部 API 入口
     tls: true
     paths:
       - /api/v1/*
@@ -177,7 +177,7 @@ cronjobs:
 
 postgresql:
   auth:
-    database: agentmesh
+    database: pheromoneai
   primary:
     persistence:
       size: 20Gi
@@ -236,13 +236,13 @@ prometheus:
 
 ## 13. Ingress + TLS
 
-- [x] 13.1 admin Ingress（B 端 Web 域名 `agentmesh.example.com`）：
+- [x] 13.1 admin Ingress（B 端 Web 域名 `pheromoneai.example.com`）：
   - TLS: cert-manager Let's Encrypt
   - 路径：
     - `/api/*` → admin:8080
     - `/share/*` → admin:8080（评估分享报告，无 ProLayout 独立页）
     - `/*` → 前端 Web 静态（如部署在同域 / Nginx serve）
-- [x] 13.2 gateway Ingress（外部 API 域名 `api.agentmesh.example.com`）：
+- [x] 13.2 gateway Ingress（外部 API 域名 `api.pheromoneai.example.com`）：
   - TLS: 同上
   - 路径：
     - `/api/v1/*` → gateway:8081
