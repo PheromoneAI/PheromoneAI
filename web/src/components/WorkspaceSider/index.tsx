@@ -7,18 +7,23 @@ import {
   SettingOutlined,
   TeamOutlined,
   SwapOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
 } from '@ant-design/icons';
 import { history, useLocation } from '@umijs/max';
 import type { MenuProps } from 'antd';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTeamDetail, useTeamList } from '@/services/api/team';
 import { t } from '@/locales/zh-CN';
+import { useHoverStyle } from '@/hooks/useHoverStyle';
 
 /**
  * 工作空间侧栏（/teams/:tid/* 下由 app.tsx 的 menuRender 注入）。
  *
  * 顶部：工作空间切换器（当前 Team 名 + 切换下拉，切换跳 /teams/:tid/overview）。
- * 下方：6 项 Team 内导航（概览/Agents/模型/成员/用量/设置），按权限显隐：
+ * 下方：Team 内导航（概览/Agents/模型/成员/用量/设置），按权限显隐
+ *
+ * 权限规则：
  * - 概览/Agents/用量：全员可见
  * - 模型/成员：owner/admin 可见
  * - 设置：仅 owner 可见
@@ -92,6 +97,7 @@ export default function WorkspaceSider({ tid }: { tid: string }) {
   const location = useLocation();
   const { data: team, isLoading } = useTeamDetail(tid);
   const { data: teams } = useTeamList();
+  const [collapsed, setCollapsed] = useState(false);
 
   const role: API.TeamRole = team?.role ?? 'member';
 
@@ -116,7 +122,7 @@ export default function WorkspaceSider({ tid }: { tid: string }) {
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
-        padding: '12px 8px',
+        padding: '64px 8px 12px',
         background: '#FFFFFF',
       }}
     >
@@ -124,61 +130,144 @@ export default function WorkspaceSider({ tid }: { tid: string }) {
       {isLoading || !team ? (
         <Skeleton active paragraph={{ rows: 1 }} title={{ width: '60%' }} />
       ) : (
-        <Dropdown
-          menu={{ items: switchMenuItems }}
-          trigger={['click']}
-          placement="bottomLeft"
-        >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              padding: '8px 12px',
-              borderRadius: 6,
-              cursor: 'pointer',
-              border: '1px solid #EBEEF5',
-              marginBottom: 12,
-            }}
-          >
-            <Avatar
-              src={team.avatar || undefined}
-              size="small"
-              style={{ backgroundColor: '#1677FF', flexShrink: 0 }}
-            >
-              {team.name?.[0]?.toUpperCase()}
-            </Avatar>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <Typography.Text
-                strong
-                ellipsis
-                style={{ display: 'block', fontSize: 14 }}
+        <>
+          <div style={{ position: 'relative', zIndex: 1, marginBottom: 12 }}>
+            {!collapsed ? (
+              <Dropdown
+                menu={{ items: switchMenuItems }}
+                trigger={['click']}
+                placement="bottomLeft"
               >
-                {team.name}
-              </Typography.Text>
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {t.team.role}：{role}
-              </Typography.Text>
-            </div>
-            <SwapOutlined style={{ color: '#909399' }} />
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '10px 12px',
+                    borderRadius: 8,
+                    cursor: 'pointer',
+                    border: '1px solid #E8E8E8',
+                    backgroundColor: '#FFFFFF',
+                    color: '#000000',
+                    transition: 'all 0.2s ease',
+                    boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+                  }}
+                  {...useHoverStyle()}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
+                    <Avatar
+                      src={team.avatar || undefined}
+                      size={28}
+                      style={{ 
+                        backgroundColor: '#1677FF', 
+                        flexShrink: 0,
+                        fontSize: 16,
+                      }}
+                    >
+                      {team.name?.[0]?.toUpperCase()}
+                    </Avatar>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <Typography.Text
+                        strong
+                        ellipsis
+                        style={{ display: 'block', fontSize: 14, color: '#262626' }}
+                      >
+                        {team.name}
+                      </Typography.Text>
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        {t.team.role}：{role}
+                      </Typography.Text>
+                    </div>
+                  </div>
+                  <SwapOutlined style={{ color: '#8C8C8C', fontSize: 12 }} />
+                </div>
+              </Dropdown>
+            ) : (
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
+                <Dropdown
+                  menu={{ items: switchMenuItems }}
+                  trigger={['click']}
+                  placement="bottomLeft"
+                >
+                  <Avatar
+                    src={team.avatar || undefined}
+                    size={24}
+                    style={{ backgroundColor: '#1677FF', cursor: 'pointer' }}
+                  >
+                    {team.name?.[0]?.toUpperCase()}
+                  </Avatar>
+                </Dropdown>
+              </div>
+            )}
           </div>
-        </Dropdown>
+        </>
       )}
 
-      {/* 6 项导航 */}
-      <Menu
-        mode="inline"
-        selectedKeys={NAV_ITEMS.filter((it) =>
-          it.match(location.pathname, tid),
-        ).map((it) => it.key)}
-        style={{ border: 'none', flex: 1 }}
-        items={NAV_ITEMS.filter((it) => it.visible(role)).map((it) => ({
-          key: it.key,
-          icon: it.icon,
-          label: it.label,
-          onClick: () => history.push(it.path(tid)),
-        }))}
-      />
+      {/* 一级导航 */}
+      <div style={{ position: 'relative', flex: 1 }}>
+        <Menu
+          mode="inline"
+          selectedKeys={NAV_ITEMS.filter((it) =>
+            it.match(location.pathname, tid),
+          ).map((it) => it.key)}
+          style={{ border: 'none' }}
+          inlineCollapsed={collapsed}
+          items={NAV_ITEMS.filter((it) => it.visible(role)).map((it) => ({
+            key: it.key,
+            icon: it.icon,
+            label: it.label,
+            onClick: () => history.push(it.path(tid)),
+          }))}
+        />
+
+        {/* 收缩按钮 - 右侧中间 */}
+        {!collapsed && (
+          <div
+            onClick={() => setCollapsed(!collapsed)}
+            style={{
+              position: 'absolute',
+              right: -24,
+              top: '50%',
+              transform: 'translateY(-50%)',
+              width: 24,
+              height: 64,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              backgroundColor: '#FFFFFF',
+              border: '1px solid #E8E8E8',
+              borderLeft: 'none',
+              borderRadius: '0 12px 12px 0',
+              color: '#8C8C8C',
+              transition: 'all 0.2s ease',
+              boxShadow: '2px 0 8px rgba(0,0,0,0.1)',
+              zIndex: 10,
+            }}
+            {...useHoverStyle({ defaultWidth: '24px', hoverWidth: '28px' })}
+          >
+            <MenuFoldOutlined style={{ fontSize: 18 }} />
+          </div>
+        )}
+      </div>
+
+      {/* 收缩状态下的展开按钮 - 始终显示 */}
+      {collapsed && (
+        <div
+          onClick={() => setCollapsed(!collapsed)}
+          style={{
+            display: 'flex',
+            justifyContent: 'center',
+            padding: '16px 12px',
+            cursor: 'pointer',
+            color: '#8C8C8C',
+            borderTop: '1px solid #EBEEF5',
+          }}
+          {...useHoverStyle({ defaultBg: 'transparent', hoverBg: '#F5F5F5' })}
+        >
+          <MenuUnfoldOutlined style={{ fontSize: 20 }} />
+        </div>
+      )}
     </div>
   );
 }
