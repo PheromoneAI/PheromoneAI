@@ -52,7 +52,7 @@ export default function ChatWindow({ agentName }: ChatWindowProps) {
         <Statistic
           title={t.agentDetail.tokenUsage}
           value={totalTokens}
-          valueStyle={{ fontSize: 16 }}
+          styles={{ content: { fontSize: 16 } }}
         />
         <Statistic
           title={t.agentDetail.chatStatus}
@@ -67,7 +67,7 @@ export default function ChatWindow({ agentName }: ChatWindowProps) {
                     ? t.agentDetail.statusError
                     : t.agentDetail.statusCompleted
           }
-          valueStyle={{ fontSize: 14 }}
+          styles={{ content: { fontSize: 14 } }}
         />
       </Space>
 

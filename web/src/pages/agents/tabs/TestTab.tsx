@@ -37,7 +37,8 @@ export default function TestTab({ name }: TestTabProps) {
         title={t.agentDetail.viewState}
         open={stateOpen}
         onClose={() => setStateOpen(false)}
-        width={480}
+        size="large"
+        styles={{ body: { width: 480 } }}
       >
         <Typography.Text type="secondary">{t.agentDetail.statePlaceholder}</Typography.Text>
       </Drawer>

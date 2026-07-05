@@ -55,7 +55,7 @@ function ExtraConfigField(props: {
     }
   });
   return (
-    <Space direction="vertical" style={{ width: '100%' }}>
+    <Space orientation="vertical" style={{ width: '100%' }}>
       <textarea
         style={{
           width: '100%',

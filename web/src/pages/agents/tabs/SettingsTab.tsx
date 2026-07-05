@@ -16,6 +16,7 @@ import { t } from '@/locales/zh-CN';
 interface SettingsTabProps {
   name: string;
   agent: API.Agent;
+  tid: string;
 }
 
 /**
@@ -25,7 +26,7 @@ interface SettingsTabProps {
  * - 配额：启用 + soft_limit + 4 维度 InputNumber，「查看使用统计」跳 /agents/:name/quota/usage
  * - 危险操作：停用/归档/删除（删除二次输入 name 确认）
  */
-export default function SettingsTab({ name, agent }: SettingsTabProps) {
+export default function SettingsTab({ name, agent, tid }: SettingsTabProps) {
   const { message } = App.useApp();
   const updateAgent = useUpdateAgent(name);
   const deleteAgent = useDeleteAgent(name);
@@ -74,7 +75,7 @@ export default function SettingsTab({ name, agent }: SettingsTabProps) {
   };
 
   return (
-    <Space direction="vertical" style={{ width: '100%' }} size="middle">
+    <Space orientation="vertical" style={{ width: '100%' }} size="middle">
       {/* 可见性 */}
       <Card title="可见性" size="small">
         <Radio.Group
@@ -91,7 +92,7 @@ export default function SettingsTab({ name, agent }: SettingsTabProps) {
         title="使用配额"
         size="small"
         extra={
-          <Button size="small" onClick={() => history.push(`/agents/${name}/quota/usage`)}>
+          <Button size="small" onClick={() => history.push(`/teams/${tid}/agents/${name}/quota/usage`)}>
             查看使用统计
           </Button>
         }
@@ -141,7 +142,7 @@ export default function SettingsTab({ name, agent }: SettingsTabProps) {
 
       {/* 危险操作 */}
       <Card title="危险操作" size="small">
-        <Space direction="vertical">
+        <Space orientation="vertical">
           <Typography.Text type="secondary">
             停用 / 归档 / 删除 Agent。删除为软删除，不可恢复。
           </Typography.Text>

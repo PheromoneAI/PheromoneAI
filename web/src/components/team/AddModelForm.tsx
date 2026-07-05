@@ -48,7 +48,7 @@ export default function AddModelForm({
       title={isEdit ? t.common.edit : t.model.add}
       open={open}
       onOpenChange={onOpenChange}
-      drawerProps={{ destroyOnClose: true, width: 480 }}
+      drawerProps={{ destroyOnHidden: true, width: 480 }}
       initialValues={
         isEdit && editing
           ? {

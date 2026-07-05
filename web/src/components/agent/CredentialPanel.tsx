@@ -144,7 +144,7 @@ export default function CredentialPanel({
   ];
 
   return (
-    <Space direction="vertical" style={{ width: '100%' }} size="middle">
+    <Space orientation="vertical" style={{ width: '100%' }} size="middle">
       {/* 区块 1：Bearer Token */}
       <Card title="Bearer Token" size="small">
         <Button
@@ -167,7 +167,7 @@ export default function CredentialPanel({
 
       {/* 区块 2：AK/SK */}
       <Card title="Access Key / Secret Key" size="small">
-        <Space direction="vertical" style={{ width: '100%' }} size="small">
+        <Space orientation="vertical" style={{ width: '100%' }} size="small">
           <div>
             <Typography.Text type="secondary">Access Key：</Typography.Text>
             <Typography.Text copyable code>

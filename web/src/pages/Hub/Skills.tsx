@@ -256,9 +256,9 @@ function SkillUploadModal(props: {
       onCancel={() => props.onOpenChange(false)}
       onOk={handleOk}
       confirmLoading={props.loading}
-      destroyOnClose
+      destroyOnHidden
     >
-      <Space direction="vertical" style={{ width: '100%' }} size="middle">
+      <Space orientation="vertical" style={{ width: '100%' }} size="middle">
         <div>
           <Typography.Text strong>{t.hub.skillMd}</Typography.Text>
           <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
@@ -351,9 +351,9 @@ function SkillEditModal(props: {
       onCancel={() => props.onOpenChange(false)}
       onOk={handleOk}
       confirmLoading={props.loading}
-      destroyOnClose
+      destroyOnHidden
     >
-      <Space direction="vertical" style={{ width: '100%' }} size="middle">
+      <Space orientation="vertical" style={{ width: '100%' }} size="middle">
         <Typography.Text type="secondary">
           编辑「{target?.name}」— 留空表示不修改。
         </Typography.Text>

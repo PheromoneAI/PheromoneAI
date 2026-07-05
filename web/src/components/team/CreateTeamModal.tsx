@@ -48,7 +48,7 @@ export default function CreateTeamModal({
       title={t.team.create}
       open={open}
       onOpenChange={onOpenChange}
-      modalProps={{ destroyOnClose: true, maskClosable: false }}
+      modalProps={{ destroyOnHidden: true, mask: { closable: false } }}
       onFinish={async (values) => {
         try {
           const team = await createTeam.mutateAsync(values);

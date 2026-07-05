@@ -32,7 +32,7 @@ export default function AddMemberModal({
       title={t.member.add}
       open={open}
       onOpenChange={onOpenChange}
-      modalProps={{ destroyOnClose: true, maskClosable: false }}
+      modalProps={{ destroyOnHidden: true, mask: { closable: false } }}
       onFinish={async (values) => {
         try {
           await addMember.mutateAsync(values);

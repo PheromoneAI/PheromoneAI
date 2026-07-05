@@ -100,7 +100,7 @@ const StepEditor: FC<StepEditorProps> = ({
         </Space>
       }
     >
-      <Space direction="vertical" size={12} style={{ width: '100%' }}>
+      <Space orientation="vertical" size={12} style={{ width: '100%' }}>
         <div>
           <div style={{ fontSize: 13, marginBottom: 4 }}>{t.eval.stepType}</div>
           <Select
@@ -152,7 +152,7 @@ const StepEditor: FC<StepEditorProps> = ({
           <Typography.Text strong style={{ fontSize: 13 }}>
             {t.eval.addAssertion}
           </Typography.Text>
-          <Space direction="vertical" size={8} style={{ width: '100%', marginTop: 8 }}>
+          <Space orientation="vertical" size={8} style={{ width: '100%', marginTop: 8 }}>
             {step.assertions.map((a, i) => (
               <div
                 key={i}
