@@ -95,10 +95,10 @@ export default function AgentNew() {
           return;
         }
         message.success('已发布');
-        history.push(`/agents/${created.name}/api`);
+        history.push(`/teams/${tid}/agents/${created.name}/api`);
       } else {
         message.success('草稿已保存');
-        history.push(`/agents/${created.name}/config`);
+        history.push(`/teams/${tid}/agents/${created.name}/config`);
       }
     } catch {
       // onError 已由全局 mutation onError 提示
@@ -114,8 +114,9 @@ export default function AgentNew() {
     >
       <StepsForm
         submitter={{
-          render: ({ step }) => {
-            if (step === 3) {
+          render: (props, dom) => {
+            // 最后一步显示保存按钮，其他步骤显示默认的下一步按钮
+            if (props.step === 3) {
               return [
                 <Button key="draft" onClick={() => doCreate(false)} loading={createAgent.isPending && !publishing}>
                   保存草稿
@@ -130,7 +131,7 @@ export default function AgentNew() {
                 </Button>,
               ];
             }
-            return [];
+            return dom; // 其他步骤返回默认的下一步按钮
           },
         }}
       >
@@ -200,7 +201,7 @@ export default function AgentNew() {
         >
           <ProFormSelect
             name="model_name"
-            label="模型"
+            label={t.agentDetail.modelOptional}
             options={modelOptions}
             placeholder="选择 Team 模型"
             allowClear
@@ -255,7 +256,7 @@ export default function AgentNew() {
             </div>
           }
           extra={[
-            <Button key="go" type="primary" onClick={() => history.push(`/agents/${credModal.name}/api`)}>
+            <Button key="go" type="primary" onClick={() => history.push(`/teams/${tid}/agents/${credModal.name}/api`)}>
               前往 API 管理
             </Button>,
           ]}

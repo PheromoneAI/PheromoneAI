@@ -350,6 +350,7 @@ export const t = {
     todayCalls: '今日调用 {count} 次',
     settings: '设置',
     logout: '退出登录',
+    teams: '团队',
   },
   settings: {
     title: '用户设置',
@@ -402,6 +403,10 @@ export const t = {
     statusError: '出错',
     evalPlaceholder: '评估面板可帮助你回归测试 Agent 质量',
     openEvalPanel: '打开评估面板',
+    logs: '日志',
+    eval: '评估',
+    settings: '设置',
+    modelOptional: '模型（可选，创建后可在配置页设置）',
   },
 } as const;
 

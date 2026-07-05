@@ -34,8 +34,9 @@ const TAB_KEYS = ['config', 'test', 'api', 'logs', 'eval', 'settings'] as const;
 type TabKey = (typeof TAB_KEYS)[number];
 
 export default function AgentDetail() {
-  const params = useParams<{ name: string }>();
+  const params = useParams<{ name: string; tid: string }>();
   const name = params.name!;
+  const tid = params.tid!;
   const location = useLocation();
   const { message } = App.useApp();
 
@@ -57,7 +58,7 @@ export default function AgentDetail() {
 
   const onTabChange = (key: string) => {
     setActiveTab(key as TabKey);
-    history.push(`/agents/${name}/${key}`);
+    history.push(`/teams/${tid}/agents/${name}/${key}`);
   };
 
   if (isLoading) return <Skeleton active paragraph={{ rows: 8 }} />;
@@ -98,10 +99,10 @@ export default function AgentDetail() {
   if (canAdmin) {
     tabItems.push({ key: 'api', label: 'API', children: <ApiTab name={name} /> });
   }
-  tabItems.push({ key: 'logs', label: '日志', children: <LogsTab name={name} /> });
-  tabItems.push({ key: 'eval', label: '评估', children: <EvalTab name={name} /> });
+  tabItems.push({ key: 'logs', label: t.agentDetail.logs, children: <LogsTab name={name} tid={tid} /> });
+  tabItems.push({ key: 'eval', label: t.agentDetail.eval, children: <EvalTab name={name} tid={tid} /> });
   if (canAdmin) {
-    tabItems.push({ key: 'settings', label: '设置', children: <SettingsTab name={name} agent={agent} /> });
+    tabItems.push({ key: 'settings', label: t.agentDetail.settings, children: <SettingsTab name={name} agent={agent} tid={tid} /> });
   }
 
   // 直接访问无权限 Tab → 跳第一个有权限 Tab（config 始终可见，故首项必存在）

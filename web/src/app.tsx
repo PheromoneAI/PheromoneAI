@@ -2,12 +2,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { RequestConfig, RunTimeLayoutConfig } from '@umijs/max';
 import { history } from '@umijs/max';
 import type { AxiosRequestConfig, AxiosResponse } from 'axios';
-import { Avatar, Button, Dropdown, message, Result } from 'antd';
+import { App, Avatar, Button, Dropdown, message, Result, Menu } from 'antd';
 import {
   UserOutlined,
   SettingOutlined,
   LogoutOutlined,
   SafetyCertificateOutlined,
+  TeamOutlined,
+  ThunderboltOutlined,
+  CloudServerOutlined,
 } from '@ant-design/icons';
 import React from 'react';
 import defaultSettings from '../config/defaultSettings';
@@ -76,11 +79,30 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => {
     return m ? (m[1] ?? null) : null;
   };
 
+  // 顶部导航菜单项
+  const topNavItems = [
+    { key: '/teams', label: t.common.teams, icon: <TeamOutlined /> },
+    { key: '/skills', label: 'Skill Hub', icon: <ThunderboltOutlined /> },
+    { key: '/mcp-servers', label: 'MCP Hub', icon: <CloudServerOutlined /> },
+  ];
+
   return {
     ...defaultSettings,
     title: 'PheromoneAI',
     logo: '/logo.svg',
     menu: { locale: false },
+    // 手动渲染顶部导航（始终显示 3 项）
+    headerContentRender: () => {
+      return (
+        <Menu
+          mode="horizontal"
+          selectedKeys={[location.pathname]}
+          items={topNavItems}
+          onClick={({ key }) => history.push(key)}
+          style={{ flex: 1, minWidth: 0, border: 'none' }}
+        />
+      );
+    },
     avatarProps: {
       src: currentUser?.avatar_url,
       title: currentUser?.display_name,
@@ -132,18 +154,11 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => {
         </div>
       );
     },
-    // 工作空间侧栏：仅 /teams/:tid/* 下渲染，其他路径隐藏 sider。
-    // menuDataRender 在非团队页返回 []，配合 suppressSiderWhenMenuEmpty 让
-    // sider 容器完全隐藏；团队页返回原 menuData（非空）触发 menuRender 注入
-    // 自定义 WorkspaceSider（团队切换器 + 6 项导航）。
-    menuDataRender: (menuData) => {
+    // 工作空间侧栏：仅 /teams/:tid/* 下渲染
+    menuRender: () => {
       const tid = matchTid(location.pathname);
-      return tid ? menuData : [];
-    },
-    menuRender: (_props, _defaultDom) => {
-      const tid = matchTid(location.pathname);
-      if (!tid) return false;
-      return <WorkspaceSider tid={tid} />;
+      if (!tid) return false; // 非团队页隐藏侧栏
+      return <WorkspaceSider tid={tid} />; // 团队页显示自定义侧栏
     },
     menuFooterRender: undefined,
     // access 失败（如非 admin 访问 /admin/*）渲染 403 + 返回首页按钮（spec: 平台 Admin 路由）
@@ -222,14 +237,14 @@ const queryClient = new QueryClient({
 });
 
 /**
- * 根布局：注入 QueryClientProvider。
+ * 根布局：注入 QueryClientProvider + App.Provider（用于 message API）。
  *
  * @doc https://umijs.org/docs/max/root
  */
 export function rootContainer(container: React.ReactNode): React.ReactNode {
   return React.createElement(
-    QueryClientProvider,
-    { client: queryClient },
-    container,
+    App,
+    null,
+    React.createElement(QueryClientProvider, { client: queryClient }, container),
   );
 }
