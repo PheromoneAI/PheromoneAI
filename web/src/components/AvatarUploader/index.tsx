@@ -83,7 +83,7 @@ const AvatarUploader: React.FC<AvatarUploaderProps> = ({
         }}
       >
         <Avatar
-          src={value}
+          src={value || undefined}
           shape={shape}
           size={size}
           style={{
