@@ -39,7 +39,7 @@ export default function OneTimeSecretModal({
       okButtonProps={{ disabled: !confirmed }}
       onOk={onClose}
       cancelButtonProps={{ style: { display: 'none' } }}
-      maskClosable={false}
+      mask={{ closable: false }}
       closable={false}
     >
       <Alert
