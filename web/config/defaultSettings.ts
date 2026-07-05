@@ -26,7 +26,7 @@ const defaultSettings: ProLayoutProps = {
   contentWidth: 'Fluid',
   fixedHeader: true,
   fixSiderbar: true,
-  siderWidth: 220,
+  siderWidth: 200,
   token: proLayoutToken,
 };
 
