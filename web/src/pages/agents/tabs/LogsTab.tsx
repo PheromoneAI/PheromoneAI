@@ -11,6 +11,7 @@ import { t } from '@/locales/zh-CN';
 
 interface LogsTabProps {
   name: string;
+  tid: string;
 }
 
 const STATUS_COLOR: Record<string, string> = {
@@ -42,7 +43,7 @@ function extractFirstUserText(input: unknown): string {
   return '';
 }
 
-export default function LogsTab({ name }: LogsTabProps) {
+export default function LogsTab({ name, tid }: LogsTabProps) {
   const { message } = App.useApp();
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState<{ status?: string; source?: string }>({});
@@ -129,7 +130,7 @@ export default function LogsTab({ name }: LogsTabProps) {
         onCopyToSandbox={(input) => {
           // 把 input 传给 TestTab：v0.1 用 query string 携带第一条 user 消息
           const text = extractFirstUserText(input);
-          history.push(`/agents/${name}/test?prefill=${encodeURIComponent(text)}`);
+          history.push(`/teams/${tid}/agents/${name}/test?prefill=${encodeURIComponent(text)}`);
         }}
       />
     </>

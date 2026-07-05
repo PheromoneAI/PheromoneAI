@@ -46,7 +46,7 @@ function buildTrend(runs: API.EvalRun[]): { day: string; rate: number }[] {
 }
 
 const ScenarioList: FC = () => {
-  const { name } = useParams<{ name: string }>();
+  const { name, tid } = useParams<{ name: string; tid: string }>();
   const [selectedSid, setSelectedSid] = useState<string | undefined>();
 
   const scenariosQ = useEvalScenarios(name);
@@ -66,7 +66,7 @@ const ScenarioList: FC = () => {
       title={t.eval.scenarioList}
       breadcrumb={{
         items: [
-          { title: name ?? '', path: `/agents/${name}` },
+          { title: name ?? '', path: `/teams/${tid}/agents/${name}` },
           { title: t.eval.scenarios },
         ],
       }}
@@ -75,13 +75,13 @@ const ScenarioList: FC = () => {
         <Button
           type="primary"
           icon={<PlusOutlined />}
-          onClick={() => history.push(`/agents/${name}/eval/scenarios/new`)}
+          onClick={() => history.push(`/teams/${tid}/agents/${name}/eval/scenarios/new`)}
         >
           {t.eval.newScenario}
         </Button>
         <Button
           icon={<AppstoreOutlined />}
-          onClick={() => history.push(`/agents/${name}/eval/templates`)}
+          onClick={() => history.push(`/teams/${tid}/agents/${name}/eval/templates`)}
         >
           {t.eval.fromTemplate}
         </Button>
@@ -113,11 +113,9 @@ const ScenarioList: FC = () => {
                     lastPassRate={lastRate}
                     selected={s.scenario_id === selectedSid}
                     onSelect={() => setSelectedSid(s.scenario_id)}
-                    onEdit={() =>
-                      history.push(`/agents/${name}/eval/scenarios/${s.scenario_id}`)
-                    }
-                    onRun={() => history.push(`/agents/${name}/eval/scenarios/${s.scenario_id}?run=1`)}
-                    onDuplicate={() => history.push(`/agents/${name}/eval/scenarios/${s.scenario_id}?dup=1`)}
+                    onEdit={() => history.push(`/teams/${tid}/agents/${name}/eval/scenarios/${s.scenario_id}`)}
+                    onRun={() => history.push(`/teams/${tid}/agents/${name}/eval/scenarios/${s.scenario_id}?run=1`)}
+                    onDuplicate={() => history.push(`/teams/${tid}/agents/${name}/eval/scenarios/${s.scenario_id}?dup=1`)}
                     onDelete={() => setSelectedSid(undefined)}
                   />
                 );
@@ -137,7 +135,7 @@ const ScenarioList: FC = () => {
                 <Typography.Text type="secondary">{t.eval.qualityTrend}</Typography.Text>
                 <Tiny.Line type="line" data={trend} xField="day" yField="rate" height={60} />
               </div>
-              <ScenarioRunTable runs={scenarioRuns} agentName={name!} />
+              <ScenarioRunTable runs={scenarioRuns} agentName={name!} tid={tid!} />
             </div>
           )}
         </Col>
@@ -150,9 +148,11 @@ const ScenarioList: FC = () => {
 function ScenarioRunTable({
   runs,
   agentName,
+  tid,
 }: {
   runs: API.EvalRun[];
   agentName: string;
+  tid: string;
 }) {
   if (!runs.length) return <Empty description={t.eval.noRuns} />;
   return (
@@ -169,7 +169,7 @@ function ScenarioRunTable({
               padding: 12,
               cursor: 'pointer',
             }}
-            onClick={() => history.push(`/agents/${name ?? ''}/eval/runs/${r.eval_run_id}`)}
+            onClick={() => history.push(`/teams/${tid}/agents/${name ?? ''}/eval/runs/${r.eval_run_id}`)}
           >
             <Space style={{ justifyContent: 'space-between', width: '100%' }}>
               <span>

@@ -34,7 +34,7 @@ const emptyStep = (): API.StepDef => ({
 });
 
 const ScenarioEditor: FC = () => {
-  const { name, sid } = useParams<{ name: string; sid?: string }>();
+  const { name, sid, tid } = useParams<{ name: string; sid?: string; tid: string }>();
   const [searchParams] = useSearchParams();
   const isEdit = !!sid && sid !== 'new';
   const runFlag = searchParams.get('run') === '1';
@@ -77,7 +77,7 @@ const ScenarioEditor: FC = () => {
       await updateMut.mutateAsync(buildPayload());
     } else {
       const created = await createMut.mutateAsync(buildPayload());
-      history.replace(`/agents/${name}/eval/scenarios/${created.scenario_id}`);
+      history.replace(`/teams/${tid}/agents/${name}/eval/scenarios/${created.scenario_id}`);
     }
   };
 
@@ -86,12 +86,12 @@ const ScenarioEditor: FC = () => {
     if (!isEdit) {
       const created = await createMut.mutateAsync(buildPayload());
       targetSid = created.scenario_id;
-      history.replace(`/agents/${name}/eval/scenarios/${created.scenario_id}`);
+      history.replace(`/teams/${tid}/agents/${name}/eval/scenarios/${created.scenario_id}`);
     } else {
       await updateMut.mutateAsync(buildPayload());
     }
     const res = await startRunMut.mutateAsync(targetSid!);
-    history.push(`/agents/${name}/eval/runs/${res.eval_run_id}`);
+    history.push(`/teams/${tid}/agents/${name}/eval/runs/${res.eval_run_id}`);
   };
 
   // 从 URL ?run=1 自动启动运行（仅编辑模式已保存场景）
@@ -99,7 +99,7 @@ const ScenarioEditor: FC = () => {
     if (runFlag && isEdit && sid && !startRunMut.isPending) {
       startRunMut.mutate(sid, {
         onSuccess: (res) =>
-          history.replace(`/agents/${name}/eval/runs/${res.eval_run_id}`),
+          history.replace(`/teams/${tid}/agents/${name}/eval/runs/${res.eval_run_id}`),
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -126,7 +126,7 @@ const ScenarioEditor: FC = () => {
       title={isEdit ? t.eval.scenarioEditor : t.eval.scenarioEditorNew}
       breadcrumb={{
         items: [
-          { title: t.common.back, path: `/agents/${name}/eval/scenarios` },
+          { title: t.common.back, path: `/teams/${tid}/agents/${name}/eval/scenarios` },
           { title: isEdit ? t.eval.scenarioEditor : t.eval.scenarioEditorNew },
         ],
       }}
@@ -134,7 +134,7 @@ const ScenarioEditor: FC = () => {
       <Button
         icon={<ArrowLeftOutlined />}
         style={{ marginBottom: 16 }}
-        onClick={() => history.push(`/agents/${name}/eval/scenarios`)}
+        onClick={() => history.push(`/teams/${tid}/agents/${name}/eval/scenarios`)}
       >
         {t.common.back}
       </Button>
@@ -169,7 +169,7 @@ const ScenarioEditor: FC = () => {
 
         {/* 右：编辑表单 */}
         <Col span={18}>
-          <Space direction="vertical" size={16} style={{ width: '100%' }}>
+          <Space orientation="vertical" size={16} style={{ width: '100%' }}>
             <div>
               <Typography.Title level={5}>{t.eval.basicInfo}</Typography.Title>
               <div style={{ marginBottom: 8 }}>
@@ -205,7 +205,7 @@ const ScenarioEditor: FC = () => {
 
             <div>
               <Typography.Title level={5}>{t.eval.stepsSection}</Typography.Title>
-              <Space direction="vertical" size={12} style={{ width: '100%' }}>
+              <Space orientation="vertical" size={12} style={{ width: '100%' }}>
                 {steps.map((s, i) => (
                   <StepEditor
                     key={i}

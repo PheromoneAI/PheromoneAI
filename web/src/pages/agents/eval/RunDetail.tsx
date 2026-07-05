@@ -33,7 +33,7 @@ import {
 import { t } from '@/locales/zh-CN';
 
 const RunDetail: FC = () => {
-  const { name, rid } = useParams<{ name: string; rid: string }>();
+  const { name, rid, tid } = useParams<{ name: string; rid: string; tid: string }>();
   const runQ = useEvalRun(name, rid);
   const cancelMut = useCancelEvalRun(name!, rid);
   const shareMut = useCreateEvalShare(name!, rid);
@@ -132,7 +132,7 @@ const RunDetail: FC = () => {
       title={t.eval.runDetail}
       breadcrumb={{
         items: [
-          { title: t.common.back, path: `/agents/${name}/eval/scenarios` },
+          { title: t.common.back, path: `/teams/${tid}/agents/${name}/eval/scenarios` },
           { title: rid },
         ],
       }}

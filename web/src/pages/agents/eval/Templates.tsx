@@ -14,7 +14,7 @@ const SOURCE_TABS: { key: string; label: string }[] = [
 ];
 
 const Templates: FC = () => {
-  const { name } = useParams<{ name: string }>();
+  const { name, tid } = useParams<{ name: string; tid: string }>();
   const [activeTab, setActiveTab] = useState('builtin');
   const [keyword, setKeyword] = useState('');
   const tplQ = useEvalTemplates();
@@ -44,7 +44,7 @@ const Templates: FC = () => {
     });
     setUseModal(null);
     setNewName('');
-    history.push(`/agents/${name}/eval/scenarios/${created.scenario_id}`);
+    history.push(`/teams/${tid}/agents/${name}/eval/scenarios/${created.scenario_id}`);
   };
 
   return (
@@ -52,7 +52,7 @@ const Templates: FC = () => {
       title={t.eval.templateMarket}
       breadcrumb={{
         items: [
-          { title: t.common.back, path: `/agents/${name}/eval/scenarios` },
+          { title: t.common.back, path: `/teams/${tid}/agents/${name}/eval/scenarios` },
           { title: t.eval.templates },
         ],
       }}
@@ -60,7 +60,7 @@ const Templates: FC = () => {
       <Button
         icon={<ArrowLeftOutlined />}
         style={{ marginBottom: 16 }}
-        onClick={() => history.push(`/agents/${name}/eval/scenarios`)}
+        onClick={() => history.push(`/teams/${tid}/agents/${name}/eval/scenarios`)}
       >
         {t.common.back}
       </Button>

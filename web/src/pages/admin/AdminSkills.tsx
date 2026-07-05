@@ -160,7 +160,7 @@ function RejectModal(props: {
         setReason('');
         props.onOpenChange(false);
       }}
-      destroyOnClose
+      destroyOnHidden
     >
       <Input.TextArea
         value={reason}

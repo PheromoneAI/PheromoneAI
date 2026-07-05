@@ -174,7 +174,7 @@ function BanModal(props: {
         setReason('');
         props.onOpenChange(false);
       }}
-      destroyOnClose
+      destroyOnHidden
     >
       <p style={{ color: '#909399' }}>{t.admin.userBanConfirm}</p>
       <Input.TextArea

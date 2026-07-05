@@ -72,7 +72,7 @@ export default function TeamSettings(props: { tid?: string }) {
   };
 
   const body = !editing ? (
-    <Space direction="vertical" style={{ width: '100%' }}>
+    <Space orientation="vertical" style={{ width: '100%' }}>
       <Descriptions column={1} bordered size="small">
         <Descriptions.Item label={t.team.name}>{team.name}</Descriptions.Item>
         <Descriptions.Item label={t.team.description}>

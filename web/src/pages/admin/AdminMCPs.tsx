@@ -165,7 +165,7 @@ function RejectModal(props: {
         setReason('');
         props.onOpenChange(false);
       }}
-      destroyOnClose
+      destroyOnHidden
     >
       <Input.TextArea
         value={reason}
@@ -193,7 +193,7 @@ function FullDrawer(props: {
       loading={isLoading}
     >
       {m ? (
-        <Space direction="vertical" style={{ width: '100%' }} size="middle">
+        <Space orientation="vertical" style={{ width: '100%' }} size="middle">
           <Field label={t.hub.mcpName} value={m.name} />
           <Field label={t.hub.mcpTransport} value={m.transport_type} />
           {m.command ? <Field label={t.hub.mcpCommand} value={m.command} mono /> : null}

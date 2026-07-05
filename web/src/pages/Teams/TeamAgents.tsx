@@ -68,7 +68,7 @@ export default function TeamAgents() {
           }}
         >
           {agents.map((a) => (
-            <AgentCard key={a.agent_id} agent={a} />
+            <AgentCard key={a.agent_id} agent={a} teamId={tid} />
           ))}
         </div>
       )}

@@ -4,6 +4,7 @@ import { Spin } from 'antd';
 
 interface EvalTabProps {
   name: string;
+  tid: string;
 }
 
 /**
@@ -16,11 +17,11 @@ interface EvalTabProps {
  * 由 add-web-agent-detail-tabs 在 Agent 详情 ProTabs 中以 <EvalTab name={...} />
  * 挂载，故通过 prop 接收 agent name（兼容调用方）。
  */
-export default function EvalTab({ name }: EvalTabProps) {
+export default function EvalTab({ name, tid }: EvalTabProps) {
   useEffect(() => {
     // replace 不留 /eval 这一层历史栈（spec scenario）
-    history.replace(`/agents/${name}/eval/scenarios`);
-  }, [name]);
+    history.replace(`/teams/${tid}/agents/${name}/eval/scenarios`);
+  }, [name, tid]);
 
   return (
     <div style={{ textAlign: 'center', padding: 48 }}>

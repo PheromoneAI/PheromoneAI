@@ -36,6 +36,8 @@ interface AgentCardProps {
   onEdit?: (agent: API.Agent) => void;
   onDuplicate?: (agent: API.Agent) => void;
   onDelete?: (agent: API.Agent) => void;
+  /** Team ID for route construction */
+  teamId?: string;
 }
 
 /**
@@ -44,7 +46,7 @@ interface AgentCardProps {
  * 状态徽章 + 可见性 Tag + name + description + 今日调用占位 + 操作菜单。
  * Agent 详情页由 add-web-agent-detail-tabs 接管，点击卡片跳详情。
  */
-const AgentCard: FC<AgentCardProps> = ({ agent, onEdit, onDuplicate, onDelete }) => {
+const AgentCard: FC<AgentCardProps> = ({ agent, onEdit, onDuplicate, onDelete, teamId }) => {
   const menuItems: MenuProps['items'] = [
     {
       key: 'edit',
@@ -80,7 +82,7 @@ const AgentCard: FC<AgentCardProps> = ({ agent, onEdit, onDuplicate, onDelete })
     <Card
       hoverable
       styles={{ body: { padding: 16 } }}
-      onClick={() => history.push(`/agents/${agent.name}`)}
+      onClick={() => history.push(teamId ? `/teams/${teamId}/agents/${agent.name}` : `/agents/${agent.name}`)}
     >
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
         <Avatar src={agent.avatar || undefined} size={40}>

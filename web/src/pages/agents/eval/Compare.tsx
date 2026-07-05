@@ -29,7 +29,7 @@ function runToSummary(r: API.EvalRun): {
 }
 
 const Compare: FC = () => {
-  const { name } = useParams<{ name: string }>();
+  const { name, tid } = useParams<{ name: string; tid: string }>();
   const [searchParams] = useSearchParams();
   const runsParam = searchParams.get('runs') ?? '';
   const [runA, runB] = runsParam.split(',');
@@ -80,7 +80,7 @@ const Compare: FC = () => {
       title={t.eval.compareTitle}
       breadcrumb={{
         items: [
-          { title: t.common.back, path: `/agents/${name}/eval/scenarios` },
+          { title: t.common.back, path: `/teams/${tid}/agents/${name}/eval/scenarios` },
           { title: t.eval.compare },
         ],
       }}
@@ -88,7 +88,7 @@ const Compare: FC = () => {
       <Button
         icon={<ArrowLeftOutlined />}
         style={{ marginBottom: 16 }}
-        onClick={() => history.push(`/agents/${name}/eval/scenarios`)}
+        onClick={() => history.push(`/teams/${tid}/agents/${name}/eval/scenarios`)}
       >
         {t.common.back}
       </Button>

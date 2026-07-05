@@ -1,4 +1,3 @@
-import { ProList } from '@ant-design/pro-components';
 import { App, Button, Empty, Skeleton } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useState } from 'react';
@@ -21,7 +20,7 @@ export default function TeamList() {
   const { data: teams, isLoading } = useTeamList();
 
   return (
-    <PageContainer header={{ title: t.app.name, breadcrumb: {} }}>
+    <PageContainer>
       <div style={{ marginBottom: 16 }}>
         <Button
           type="primary"
@@ -41,17 +40,17 @@ export default function TeamList() {
           </Button>
         </Empty>
       ) : (
-        <ProList<API.Team>
-          rowKey="team_id"
-          dataSource={teams}
-          ghost
-          grid={{ gutter: 24, column: 3, xs: 1, sm: 1, md: 2, lg: 3 }}
-          metas={{
-            content: {
-              render: (_dom, row) => <TeamCard team={row} />,
-            },
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+            gap: 16,
           }}
-        />
+        >
+          {teams.map((team) => (
+            <TeamCard key={team.team_id} team={team} />
+          ))}
+        </div>
       )}
 
       <CreateTeamModal

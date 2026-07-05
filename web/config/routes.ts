@@ -96,46 +96,46 @@ export default [
     component: './agents/AgentNew',
     hideInMenu: true,
   },
-  // === Agent 详情（按 name）===
+  // === Agent 详情（按 name，嵌套在 team 下）===
   {
     name: 'Agent 详情',
-    path: '/agents/:name',
+    path: '/teams/:tid/agents/:name',
     component: './agents/AgentDetail',
     hideInMenu: true,
   },
   {
     name: 'Agent 配置',
-    path: '/agents/:name/config',
+    path: '/teams/:tid/agents/:name/config',
     component: './agents/AgentDetail',
     hideInMenu: true,
   },
   {
     name: 'Agent 测试',
-    path: '/agents/:name/test',
+    path: '/teams/:tid/agents/:name/test',
     component: './agents/AgentDetail',
     hideInMenu: true,
   },
   {
     name: 'Agent API',
-    path: '/agents/:name/api',
+    path: '/teams/:tid/agents/:name/api',
     component: './agents/AgentDetail',
     hideInMenu: true,
   },
   {
     name: 'Agent 日志',
-    path: '/agents/:name/logs',
+    path: '/teams/:tid/agents/:name/logs',
     component: './agents/AgentDetail',
     hideInMenu: true,
   },
   {
     name: 'Agent 评估',
-    path: '/agents/:name/eval',
+    path: '/teams/:tid/agents/:name/eval',
     component: './agents/AgentDetail',
     hideInMenu: true,
   },
   {
     name: 'Agent 设置',
-    path: '/agents/:name/settings',
+    path: '/teams/:tid/agents/:name/settings',
     component: './agents/AgentDetail',
     hideInMenu: true,
   },
@@ -153,41 +153,41 @@ export default [
   },
   // --- 评估面板（add-web-eval-panel）---
   // 鉴权由后端 RequireAgentRole(read/write/admin) 兜底；前端不挂 access。
-  // 父路由 /agents/:name 详情框架由 add-web-agent-detail-tabs 接管，
+  // 父路由 /teams/:tid/agents/:name 详情框架由 add-web-agent-detail-tabs 接管，
   // eval 子页独立挂载，9.2 合并后共存（不同 path 段无冲突）。
   {
     name: '评估场景',
-    path: '/agents/:name/eval/scenarios',
+    path: '/teams/:tid/agents/:name/eval/scenarios',
     component: './agents/eval/ScenarioList',
     hideInMenu: true,
   },
   {
     name: '新建场景',
-    path: '/agents/:name/eval/scenarios/new',
+    path: '/teams/:tid/agents/:name/eval/scenarios/new',
     component: './agents/eval/ScenarioEditor',
     hideInMenu: true,
   },
   {
     name: '编辑场景',
-    path: '/agents/:name/eval/scenarios/:sid',
+    path: '/teams/:tid/agents/:name/eval/scenarios/:sid',
     component: './agents/eval/ScenarioEditor',
     hideInMenu: true,
   },
   {
     name: '评估运行',
-    path: '/agents/:name/eval/runs/:rid',
+    path: '/teams/:tid/agents/:name/eval/runs/:rid',
     component: './agents/eval/RunDetail',
     hideInMenu: true,
   },
   {
     name: '评估对比',
-    path: '/agents/:name/eval/compare',
+    path: '/teams/:tid/agents/:name/eval/compare',
     component: './agents/eval/Compare',
     hideInMenu: true,
   },
   {
     name: '评估模板',
-    path: '/agents/:name/eval/templates',
+    path: '/teams/:tid/agents/:name/eval/templates',
     component: './agents/eval/Templates',
     hideInMenu: true,
   },

@@ -95,7 +95,7 @@ export default function Settings() {
 
   return (
     <PageContainer header={{ title: t.settings.title, breadcrumb: {} }}>
-      <Space direction="vertical" size="large" style={{ width: '100%', maxWidth: 560 }}>
+      <Space orientation="vertical" size="large" style={{ width: '100%', maxWidth: 560 }}>
         {/* 换头像 */}
         <Card title={t.settings.avatarSection} size="small">
           <Form form={avatarForm} layout="vertical" initialValues={{ avatar: currentUser?.avatar_url }}>

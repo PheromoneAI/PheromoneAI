@@ -51,7 +51,7 @@ export default function TeamOverview() {
       ) : null}
 
       {/* 统计卡片 */}
-      <StatisticCard.Group direction="row" style={{ marginBottom: 16 }}>
+      <div style={{ display: 'flex', gap: 16, marginBottom: 16 }}>
         <StatisticCard
           statistic={{
             title: t.team.statAgents,
@@ -59,7 +59,6 @@ export default function TeamOverview() {
             icon: <RobotOutlined style={{ fontSize: 24, color: '#1677FF' }} />,
           }}
         />
-        <StatisticCard.Divider />
         <StatisticCard
           statistic={{
             title: t.team.statMembers,
@@ -67,7 +66,7 @@ export default function TeamOverview() {
             icon: <TeamOutlined style={{ fontSize: 24, color: '#22C55E' }} />,
           }}
         />
-      </StatisticCard.Group>
+      </div>
 
       {/* 快捷操作 */}
       <Card title={t.team.quickActions} size="small" style={{ marginBottom: 16 }}>
@@ -115,12 +114,12 @@ export default function TeamOverview() {
             </Button>
           </Empty>
         ) : (
-          <Space direction="vertical" style={{ width: '100%' }}>
+          <Space orientation="vertical" style={{ width: '100%' }}>
             {recentAgents.map((a) => (
               <Space
                 key={a.agent_id}
                 style={{ justifyContent: 'space-between', width: '100%' }}
-                onClick={() => history.push(`/agents/${a.name}`)}
+                onClick={() => history.push(`/teams/${tid}/agents/${a.name}`)}
               >
                 <Space>
                   <RobotOutlined style={{ color: '#909399' }} />

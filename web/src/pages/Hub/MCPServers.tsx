@@ -283,7 +283,7 @@ function MCPFormModal(props: {
       onCancel={() => props.onOpenChange(false)}
       onOk={handleOk}
       confirmLoading={props.loading}
-      destroyOnClose
+      destroyOnHidden
       width={560}
     >
       <Form form={form} layout="vertical">
