@@ -32,6 +32,19 @@ func (h *Handler) createAgent(c *gin.Context) {
 	tid := h.tid(c)
 	uid := h.userID(c)
 
+	// Validate model_name exists in team models if provided
+	if req.ModelName != "" {
+		exists, err := h.store.TeamModelExists(c.Request.Context(), tid, req.ModelName)
+		if err != nil {
+			httperr.Respond(c, err)
+			return
+		}
+		if !exists {
+			httperr.Respond(c, agent.ErrModelNotAvailable.WithDetail("model_name", req.ModelName))
+			return
+		}
+	}
+
 	params := buildCreateParams(req, tid, uid)
 	// Retry once on a PK collision (astronomically rare for base62(6)).
 	var row agent.AgentRow
