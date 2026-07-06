@@ -40,7 +40,7 @@ jobs:
     name: Go quality (lint + test)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-go@v5
         with:
@@ -91,7 +91,7 @@ jobs:
     permissions:
       security-events: write   # upload-sarif needs this to write to Security tab
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-go@v5
         with:
@@ -125,7 +125,7 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: pnpm/action-setup@v4
         with:
@@ -174,7 +174,7 @@ jobs:
       # pgx5:// scheme matches the pgx5-tagged migrate CLI (see Makefile).
       PGVECTOR_IMAGE: pgvector/pgvector:pg16
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-go@v5
         with:
@@ -199,7 +199,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-go@v5
         with:
