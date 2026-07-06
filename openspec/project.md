@@ -2,7 +2,7 @@
 
 ## 项目介绍
 
-**PheromoneAI** 是单公司内的 **Agent 孵化平台**，采用类 GitHub 的 Team → Agent 两层模型。让团队可以：
+**PheromoneAI** 是多 Agent 协作平台，支持多租户（Team）。采用类 GitHub 的 Team → Agent 两层模型。让团队可以：
 
 - 创建和管理多个 AI Agent（配置人设、技能、工具、模型）
 - 在 Web 沙盒中测试和调试 Agent
@@ -186,7 +186,7 @@ web/              # React 前端
 - **PostgreSQL 16+**：含 pgvector 扩展
 - **Redis 7+**：Stream + Pub/Sub
 - **S3/MinIO**：Skill ZIP 包存储
-- **GitHub OAuth App**：OIDC 登录
+- **OIDC Provider**：支持多种身份提供商登录
 - **LLM Providers**：OpenAI / Anthropic / 阿里通义 / 本地 BGE-M3 等（Team 级配置 API Key）
 
 ## 参考项目
@@ -195,8 +195,8 @@ web/              # React 前端
 |------|------|
 | **Dify** | 产品形态：Workspace → App 工作流 |
 | **eino (CloudWeGo)** | Agent 引擎库 |
-| **hermes-agent** | 内部已有系统的运行时架构参考（Gateway/Worker 分离、任务队列） |
 | **deepagents** | SubAgent 机制、A2A 协议设计 |
+| **deer-flow** | 运行时架构参考：Gateway/Worker 分离、任务队列 |
 
 ---
 

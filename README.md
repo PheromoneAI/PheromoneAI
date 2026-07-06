@@ -2,15 +2,25 @@
 
 [![CI](https://github.com/PheromoneAI/pheromoneai/actions/workflows/ci.yml/badge.svg)](https://github.com/PheromoneAI/pheromoneai/actions/workflows/ci.yml)
 [![Release](https://github.com/PheromoneAI/pheromoneai/actions/workflows/release.yml/badge.svg)](https://github.com/PheromoneAI/pheromoneai/actions/workflows/release.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Go Version](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go)](https://golang.org)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react)](https://reactjs.org)
 
-> 单公司内的 Agent 孵化平台。类 GitHub 的 Team → Agent 两层模型，让团队创建、测试、发布和评估 AI Agent。
+> 多 Agent 协作平台，支持多租户（Team）。采用类 GitHub 的 Team → Agent 两层模型，让团队创建、测试、发布和评估 AI Agent。
 
-PheromoneAI 让团队可以：
+## ✨ 特性
 
-- 创建和管理多个 AI Agent（配置人设、技能、工具、模型）
-- 在 Web 沙盒中测试和调试 Agent
-- 将 Agent 发布为 API，或通过 A2A 协议被其他 Agent 调用
-- 评估 Agent 质量（正确性、幻觉、延迟等）
+PheromoneAI 提供完整的 Agent 生命周期管理：
+
+- **🏢 多租户支持** - Team → Agent 两层组织模型，支持团队协作和权限管理
+- **🤖 Agent 管理** - 完整的 CRUD、生命周期管理（草稿→发布→禁用→归档）
+- **🧪 Web 沙盒** - 实时测试和调试 Agent，支持 SSE 流式输出
+- **🔗 A2A 协议** - Agent 之间互相发现和调用，支持同步/异步模式
+- **📊 评估系统** - Agent 质量评估（正确性、幻觉、延迟等指标）
+- **🔐 安全认证** - OIDC 登录、AK/SK + Bearer Token、双层 RBAC
+- **📦 多渠道接入** - 支持 IM 渠道（飞书/钉钉/企微）和 REST API
+- **🎯 模型管理** - Team 级模型池，支持多种 LLM Provider
+- **💾 记忆系统** - 基于 pgvector 的向量检索记忆
 
 ## 架构
 
@@ -63,7 +73,7 @@ pheromoneai/
 └── web/            # React 前端（由 bootstrap-web-skeleton 创建）
 ```
 
-## 快速开始
+## 🚀 快速开始
 
 ### 前置依赖
 
@@ -139,19 +149,19 @@ export PHEROMONEAI_CRYPTO_ENCRYPTION_KEY="$(openssl rand -base64 32)" # base64(3
 
 `PHEROMONEAI_CRYPTO_ENCRYPTION_KEY` 必须 base64 解码后恰好 32 字节，否则启动报 `bad_encryption_key`；`PHEROMONEAI_JWT_SECRET` 少于 32 字符报 `weak_jwt_secret`。dev 环境允许占位符，生产环境（`app.env=production`）禁止占位符（`weak_crypto_secret`）。
 
-#### 配置 GitHub OAuth App（本地开发）
+#### 配置 OIDC（本地开发）
 
-admin 启动还需要 GitHub OAuth 凭证（admin 是唯一 OIDC consumer）：
+admin 启动需要 OIDC 凭证（支持多种身份提供商，如 GitHub、GitLab 等）：
 
-1. GitHub → `Settings → Developer settings → OAuth Apps → New OAuth App`。
-2. **Authorization callback URL** 填 `http://localhost:8080/api/auth/callback`（GitHub 允许 localhost 具体端口，不支持通配）。
+1. 在你的 OIDC Provider 处创建 OAuth 应用
+2. **Authorization callback URL** 填 `http://localhost:8080/api/auth/callback`（本地开发）
 3. 拿到 Client ID / Client Secret，export：
    ```bash
    export PHEROMONEAI_AUTH_OIDC_CLIENT_ID="<client id>"
    export PHEROMONEAI_AUTH_OIDC_CLIENT_SECRET="<client secret>"
    export PHEROMONEAI_AUTH_OIDC_REDIRECT_URL="http://localhost:8080/api/auth/callback"
    ```
-4. （可选）首次部署绑 Admin：`export PHEROMONEAI_AUTH_BOOTSTRAP_ADMIN_GITHUB_SUBJECT="<你的 GitHub 数字 id>"`，首次登录会绑到 seed 的 `u_admin`。
+4. （可选）首次部署绑 Admin：`export PHEROMONEAI_AUTH_BOOTSTRAP_ADMIN_SUBJECT="<你的用户 ID>"`，首次登录会绑到 seed 的 `u_admin`。
 
 如果需要公网回调地址调试，用 `ngrok http 8080` 把本地映射到公网域名，再把回调 URL 改为 ngrok 域名。
 
@@ -324,12 +334,48 @@ helm upgrade pheromoneai deploy/helm/pheromoneai --reuse-values --set admin.imag
 
 完整部署流程、Secrets 管理、外部托管依赖、扩缩说明见 [`docs/deployment.md`](docs/deployment.md)。监控 / 日志 / 告警速查见 [`docs/observability.md`](docs/observability.md)，故障处置见 [`docs/runbook/`](docs/runbook/)。
 
-## 开发
+## 🤝 贡献
 
-- 分支命名、commit 规范、PR 流程见 [`CONTRIBUTING.md`](CONTRIBUTING.md)
-- 设计文档见 [`docs/`](docs/)，技术选型约束与 UX 原则见 [`openspec/project.md`](openspec/project.md)
-- 变更提案（change proposals）见 [`openspec/changes/`](openspec/changes/)
+欢迎贡献！请查看 [`CONTRIBUTING.md`](CONTRIBUTING.md) 了解：
+- 分支命名规范
+- Commit message 规范
+- PR 流程
+- 代码风格指南
 
-## License
+## 📚 文档
 
-待法务确认（见 [`LICENSE`](LICENSE)）。
+- **用户文档** - [`docs/`](docs/) 目录包含完整的设计文档和需求规格
+- **API 文档** - [`docs/api.md`](docs/api.md) - REST API 端点说明
+- **部署指南** - [`docs/deployment.md`](docs/deployment.md) - 生产环境部署
+- **运维手册** - [`docs/operations.md`](docs/operations.md) - 运维操作指南
+- **故障排查** - [`docs/runbook/`](docs/runbook/) - 常见问题处理
+
+## 🗺️ 路线图
+
+- [ ] v0.1 - MVP（当前开发中）
+  - [x] Team/Agent 双层模型
+  - [x] OIDC 认证
+  - [x] Agent CRUD 和生命周期
+  - [x] Web 沙盒测试
+  - [x] A2A 协议基础
+  - [ ] 评估面板
+  - [ ] IM 渠道集成
+
+- [ ] v0.2
+  - [ ] Agent 版本管理
+  - [ ] 跨 Team Agent 复制
+  - [ ] 更多 IM 渠道支持
+  - [ ] Agent 市场
+
+## 📄 License
+
+MIT License - see [`LICENSE`](LICENSE) for details.
+
+## 🙏 致谢
+
+感谢以下开源项目：
+- [eino](https://github.com/cloudwego/eino) - Agent 引擎框架
+- [Gin](https://github.com/gin-gonic/gin) - Web 框架
+- [Ant Design Pro](https://pro.ant.design/) - 前端框架
+- [PostgreSQL](https://www.postgresql.org/) - 数据库
+- [Redis](https://redis.io/) - 缓存和事件总线

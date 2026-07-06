@@ -2,7 +2,7 @@
 
 ## Why
 
-执行引擎和事件溯源都依赖 runtime 表族。本 proposal 创建 runs、threads_meta、run_events、feedback、run_approvals、thread_data 六张运行时核心表，所有字段对齐 D8 §8.4 完整 DDL（不是 hermes-agent 增量 ALTER 版本）。
+执行引擎和事件溯源都依赖 runtime 表族。本 proposal 创建 runs、threads_meta、run_events、feedback、run_approvals、thread_data 六张运行时核心表，所有字段对齐 D8 §8.4 完整 DDL。
 
 ## What Changes
 

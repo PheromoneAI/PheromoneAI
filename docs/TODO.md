@@ -52,7 +52,7 @@
   - 补全 `threads_meta` 完整 DDL（10 字段 + 4 索引）
   - 补全 `run_events` 完整 DDL（事件审计表）
   - 补全 `feedback` 完整 DDL（用户评分表）
-  - 保留 §8.4.5 hermes-agent → pheromoneai 增量 ALTER 脚本（用于线上升级）
+  - 保留 §8.4.5 迁移说明（用于数据迁移参考）
   - 明确 eino 管理的 `checkpoints` 等表不由 pheromoneai 维护 DDL
 
 #### Task 3: 补充 API 限流配额设计

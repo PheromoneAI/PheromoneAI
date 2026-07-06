@@ -6,7 +6,7 @@
 
 ## 12.1 定位
 
-pheromoneai 作为 **Agent 孵化平台**，平台上的 Agent 不是孤立运行的。它们需要：
+pheromoneai 作为 **多 Agent 协作平台**，平台上的 Agent 不是孤立运行的。它们需要：
 
 1. **发现彼此** — Agent "内容工坊" 怎么知道 Agent "翻译官" 存在？
 2. **互相调用** — Agent "内容工坊" 怎么把翻译任务发给 Agent "翻译官"？
@@ -132,7 +132,7 @@ Agent 的 `visibility` 决定谁可以通过 `discover_agents` 发现它：
 
 - 新建 Agent 默认 `private`
 - 改为 `public` 后，其他 Team 的 Agent 可以 `discover_agents` 到它，并 `a2a_call` 调用它
-- 不存在跨公司访问（当前单公司场景）
+- 不存在跨组织访问（当前多租户场景）
 
 ### 12.3.3 discover_agents 工具
 

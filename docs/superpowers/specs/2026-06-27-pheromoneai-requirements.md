@@ -6,11 +6,11 @@
 
 ## 1. 项目定义
 
-pheromoneai 是单公司内的 **Agent 孵化平台**，采用类 GitHub 的 Team → Agent 两层模型。
+pheromoneai 是 **多 Agent 协作平台**，采用类 GitHub 的 Team → Agent 两层模型。
 
 **技术栈**：Go (后端/Gateway/Worker) + eino (Agent 框架) + React/TypeScript (前端) + PostgreSQL + Redis  
-**认证**：OIDC (GitHub 优先，后续扩展手机号等)  
-**参考**：Dify (产品形态)、deer-flow (运行时架构)、deepagents/hermes-agent (Agent 框架)
+**认证**：OIDC (支持多种身份提供商)  
+**参考**：Dify (产品形态)、eino (运行时架构)、deepagents (Agent 框架)、deer-flow (运行时架构参考)
 
 ## 2. MVP v0.1 范围
 
@@ -36,7 +36,7 @@ pheromoneai 是单公司内的 **Agent 孵化平台**，采用类 GitHub 的 Tea
 
 ### 不做（defer）
 
-- IM 渠道（飞书/钉钉/企微）—— 后续按 deer-flow 模式内嵌 Gateway
+- IM 渠道（飞书/钉钉/企微）—— 后续按标准模式内嵌 Gateway
 - Agent 版本管理
 - 跨 Team Agent 复制
 - 跨公司 A2A / Workspace 多租户

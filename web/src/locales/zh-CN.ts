@@ -13,11 +13,11 @@
 export const t = {
   app: {
     name: 'PheromoneAI',
-    subtitle: '团队 AI Agent 孵化平台',
+    subtitle: '多 Agent 协作平台',
   },
   login: {
     title: '登录到 PheromoneAI',
-    subtitle: '团队 AI Agent 孵化平台',
+    subtitle: '多 Agent 协作平台',
     username: '用户名',
     usernamePlaceholder: '请输入用户名',
     password: '密码',

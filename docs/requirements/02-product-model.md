@@ -6,7 +6,7 @@
 
 ## 2.1 定位
 
-pheromoneai 是**单公司内的 Agent 孵化平台**。Agent 不是孤立存在的个人工具，而是**组织的共享资产**——它们需要被团队共同维护、在组织内被发现和调用（A2A）。
+pheromoneai 是**多 Agent 协作平台，支持多租户（Team）**。Agent 不是孤立存在的个人工具，而是**组织的共享资产**——它们需要被团队共同维护、在组织内被发现和调用（A2A）。
 
 产品形态参考 GitHub 的 Organization-Repository 模型：
 
@@ -40,7 +40,7 @@ Team: 技术组
 
 ### 2.2.2 为什么不做 Workspace
 
-当前仅服务一家公司，不需要多租户隔离。如果将来需要服务多家公司，在 Team 之上加一层 Workspace 即可，Team 无需改动，向后兼容。
+当前支持多租户（Team），如果将来需要服务多家公司，在 Team 之上加一层 Workspace 即可，Team 无需改动，向后兼容。
 
 ```
 将来扩展:
@@ -143,5 +143,5 @@ Agent 是 Team 的资产，不是个人资产。`created_by` 仅为审计字段�
 ## 2.9 将来可选扩展
 
 - **Team 内权限分组**（类似 GitHub Team）：给一群人在多个 Agent 上批量赋权，不用逐个 Agent 加人
-- **跨公司 A2A**：加 Workspace 层 + Agent 可见性增加「External」级别
-- **Agent 市场**：Public Agent 可以被其他公司发现和订阅
+- **跨组织 A2A**：加 Workspace 层 + Agent 可见性增加「External」级别
+- **Agent 市场**：Public Agent 可以被其他组织发现和订阅

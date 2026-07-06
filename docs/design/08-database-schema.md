@@ -23,12 +23,12 @@
 
 ```
 身份与组织:
-├── users                    # B 端平台用户主表（业务身份）
-├── user_identities          # B 端身份绑定（多登录方式 → 同一 user_id）
-├── user_mappings            # C 端跨来源身份统一（IM 渠道用户）
+├── users                    # 管理端平台用户主表（业务身份）
+├── user_identities          # 管理端身份绑定（多登录方式 → 同一 user_id）
+├── user_mappings            # 终端用户跨来源身份统一（IM 渠道用户）
 ├── teams                    # Team 定义 (组织容器)
-├── team_members             # Team 成员关系 (B端用户 ↔ Team)
-├── agent_members            # Agent 成员权限 (B端用户 ↔ Agent, per-agent RBAC)
+├── team_members             # Team 成员关系 (管理端用户 ↔ Team)
+├── agent_members            # Agent 成员权限 (管理端用户 ↔ Agent, per-agent RBAC)
 
 Agent 核心:
 ├── agents                   # Agent 定义 ★ 核心
@@ -248,7 +248,7 @@ CREATE EXTENSION IF NOT EXISTS vector;
 
 CREATE TABLE agent_memories (
     id              BIGSERIAL PRIMARY KEY,
-    uid             VARCHAR(64) NOT NULL,               -- C端统一用户标识
+    uid             VARCHAR(64) NOT NULL,               -- 终端用户统一标识
     agent_id        VARCHAR(64) NOT NULL REFERENCES agents(agent_id) ON DELETE CASCADE,
 
     -- eino 记忆分类
@@ -361,14 +361,14 @@ CREATE TABLE channel_routes (
 CREATE INDEX ix_routes_agent ON channel_routes (agent_id);
 ```
 
-### 8.3.8 `user_mappings` — C端用户跨来源身份统一
+### 8.3.8 `user_mappings` — 终端用户跨来源身份统一
 
-> 与 `user_identities` 的区别：本表服务 **C 端终端用户**（IM 渠道里和 Agent 对话的人，如飞书群里的同事）；`user_identities` 服务 **B 端平台用户**（登录 pheromoneai 后台管理 Agent 的运营/开发人员）。两者不互通，下游业务（记忆、threads、审批）认 `uid`，认证 JWT 认 `user_id`。
+> 与 `user_identities` 的区别：本表服务 **终端用户**（IM 渠道里和 Agent 对话的人，如飞书群里的同事）；`user_identities` 服务 **管理端用户**（登录 pheromoneai 后台管理 Agent 的运营/开发人员）。两者不互通，下游业务（记忆、threads、审批）认 `uid`，认证 JWT 认 `user_id`。
 
 ```sql
 CREATE TABLE user_mappings (
     id              SERIAL PRIMARY KEY,
-    uid             VARCHAR(64) NOT NULL,               -- C 端统一内部用户标识
+    uid             VARCHAR(64) NOT NULL,               -- 终端端统一内部用户标识
     source          VARCHAR(32) NOT NULL,               -- 'web' / 'feishu' / 'wechat' / 'dingtalk' / 'kafka'
     source_user_id  VARCHAR(256) NOT NULL,              -- 来源系统中的原始 ID
     display_name    VARCHAR(128),
@@ -403,7 +403,7 @@ CREATE TABLE run_approvals (
     status          VARCHAR(16) NOT NULL DEFAULT 'pending',
     -- 'pending'  = 等待审批 / 'approved' = 通过 / 'rejected' = 拒绝 / 'modified' = 修改后通过
 
-    -- 审批人 (C端用户)
+    -- 审批人 (终端用户)
     approver_uid    VARCHAR(64),
     approver_source VARCHAR(32),                        -- 'web' / 'feishu' / ...
 
@@ -532,7 +532,7 @@ INSERT INTO company_config VALUES
 
 ## 8.4 运行时表完整 DDL（runs / threads_meta / run_events / feedback）
 
-> 这些表在 hermes-agent 中已存在；本节给出 pheromoneai v0.1 的**完整目标态 DDL**（含 hermes-agent 已有字段 + pheromoneai 新增字段）。新部署直接用 §8.4.x 的 CREATE TABLE 即可；从 hermes-agent 迁移时使用 §8.4.5 的 ALTER 脚本增量补字段。
+> 本节给出 pheromoneai v0.1 的**完整目标态 DDL**。新部署直接用 §8.4.x 的 CREATE TABLE 即可。
 
 ### 8.4.1 `runs` 表
 
@@ -690,46 +690,36 @@ CREATE INDEX ix_feedback_run ON feedback (run_id);
 CREATE INDEX ix_feedback_assistant ON feedback (assistant_id, created_at DESC);
 ```
 
-### 8.4.5 hermes-agent → pheromoneai 迁移 ALTER 脚本
+### 8.4.5 迁移说明
 
-如果是从 hermes-agent 升级而非全新部署，按 §8.4.1-8.4.4 完整 DDL 增量补字段：
+如需从其他系统迁移数据，需要确保目标表包含以下关键字段：
 
-```sql
--- runs 表：pheromoneai 新增字段（hermes-agent 原表已有主键/状态/输入输出/时间戳）
-ALTER TABLE runs ADD COLUMN IF NOT EXISTS worker_id VARCHAR(128);
-ALTER TABLE runs ADD COLUMN IF NOT EXISTS last_heartbeat_time TIMESTAMPTZ;
-ALTER TABLE runs ADD COLUMN IF NOT EXISTS priority INTEGER DEFAULT 0;
-ALTER TABLE runs ADD COLUMN IF NOT EXISTS uid VARCHAR(64);
-ALTER TABLE runs ADD COLUMN IF NOT EXISTS source VARCHAR(32) DEFAULT 'web';
+- `worker_id` - Worker 实例标识
+- `last_heartbeat_time` - 最后心跳时间
+- `priority` - 任务优先级
+- `uid` - 终端用户标识
+- `source` - 调用来源
+- `caller_agent_id` - A2A 调用方 Agent ID
+- `caller_run_id` - A2A 调用方 Run ID
+- `a2a_session_id` - A2A 会话 ID
+- `a2a_wait_mode` - A2A 等待模式
+- `input_tokens` - 输入 Token 计数
+- `output_tokens` - 输出 Token 计数
+- `total_tokens` - 总 Token 计数
+- `duration_ms` - 执行时长
+- `started_at` - 开始时间
+- `completed_at` - 完成时间
+- `thread_type` - 会话类型
+- `parent_agent_id` - 父 Agent ID
+- `last_run_at` - 最后运行时间
 
--- A2A 扩展 (详见 12-a2a-protocol.md)
-ALTER TABLE runs ADD COLUMN IF NOT EXISTS caller_agent_id VARCHAR(64);
-ALTER TABLE runs ADD COLUMN IF NOT EXISTS caller_run_id VARCHAR(64);
-ALTER TABLE runs ADD COLUMN IF NOT EXISTS a2a_session_id VARCHAR(64);
-ALTER TABLE runs ADD COLUMN IF NOT EXISTS a2a_wait_mode BOOLEAN;
-
--- 计量
-ALTER TABLE runs ADD COLUMN IF NOT EXISTS input_tokens INTEGER DEFAULT 0;
-ALTER TABLE runs ADD COLUMN IF NOT EXISTS output_tokens INTEGER DEFAULT 0;
-ALTER TABLE runs ADD COLUMN IF NOT EXISTS total_tokens INTEGER DEFAULT 0;
-ALTER TABLE runs ADD COLUMN IF NOT EXISTS duration_ms BIGINT DEFAULT 0;
-ALTER TABLE runs ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ;
-ALTER TABLE runs ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
-
--- threads_meta
-ALTER TABLE threads_meta ADD COLUMN IF NOT EXISTS thread_type VARCHAR(32) DEFAULT 'user';
-ALTER TABLE threads_meta ADD COLUMN IF NOT EXISTS parent_agent_id VARCHAR(64);
-ALTER TABLE threads_meta ADD COLUMN IF NOT EXISTS uid VARCHAR(64);
-ALTER TABLE threads_meta ADD COLUMN IF NOT EXISTS last_run_at TIMESTAMPTZ;
-
--- 索引（如缺则补建）
-CREATE INDEX IF NOT EXISTS ix_runs_fetch ON runs (priority DESC, created_at) WHERE status = 'pending';
-CREATE INDEX IF NOT EXISTS ix_runs_heartbeat ON runs (last_heartbeat_time) WHERE status = 'running';
-CREATE INDEX IF NOT EXISTS ix_runs_thread ON runs (thread_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS ix_runs_assistant ON runs (assistant_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS ix_runs_caller ON runs (caller_run_id) WHERE caller_run_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS ix_runs_a2a_session ON runs (a2a_session_id) WHERE a2a_session_id IS NOT NULL;
-```
+同时需要确保以下索引存在：
+- `ix_runs_fetch` - 任务获取索引
+- `ix_runs_heartbeat` - 心跳索引
+- `ix_runs_thread` - 会话索引
+- `ix_runs_assistant` - Agent 索引
+- `ix_runs_caller` - A2A 调用索引
+- `ix_runs_a2a_session` - A2A 会话索引
 
 > eino 管理的表（`checkpoints` / `checkpoint_writes` / `store`）由 eino 自动迁移，pheromoneai 不维护其 DDL。详见 eino 文档。
 
@@ -739,7 +729,7 @@ CREATE INDEX IF NOT EXISTS ix_runs_a2a_session ON runs (a2a_session_id) WHERE a2
 
 ```
 ┌─────────────────────┐       ┌──────────────────────┐
-│      users (B端)     │       │  agent_api_tokens     │
+│   users (管理端)      │       │  agent_api_tokens     │
 │  user_id (PK)        │ 1──N  │  agent_id (FK)        │
 └─────────┬───────────┘       └──────────────────────┘
           │
@@ -773,7 +763,7 @@ CREATE INDEX IF NOT EXISTS ix_runs_a2a_session ON runs (a2a_session_id) WHERE a2
 └────────┘└───────┘
 
 ┌────────────────────┐       ┌──────────────────────┐
-│  user_mappings (C端)│       │  channel_routes       │
+│user_mappings (终端用户)│       │  channel_routes       │
 │  uid | source | id  │       │  agent_id | route_key │
 └────────────────────┘       └──────────┬───────────┘
                                         │ references
@@ -816,10 +806,10 @@ CREATE INDEX IF NOT EXISTS ix_runs_a2a_session ON runs (a2a_session_id) WHERE a2
 
 迁移逻辑（文字描述）：
 
-1. 遍历 hermes-agent 的 `.eino/agents/*/` 目录，每个目录对应一个 Agent
-2. 读取 `SOUL.md`（全文写入 `agents.soul`）和 `config.yaml`（写入各对应字段）
+1. 遍历原有系统的 Agent 配置目录
+2. 读取 Agent 配置文件（写入各对应字段）
 3. 生成 `agent_id`（如 `agent-{uuid[:8]}`），`team_id` 填默认 Team，`visibility` 默认 `private`，`status` 默认 `published`
-4. 将原 `created_by` 用户插入 `agent_members`（role=admin）
+4. 将原创建者用户插入 `agent_members`（role=admin）
 5. 按 `config.yaml.skills` 关联 `agent_skills`，按 `config.yaml.mcp_servers` 关联 `agent_mcp_servers`
 6. 将 `model` 字段值映射为 `team_models.id`（需先创建模型记录）
 7. 迁移完成后将原文件重命名为 `*.migrated` 备份
