@@ -4,7 +4,7 @@ This document helps AI assistants understand the PheromoneAI codebase structure,
 
 ## Project Overview
 
-PheromoneAI is a multi-agent collaboration platform with multi-tenant (Team) support. It uses a GitHub-like Team → Agent two-layer model for organizing AI agents.
+PheromoneAI is a multi-agent collaboration platform with multi-tenant support using Teams as organizational units.
 
 ### Key Concepts
 

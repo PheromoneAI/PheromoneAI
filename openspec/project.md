@@ -2,7 +2,7 @@
 
 ## 项目介绍
 
-**PheromoneAI** 是多 Agent 协作平台，支持多租户（Team）。采用类 GitHub 的 Team → Agent 两层模型。让团队可以：
+**PheromoneAI** 是多 Agent 协作平台，支持多租户。让团队可以：
 
 - 创建和管理多个 AI Agent（配置人设、技能、工具、模型）
 - 在 Web 沙盒中测试和调试 Agent

@@ -2,7 +2,7 @@
 
 ## 11.1 定位
 
-pheromoneai 从"内部内容改写工具"升级为 **多 Agent 协作平台**。平台采用类 GitHub 的 **Team → Agent** 两层模型：
+pheromoneai 从"内部内容改写工具"升级为 **多 Agent 协作平台**。平台采用多租户模型：
 
 ```
 登录平台
@@ -343,7 +343,7 @@ Go 实现使用标准库 `crypto/aes` + `crypto/cipher`（GCM 模式），封装
 | **03 Worker** | 无论 Web/API/渠道来，最终都是 Worker 执行 |
 | **11 异步回调** | Agent 通过 MCP 调用外部服务后，回调仍然到达 |
 | **01 原有痛点** | Agent 平台解决了"不同业务不同 Agent"的隔离问题 |
-| **16 产品形态** | Team → Agent 归属模型、RBAC、可见性 |
+| **16 产品形态** | 多租户模型、RBAC、可见性 |
 
 ## 11.10 实施清单
 

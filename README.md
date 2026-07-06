@@ -6,13 +6,13 @@
 [![Go Version](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go)](https://golang.org)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react)](https://reactjs.org)
 
-> 多 Agent 协作平台，支持多租户（Team）。采用类 GitHub 的 Team → Agent 两层模型，让团队创建、测试、发布和评估 AI Agent。
+> 像蚂蚁通过信息素协作一样，让 AI Agent 之间智能通信和协作的多租户平台。让团队创建、测试、发布和评估 AI Agent。
 
 ## ✨ 特性
 
 PheromoneAI 提供完整的 Agent 生命周期管理：
 
-- **🏢 多租户支持** - Team → Agent 两层组织模型，支持团队协作和权限管理
+- **🏢 多租户支持** - 支持 Team 隔离、团队协作和权限管理
 - **🤖 Agent 管理** - 完整的 CRUD、生命周期管理（草稿→发布→禁用→归档）
 - **🧪 Web 沙盒** - 实时测试和调试 Agent，支持 SSE 流式输出
 - **🔗 A2A 协议** - Agent 之间互相发现和调用，支持同步/异步模式

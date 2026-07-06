@@ -2,7 +2,7 @@
 
 ## Purpose
 
-定义 pheromoneai 的组织模型（Team → Agent 两层）、角色权限矩阵（Team 三角色 + Agent 三角色叠加）和可见性规则。Agent 是 Team 资产，不是个人工具。
+定义 pheromoneai 的组织模型（多租户结构）、角色权限矩阵（Team 三角色 + Agent 三角色叠加）和可见性规则。Agent 是 Team 资产，不是个人工具。
 
 详细背景见 `docs/requirements/02-product-model.md`。
 ## Requirements

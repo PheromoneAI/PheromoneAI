@@ -6,7 +6,7 @@
 
 ## 1. 项目定义
 
-pheromoneai 是 **多 Agent 协作平台**，采用类 GitHub 的 Team → Agent 两层模型。
+pheromoneai 是 **多 Agent 协作平台**，采用多租户模型。
 
 **技术栈**：Go (后端/Gateway/Worker) + eino (Agent 框架) + React/TypeScript (前端) + PostgreSQL + Redis  
 **认证**：OIDC (支持多种身份提供商)  
