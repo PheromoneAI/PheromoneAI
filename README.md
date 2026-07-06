@@ -6,7 +6,7 @@
 [![Go Version](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go)](https://golang.org)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react)](https://reactjs.org)
 
-> 像蚂蚁通过信息素协作一样，让 AI Agent 之间智能通信和协作的多租户平台。让团队创建、测试、发布和评估 AI Agent。
+> 像蚂蚁通过信息素协作一样，构建一个支持 AI Agent 之间智能通信和协作的多租户平台，帮助团队创建、测试、发布和评估 AI Agent。
 
 ## ✨ 特性
 
