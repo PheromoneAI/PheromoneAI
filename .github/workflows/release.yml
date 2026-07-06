@@ -82,7 +82,7 @@ jobs:
 
       # ---- image tags + labels (semver + sha; no latest) ----------------
       - id: docker_meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ vars.REGISTRY }}/pheromoneai-${{ matrix.service }}
           tags: |
