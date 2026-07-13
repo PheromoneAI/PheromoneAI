@@ -35,7 +35,7 @@
     "@types/file-saver": "^2.0.7",
     "@types/react": "^19.2.2",
     "@types/react-dom": "^19.2.2",
-    "@umijs/lint": "^4.6.68",
+    "@umijs/lint": "^4.6.75",
     "axios": "^1.18.1",
     "eslint": "^8.57.1",
     "jsdom": "^29.1.1",
