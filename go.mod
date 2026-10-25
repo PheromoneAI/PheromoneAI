@@ -14,7 +14,7 @@ require (
 	github.com/golangci/golangci-lint/v2 v2.12.2
 	github.com/google/uuid v1.6.0
 	github.com/hashicorp/golang-lru/v2 v2.0.7
-	github.com/jackc/pgx/v5 v5.9.2
+	github.com/jackc/pgx/v5 v5.10.0
 	github.com/minio/minio-go/v7 v7.0.100
 	github.com/moby/moby/client v0.4.0
 	github.com/pgvector/pgvector-go v0.4.0
